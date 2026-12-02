@@ -24,6 +24,12 @@
     <PayloadFile Condition="'$(PayloadFile)' == ''">$(MSBuildThisFileDirectory)obj\payload.bin</PayloadFile>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Published installers do not need a PDB or its build path. -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />

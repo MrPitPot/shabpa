@@ -6,6 +6,7 @@ Thanks for taking a look. Bug reports, ideas and pull requests are welcome.
 
 - For anything larger than a small fix, open an issue first so the direction can be agreed.
 - Security problems go through the private report described in [SECURITY.md](SECURITY.md), not a public issue.
+- Commit email addresses are public. To keep your address private, set this checkout's Git email to the `noreply` address shown in your GitHub email settings.
 
 ## Working on the code
 
