@@ -8,7 +8,7 @@ namespace Shabpa.Pages;
 
 /// <summary>Home in the "Glass Depth" design: header, hero (countdown ring + schedule), plan timeline, four live stat cards
 /// with sparklines, quick actions. It is also the reference port: everything is built from the shared kit.</summary>
-public sealed class HomePage : PageBase
+public sealed partial class HomePage : PageBase
 {
     private PowerAction _action = PowerAction.Shutdown;
     private int _delayMinutes = 60;
@@ -64,7 +64,7 @@ public sealed class HomePage : PageBase
 
     public HomePage()
     {
-        for (var i = 0; i < 6; i++) _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < 7; i++) _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 12; i++) _root.ColumnDefinitions.Add(new ColumnDefinition());
 
         _hero = BuildHero();
@@ -77,6 +77,7 @@ public sealed class HomePage : PageBase
             _root.Children.Add(card);
         }
         _quick = BuildQuick();
+        _root.Children.Add(BuildWeather());
         _root.Children.Add(_quick);
         _today.Margin = new Thickness(8, 6, 8, 0);
         _root.Children.Add(_today);
@@ -128,17 +129,19 @@ public sealed class HomePage : PageBase
         {
             Place(_hero, 0, 0, 8);
             Place(_planCard, 0, 8, 4);
-            Place(_cpu, 1, 0, 3); Place(_ram, 1, 3, 3); Place(_gpu, 1, 6, 3); Place(_net, 1, 9, 3);
-            Place(_quick, 2, 0, 12);
-            Place(_today, 3, 0, 12);
+            Place(_weatherCard, 1, 0, 12);
+            Place(_cpu, 2, 0, 3); Place(_ram, 2, 3, 3); Place(_gpu, 2, 6, 3); Place(_net, 2, 9, 3);
+            Place(_quick, 3, 0, 12);
+            Place(_today, 4, 0, 12);
         }
         else
         {
             Place(_hero, 0, 0, 12);
             Place(_planCard, 1, 0, 12);
-            Place(_cpu, 2, 0, 6); Place(_ram, 2, 6, 6); Place(_gpu, 3, 0, 6); Place(_net, 3, 6, 6);
-            Place(_quick, 4, 0, 12);
-            Place(_today, 5, 0, 12);
+            Place(_weatherCard, 2, 0, 12);
+            Place(_cpu, 3, 0, 6); Place(_ram, 3, 6, 6); Place(_gpu, 4, 0, 6); Place(_net, 4, 6, 6);
+            Place(_quick, 5, 0, 12);
+            Place(_today, 6, 0, 12);
         }
         // quick actions: five across, or three
         _quickPer = wide && fiveQuick ? 5 : 3; // five long Persian titles do not fit five across below ~1180 px
@@ -360,6 +363,7 @@ public sealed class HomePage : PageBase
     {
         SyncFrequent();
         var now = DateTime.Now;
+        UpdateWeather(now);
         UpdateTitles(now);
         RebuildPlan(now);
         UpdateHero(now);
@@ -610,6 +614,7 @@ public sealed class HomePage : PageBase
 
     private void OnVisible()
     {
+        if (IsVisible) UpdateWeather(DateTime.Now);
         if (IsVisible && !_acquired && !Hub.Demo)
         {
             _acquired = true;
@@ -626,6 +631,7 @@ public sealed class HomePage : PageBase
     {
         var now = DateTime.Now;
         _seconds++;
+        if (_seconds % 30 == 0) UpdateWeather(now);
         UpdateTitles(now);
         ShowLive(_seconds % 3 == 0);
         foreach (var (label, due) in _countdowns) label.Text = Fa.Countdown(due - now);

@@ -128,7 +128,7 @@ public sealed class WeatherScene : Grid
         // the window not being the active one no longer hide it. A minimised window draws nothing, so it is stopped.
         var chosen = Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true });
         var shown = _window is { WindowState: not WindowState.Minimized } || Hub.I is { Demo: true };
-        if (IsVisible && IsLoaded && chosen && shown) Start();
+        if (IsVisible && IsLoaded && chosen && shown && !Motion.SoftwareRendering) Start();
         else Stop();
     }
 

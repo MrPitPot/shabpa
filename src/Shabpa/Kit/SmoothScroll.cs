@@ -73,7 +73,7 @@ public static class SmoothScroll
         var offset = horizontal ? sv.HorizontalOffset : sv.VerticalOffset;
         Sync(axis, offset);
 
-        if (SmoothScrollPhysics.IsPrecise(e.Delta))
+        if (Motion.SoftwareRendering || SmoothScrollPhysics.IsPrecise(e.Delta))
         {
             if (!SmoothScrollPhysics.ShouldHandle(offset, max, e.Delta, false)) { HandOff(sv, e); return; }
             var next = Math.Clamp(offset - e.Delta / 120.0 * SmoothScrollPhysics.PixelsPerNotch, 0, max);
@@ -178,7 +178,7 @@ public static class SmoothScroll
         if (!axis.Active) return false;
         var offset = horizontal ? sv.HorizontalOffset : sv.VerticalOffset;
         if (!IsOwn(axis, offset)) { axis.Active = false; return false; }   // moved by someone else: let go
-        if (!Motion.Enabled) { Apply(sv, horizontal, axis, axis.Target); axis.Active = false; return false; }
+        if (!Motion.RichEnabled) { Apply(sv, horizontal, axis, axis.Target); axis.Active = false; return false; }
         axis.State = SmoothScrollPhysics.Step(axis.State, axis.Target, dt);
         Apply(sv, horizontal, axis, axis.State.Position);
         if (!SmoothScrollPhysics.AtRest(axis.State, axis.Target)) return true;

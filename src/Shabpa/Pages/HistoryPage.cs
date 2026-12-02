@@ -237,7 +237,7 @@ public sealed class HistoryPage : PageBase
 
             row.Children.Add(new TextBlock
             {
-                Text = Fa.Clock(ev.Time), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Res("Text"), Margin = new Thickness(0, 5, 0, 0),
+                Text = ev.TimeUnknown ? "—" : Fa.Clock(ev.Time), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Res("Text"), Margin = new Thickness(0, 5, 0, 0),
                 FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = Ui.Flow == FlowDirection.RightToLeft ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
             });
@@ -252,8 +252,11 @@ public sealed class HistoryPage : PageBase
 
             var text = new StackPanel { Margin = new Thickness(12, 3, 0, 16) };
             text.Children.Add(new TextBlock { Text = ev.Title, Style = St("H2"), FontSize = 14 });
-            if (ev.Detail.Length > 0)
-                text.Children.Add(new TextBlock { Text = ev.Detail, Style = St("Label"), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+            var detail = ev.TimeUnknown
+                ? L.T($"زمان خاموشی نامشخص است. ویندوز ساعت {Fa.Clock(ev.Time)} آن را تشخیص داد.", $"Shutdown time unknown. Windows detected it at {Fa.Clock(ev.Time)}.")
+                : ev.Detail;
+            if (detail.Length > 0)
+                text.Children.Add(new TextBlock { Text = detail, Style = St("Label"), Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
             Grid.SetColumn(text, 2);
             row.Children.Add(text);
 

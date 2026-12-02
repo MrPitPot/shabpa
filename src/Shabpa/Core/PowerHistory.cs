@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace Shabpa.Core;
@@ -9,6 +12,8 @@ public sealed record PowerEvent(DateTime Time, PowerEventKind Kind, string Detai
 {
     /// <summary>Counted for on-time but not shown on the timeline.</summary>
     public bool Hidden { get; init; }
+    internal DateTime? DetectedAt { get; init; }
+    public bool TimeUnknown { get; init; }
 
     public bool TurnsOn => Kind is PowerEventKind.Boot or PowerEventKind.Wake;
     public bool TurnsOff => Kind is PowerEventKind.Shutdown or PowerEventKind.Restart or PowerEventKind.Sleep or PowerEventKind.Hibernate;
@@ -55,7 +60,7 @@ public static class PowerHistory
         {
             Log.Write($"event log read failed: {ex.Message}");
         }
-        return Tidy(raw);
+        return Tidy(raw).Where(e => e.Time >= from).ToList();
     }
 
     private static Dictionary<string, string> Data(EventRecord record)
@@ -64,8 +69,13 @@ public static class PowerHistory
         try
         {
             var index = 0;
-            foreach (var data in XDocument.Parse(record.ToXml()).Descendants().Where(e => e.Name.LocalName == "Data"))
-                result[data.Attribute("Name")?.Value ?? $"param{++index}"] = data.Value;
+            var eventData = XDocument.Parse(record.ToXml()).Descendants().FirstOrDefault(e => e.Name.LocalName == "EventData");
+            if (eventData is null) return result;
+            foreach (var item in eventData.Elements())
+            {
+                if (item.Name.LocalName == "Data") result[item.Attribute("Name")?.Value ?? $"param{++index}"] = item.Value;
+                else if (item.Name.LocalName == "Binary") result["binary"] = item.Value;
+            }
         }
         catch { /* malformed event; treat as no data */ }
         return result;
@@ -77,8 +87,11 @@ public static class PowerHistory
         {
             case (KernelGeneral, 12): return new PowerEvent(time, PowerEventKind.Boot);
             case (KernelGeneral, 13): return new PowerEvent(time, PowerEventKind.Shutdown);
-            case (KernelPower, 41): return new PowerEvent(time, PowerEventKind.Unexpected);
-            case ("EventLog", 6008): return new PowerEvent(time, PowerEventKind.Unexpected);
+            case (KernelPower, 41): return new PowerEvent(time, PowerEventKind.Unexpected) { TimeUnknown = true };
+            case ("EventLog", 6008):
+                return PreviousShutdown(data(), time) is { } shutdown
+                    ? new PowerEvent(shutdown, PowerEventKind.Unexpected) { DetectedAt = time }
+                    : new PowerEvent(time, PowerEventKind.Unexpected) { TimeUnknown = true };
             case (KernelPower, 107): return new PowerEvent(time, PowerEventKind.Wake);
             case (KernelPower, 42):
             {
@@ -104,6 +117,38 @@ public static class PowerHistory
         }
     }
 
+    private static DateTime? PreviousShutdown(Dictionary<string, string> data, DateTime detected)
+    {
+        // EventLog 6008 contains two SYSTEMTIME values: local time followed by UTC.
+        // The text inserts are localized to the Windows date/time format.
+        var binary = data.GetValueOrDefault("binary", "").Trim();
+        Span<byte> payload = stackalloc byte[32];
+        if (binary.Length >= 64 && Convert.FromHexString(binary.AsSpan(0, 64), payload, out _, out _) == OperationStatus.Done
+            && ReadSystemTime(payload[..16]) is { } local && ReadSystemTime(payload[16..]) is { } utc
+            && (utc - local).Duration() <= TimeSpan.FromHours(14))
+        {
+            var shutdown = DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+            if (shutdown <= detected) return shutdown;
+        }
+
+        var time = data.GetValueOrDefault("param1", "");
+        var date = data.GetValueOrDefault("param2", "");
+        var text = string.Concat((date + " " + time).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format));
+        foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InstalledUICulture })
+            if (!string.IsNullOrWhiteSpace(date) && !string.IsNullOrWhiteSpace(time)
+                && DateTime.TryParse(text, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeLocal, out var parsed)
+                && parsed <= detected)
+                return parsed;
+        return null;
+    }
+
+    private static DateTime? ReadSystemTime(ReadOnlySpan<byte> bytes)
+    {
+        static ushort Field(ReadOnlySpan<byte> value, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(value[offset..]);
+        try { return new DateTime(Field(bytes, 0), Field(bytes, 2), Field(bytes, 6), Field(bytes, 8), Field(bytes, 10), Field(bytes, 12), Field(bytes, 14)); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
     internal static string WakeSource(string? source)
     {
         if (string.IsNullOrWhiteSpace(source)) return "";
@@ -126,8 +171,13 @@ public static class PowerHistory
     /// <summary>Collapses the several log entries one transition produces into a single timeline entry.</summary>
     internal static List<PowerEvent> Tidy(IEnumerable<PowerEvent> raw)
     {
+        var ordered = raw.OrderBy(e => e.Time).ToList();
         var result = new List<PowerEvent>();
-        foreach (var ev in raw.OrderBy(e => e.Time))
+        var reports = ordered.Where(e => e.DetectedAt.HasValue).ToList();
+        var boots = ordered.Where(e => e.Kind == PowerEventKind.Boot).Select(e => e.Time).ToList();
+        DateTime? ReportingBoot(DateTime detected) => boots.Where(t => t <= detected && detected - t < TimeSpan.FromMinutes(10))
+            .Select(t => (DateTime?)t).LastOrDefault();
+        foreach (var ev in ordered)
         {
             if (result.Count == 0) { result.Add(ev); continue; }
             var prev = result[^1];
@@ -135,11 +185,20 @@ public static class PowerHistory
 
             if (ev.Kind == PowerEventKind.Unexpected)
             {
-                if (result.TakeLast(2).Any(e => e.Kind == PowerEventKind.Unexpected && ev.Time - e.Time < TimeSpan.FromMinutes(10)))
+                if (ev.TimeUnknown && reports.Any(e => e.DetectedAt is { } at && (ev.Time - at).Duration() < TimeSpan.FromMinutes(10)
+                        && ReportingBoot(ev.Time) == ReportingBoot(at)))
+                    continue;
+                if (ev.DetectedAt.HasValue)
+                {
+                    if (!result.Contains(ev)) result.Add(ev);
+                    continue;
+                }
+                if (result.TakeLast(2).Any(e => e.Kind == PowerEventKind.Unexpected && !e.DetectedAt.HasValue
+                        && ev.Time - e.Time < TimeSpan.FromMinutes(10) && ReportingBoot(ev.Time) == ReportingBoot(e.Time)))
                     continue;
                 // Windows only learns about a crash on the next boot, so the entry lands just after the
                 // boot entry. Put it before the boot, where it belongs on a timeline.
-                if (prev.Kind == PowerEventKind.Boot && gap < TimeSpan.FromMinutes(10))
+                if (!ev.TimeUnknown && prev.Kind == PowerEventKind.Boot && gap < TimeSpan.FromMinutes(10))
                     result.Insert(result.Count - 1, ev with { Time = prev.Time });
                 else
                     result.Add(ev);
@@ -186,7 +245,7 @@ public static class PowerHistory
 
         // If the first thing we see is the machine turning off, it was on before that.
         var first = events.FirstOrDefault(e => e.TurnsOn || e.TurnsOff || e.Kind == PowerEventKind.Unexpected);
-        DateTime? onSince = first is null || first.TurnsOff ? from : null;
+        DateTime? onSince = first is null || first.TurnsOff || first.DetectedAt.HasValue ? from : null;
         var lastSeen = from;
 
         foreach (var ev in events)
@@ -197,7 +256,7 @@ public static class PowerHistory
                 if (onSince is { } stale) AddSpan(result, stale, lastSeen);
                 onSince = ev.Time;
             }
-            else if (ev.TurnsOff)
+            else if (ev.TurnsOff || ev.DetectedAt.HasValue)
             {
                 if (onSince is { } start) AddSpan(result, start, ev.Time);
                 onSince = null;

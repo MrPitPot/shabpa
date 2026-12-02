@@ -148,8 +148,8 @@ public sealed class SettingsPage : PageBase
         behaviourBody.Children.Add(SwitchRow(SoundCheck, L.T("صدای ریز موقع حرکت ماوس (آزمایشی)", "Tiny sounds on hover (experimental)"),
             L.T("یه تیک خیلی آروم موقع رفتن ماوس روی گزینه‌ها، یه کلیک و یه زنگ کوتاه برای اعلان‌ها. موقع بازی و در حالت «رم کمتر» ساکته.", "A very soft tick when the mouse moves over options, a click and a short chime for notices. Silent during games and in “Use less RAM” mode.")));
         behaviourBody.Children.Add(SwitchRow(SoftwareCheck, L.T("رسم ظاهر با کارت گرافیک (GPU)", "Draw the window with the graphics card (GPU)"),
-            L.T("روشن (پیش‌فرض): ظاهر برنامه با شتاب سخت‌افزاری کشیده می‌شه، روان‌تره. خاموش: پردازنده می‌کشه و کارت گرافیک و حدود ۴۵ مگ رم آزاد می‌مونه، با کمی کار بیشتر برای پردازنده. حالت «رم کمتر» این رو خودش خاموش می‌کنه و علاوه بر اون انیمیشن و صدا رو هم قطع می‌کنه. برنامه دوباره باز می‌شه.",
-                "On (default): the window is drawn with hardware acceleration, smoother. Off: the processor draws it, leaving the graphics card and about 45 MB of RAM free, at a little more CPU. “Use less RAM” turns this off by itself and also stops animations and sounds. The app restarts.")));
+            L.T("روشن: کارت گرافیک ظاهر برنامه را رسم می‌کند. خاموش: پردازنده آن را رسم می‌کند و حرکت پس‌زمینه و جابه‌جایی صفحه‌ها ساده‌تر می‌شود. برای اعمال این تغییر، برنامه دوباره باز می‌شود.",
+                "On: the graphics card draws the window. Off: the processor draws it with simpler page transitions and still backgrounds. The app restarts to apply the change.")));
         behaviourBody.Children.Add(SwitchRow(LowMemoryCheck, L.T("رم کمتر", "Use less RAM"),
             L.T("کم‌مصرف‌ترین حالت: انیمیشن‌ها و صدای رابط خاموش می‌شن، پنجره به‌جای کارت گرافیک با پردازنده کشیده می‌شه (حدود ۴۵ مگ رم کمتر) و حافظه‌ی بلااستفاده زودتر برگردونده می‌شه. برنامه دوباره باز می‌شه.",
                 "The lightest mode: animations and interface sounds are off, the window is drawn by the processor instead of the graphics card (about 45 MB less RAM) and unused memory is handed back sooner. The app restarts.")));

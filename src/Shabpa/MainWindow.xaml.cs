@@ -494,7 +494,7 @@ public partial class MainWindow : Window
             MeasureTree();
         }
         // the old page leaves in 170 ms, then the new one rises in (the page transition of the design)
-        if (previous is null || ReferenceEquals(previous, page) || !Motion.Enabled || !IsLoaded || !IsVisible) { _navTicket++; Swap(); return; }
+        if (previous is null || ReferenceEquals(previous, page) || !Motion.RichEnabled || !IsLoaded || !IsVisible) { _navTicket++; Swap(); return; }
         var ticket = ++_navTicket;
         Motion.Leave(PageStack, () => { if (ticket == _navTicket) Swap(); });
     }

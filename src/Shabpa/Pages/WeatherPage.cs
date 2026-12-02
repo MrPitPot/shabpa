@@ -16,7 +16,7 @@ public sealed class WeatherPage : PageBase
     /// <summary>Percent sign: the Arabic one in Persian, the plain one in English.</summary>
     private static string Pct => L.En ? "%" : "٪";
 
-    private readonly WeatherClient _client = new(() => Hub.Settings.ProxyUrl);
+    private static WeatherClient Client => Hub.Weather;
     private readonly TextBox _search = new() { Style = St("Input"), Padding = new Thickness(10, 5, 10, 5), FontSize = 13 };
     private readonly StackPanel _suggestions = new();
     private readonly TextBlock _hint = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
@@ -146,7 +146,7 @@ public sealed class WeatherPage : PageBase
     private readonly SemaphoreSlim _gate = new(2);
     private string? _viewKey;
 
-    private static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan FreshFor = WeatherClient.ForecastFreshFor;
     private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(3);
 
     private static Settings Cfg => Hub.Settings;
@@ -207,8 +207,8 @@ public sealed class WeatherPage : PageBase
             try
             {
                 // the request itself is async I/O: the UI thread is never blocked while it waits
-                var report = Hub.Demo ? DemoReport(city) : await _client.ForecastAsync(city);
-                _cache[key] = (report, DateTime.Now);
+                var report = Hub.Demo ? DemoReport(city) : await Client.SharedForecastAsync(city);
+                _cache[key] = (report, report.Fetched);
                 _failed.Remove(key);
             }
             finally
@@ -331,7 +331,7 @@ public sealed class WeatherPage : PageBase
         Hint = L.T("در حال جستجو…", "Searching…");
         try
         {
-            var found = Hub.Demo ? DemoCities(text) : await _client.SearchAsync(text, persian || !L.En, ct);
+            var found = Hub.Demo ? DemoCities(text) : await Client.SearchAsync(text, persian || !L.En, ct);
             if (ct.IsCancellationRequested) return;
             _suggestions.Children.Clear();
             Hint = found.Count == 0 ? L.T("شهری با این اسم پیدا نشد.", "No place found with that name.") : "";
@@ -490,7 +490,7 @@ public sealed class WeatherPage : PageBase
         }
     }
 
-    private static string Temp(double t) => Fa.Digits(Math.Round(t).ToString("0", System.Globalization.CultureInfo.InvariantCulture)) + "°";
+    internal static string Temp(double t) => Fa.Digits(Math.Round(t).ToString("0", System.Globalization.CultureInfo.InvariantCulture)) + "°";
 
     private static string Num(double v, string format = "0") => Fa.Digits(v.ToString(format, System.Globalization.CultureInfo.InvariantCulture));
 
@@ -677,7 +677,7 @@ public sealed class WeatherPage : PageBase
     public static int? DemoCode { get; set; }
     public static bool DemoNight { get; set; }
 
-    private static WeatherReport DemoReport(WeatherCity city)
+    internal static WeatherReport DemoReport(WeatherCity city)
     {
         var now = DateTime.Now;
         var shift = Math.Abs((int)(city.Latitude * 10)) % 9 - 4; // demo: each city a little different
@@ -685,6 +685,6 @@ public sealed class WeatherPage : PageBase
         int[] codes = [0, 2, 3, 61, 63, 71, 95, 45];
         var days = Enumerable.Range(0, 8).Select(i => new WeatherDay(now.Date.AddDays(i), 18 + (i * 3) % 9, 6 + (i * 2) % 7, codes[i % codes.Length], i % 3 == 0 ? 5 : 55, i % 3 == 0 ? 0 : 3.4, 18, 6,
             now.Date.AddDays(i).AddHours(6.5), now.Date.AddDays(i).AddHours(17.8))).ToList();
-        return new WeatherReport(city, now, new WeatherNow(21 + shift, 19.5 + shift, 42, 14, 290, 1015, 35, 0, !DemoNight, DemoCode ?? 2, 6), hours, days, WeatherClient.SourceName);
+        return new WeatherReport(city, now, new WeatherNow(21 + shift, 19.5 + shift, 42, 14, 290, 1015, 35, 0, !DemoNight, DemoCode ?? 2, 6), hours, days, WeatherClient.SourceName) { ObservedAt = now };
     }
 }

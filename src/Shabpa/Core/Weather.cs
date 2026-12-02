@@ -30,7 +30,13 @@ public sealed record WeatherDay(DateTime Date, double Max, double Min, int Code,
     DateTime? Sunrise, DateTime? Sunset);
 
 public sealed record WeatherReport(WeatherCity City, DateTime Fetched, WeatherNow Now, IReadOnlyList<WeatherHour> Hours, IReadOnlyList<WeatherDay> Days,
-    string Source);
+    string Source)
+{
+    public DateTime ObservedAt { get; init; }
+
+    public IEnumerable<WeatherHour> UpcomingHours(DateTime now) =>
+        Hours.Where(hour => hour.Time > ObservedAt + (now - Fetched));
+}
 
 public static class WeatherCodes
 {
@@ -110,6 +116,8 @@ public sealed class WeatherClient
     public const string SourceName = "Open-Meteo.com";
 
     private readonly Func<string> _proxy;
+    private readonly Dictionary<string, Task<WeatherReport>> _forecasts = [];
+    internal static readonly TimeSpan ForecastFreshFor = TimeSpan.FromMinutes(15);
 
     public WeatherClient(Func<string> proxy) => _proxy = proxy;
 
@@ -134,6 +142,20 @@ public sealed class WeatherClient
 
     public Task<WeatherReport> ForecastAsync(WeatherCity city, CancellationToken ct = default) =>
         Task.Run(() => ForecastCore(city, ct), ct);
+
+    internal Task<WeatherReport> SharedForecastAsync(WeatherCity city)
+    {
+        var key = WeatherCities.Key(city);
+        lock (_forecasts)
+        {
+            foreach (var (cachedKey, request) in _forecasts.ToArray())
+                if (request.IsCompleted && (!request.IsCompletedSuccessfully || DateTime.Now - request.Result.Fetched >= ForecastFreshFor))
+                    _forecasts.Remove(cachedKey);
+            if (!_forecasts.TryGetValue(key, out var fetch))
+                _forecasts[key] = fetch = ForecastAsync(city);
+            return fetch;
+        }
+    }
 
     private async Task<List<WeatherCity>> SearchCore(string query, bool persian, CancellationToken ct)
     {
@@ -187,7 +209,7 @@ public sealed class WeatherClient
             Num(c, "wind_direction_10m"), Num(c, "pressure_msl"), Num(c, "cloud_cover"), Num(c, "precipitation"),
             Num(c, "is_day") >= 1, (int)Num(c, "weather_code"), 0);
 
-        var currentTime = ParseTime(c.TryGetProperty("time", out var ct) ? ct.GetString() : null) ?? DateTime.Now;
+        var currentTime = ParseTime(c.TryGetProperty("time", out var ct) ? ct.GetString() : null) ?? fetched;
         var hours = new List<WeatherHour>();
         if (root.TryGetProperty("hourly", out var h))
         {
@@ -225,7 +247,7 @@ public sealed class WeatherClient
             }
             if (uv.Count > 0) uvToday = uv[0];
         }
-        return new WeatherReport(city, fetched, now with { Uv = uvToday }, hours, days, WeatherClient.SourceName);
+        return new WeatherReport(city, fetched, now with { Uv = uvToday }, hours, days, WeatherClient.SourceName) { ObservedAt = currentTime };
     }
 
     private static string Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";

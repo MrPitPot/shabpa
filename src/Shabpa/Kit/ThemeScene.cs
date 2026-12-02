@@ -28,7 +28,7 @@ public sealed partial class ThemeScene : Canvas
     private void CheckIdle()
     {
         if (!CanDraw) return;
-        if (Motion.Enabled != _animateArt) QueueBuild();
+        if (Motion.RichEnabled != _animateArt) QueueBuild();
         else SetPlaying(ShouldAnimate);
     }
     private Random _rng = new(7);
@@ -137,7 +137,7 @@ public sealed partial class ThemeScene : Canvas
             Suspend();
             return;
         }
-        if (_needsLayout || Motion.Enabled != _animateArt) QueueBuild();
+        if (_needsLayout || Motion.RichEnabled != _animateArt) QueueBuild();
         else SetPlaying(ShouldAnimate);
         _idleWatch.Start();
     }
@@ -160,7 +160,7 @@ public sealed partial class ThemeScene : Canvas
         _rebuild.Start();
     }
 
-    private static bool ShouldAnimate => Motion.Enabled && UserIdle.Since() <= IdleAfter;
+    private static bool ShouldAnimate => Motion.RichEnabled && UserIdle.Since() <= IdleAfter;
 
     private void Build()
     {
@@ -170,7 +170,7 @@ public sealed partial class ThemeScene : Canvas
         var appearing = Children.Count == 0;
         Clear();
         _needsLayout = false;
-        _animateArt = Motion.Enabled;
+        _animateArt = Motion.RichEnabled;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var built = Art(w, h);
         _playing = _animations.Count > 0;

@@ -18,6 +18,8 @@ public static class Motion
 
     /// <summary>The user's choice in Settings, low-memory mode, and Windows' own "animation effects" switch.</summary>
     public static bool Enabled => TestOverride ?? (Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true }) && SystemParameters.ClientAreaAnimation);
+    internal static bool SoftwareRendering => RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly;
+    internal static bool RichEnabled => Enabled && !SoftwareRendering;
 
     /// <summary>Kept for callers that still ask which entrance a tab uses: every tab uses the same one now.</summary>
     public enum Style { Rise }
@@ -46,7 +48,7 @@ public static class Motion
 
     public static void Rise(FrameworkElement element, int index, double dy = 22, double seconds = 0.8)
     {
-        if (!Enabled) return;
+        if (!RichEnabled) return;
         // A transform left behind by an earlier (interrupted or repeated) Rise is ours: never nest it, or its half-way values stick.
         var original = element.RenderTransform;
         if (original is { } prev && RiseGroups.TryGetValue(prev, out _)) original = Transform.Identity;
@@ -110,7 +112,7 @@ public static class Motion
     /// the page switch would wait for the exit forever and the old page would stay faded out on screen.</summary>
     public static void Leave(FrameworkElement host, Action done)
     {
-        if (!Enabled) { done(); return; }
+        if (!RichEnabled) { done(); return; }
         var ran = false;
         var mine = ++_leaveId;
         void Finish()

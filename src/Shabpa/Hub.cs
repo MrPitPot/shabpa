@@ -42,6 +42,7 @@ public sealed partial class Hub
     public UsageHistory Usage { get; } = new();
     /// <summary>Support tickets (Codeberg link or the project server).</summary>
     public SupportClient Support { get; }
+    internal WeatherClient Weather { get; }
     public Telemetry Telemetry { get; }
 
     /// <summary>The lights of the PC (fans, memory, strips...): effects worked out here and sent to a running OpenRGB.</summary>
@@ -111,10 +112,12 @@ public sealed partial class Hub
         Sensors.InteractiveCheck = () => WindowShown || Telemetry.HasDemand;
         GameLog = new GameLogStore(Store.Folder, readOnly: store.ReadOnly || demo);
         PowerModel.Sanitize(Settings);
+        WeatherCities.Sanitize(Settings);
         PowerModel.Migrate(Settings);
         Updater = new Updater(() => Settings) { Persist = () => Store.Save() };
         if (Settings.Support.DeviceId.Length != 32) Settings.Support.DeviceId = Guid.NewGuid().ToString("N");
         Support = new SupportClient(() => Settings.Support, () => Settings.ProxyUrl);
+        Weather = new WeatherClient(() => Settings.ProxyUrl);
         Bot = new BotLink(() => Settings, Store.Save, new BotHost
         {
             Execute = (type, args) => OnUi(() => ExecuteRemote(type, args)),
@@ -2103,7 +2106,7 @@ public sealed partial class Hub
             new FocusSession { Start = now.Date.AddHours(9), Minutes = 25, Completed = true, Task = L.T("مرور درس", "Studying") },
             new FocusSession { Start = now.Date.AddHours(10), Minutes = 18, Completed = false },
         ]);
-        Settings.WeatherCity = new WeatherCity { Name = "تهران", Region = "استان تهران", Country = "ایران", Latitude = 35.69, Longitude = 51.42 };
+        Settings.WeatherCity = new WeatherCity { Name = L.T("تهران", "Tehran"), Region = L.T("استان تهران", "Tehran Province"), Country = L.T("ایران", "Iran"), Latitude = 35.69, Longitude = 51.42 };
         Settings.WeatherFavorites =
         [
             new WeatherCity { Name = L.T("اصفهان", "Isfahan"), Region = L.T("استان اصفهان", "Isfahan"), Country = L.T("ایران", "Iran"), Latitude = 32.66, Longitude = 51.68 },

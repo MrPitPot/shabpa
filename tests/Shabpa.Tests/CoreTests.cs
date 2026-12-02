@@ -363,6 +363,47 @@ public class PowerHistoryTests
     }
 
     [Fact]
+    public void Event_6008_uses_previous_shutdown_time_and_suppresses_the_duplicate_41()
+    {
+        var off = new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc).ToLocalTime();
+        var boot = off.AddHours(2);
+        static string Encode(DateTime value) => Convert.ToHexString(new ushort[]
+        {
+            (ushort)value.Year, (ushort)value.Month, (ushort)value.DayOfWeek, (ushort)value.Day,
+            (ushort)value.Hour, (ushort)value.Minute, (ushort)value.Second, (ushort)value.Millisecond,
+        }.SelectMany(BitConverter.GetBytes).ToArray());
+        var detected = PowerHistory.Map("EventLog", 6008, boot.AddSeconds(12), () => new()
+        {
+            ["binary"] = Encode(off) + Encode(off.ToUniversalTime()),
+        })!;
+        var tidy = PowerHistory.Tidy([
+            new(off.Date, PowerEventKind.Boot),
+            new(boot, PowerEventKind.Boot),
+            PowerHistory.Map("Microsoft-Windows-Kernel-Power", 41, boot.AddSeconds(2), () => [])!,
+            detected,
+        ]);
+        Assert.Equal(off, Assert.Single(tidy, e => e.Kind == PowerEventKind.Unexpected).Time);
+        var totals = PowerHistory.OnTime(tidy, off.Date, boot.AddMinutes(10));
+        Assert.Equal(off.TimeOfDay + TimeSpan.FromMinutes(10), totals[DateOnly.FromDateTime(off)]);
+    }
+
+    [Fact]
+    public void Event_6008_reads_the_localized_insert_strings_or_marks_the_time_unknown()
+    {
+        var off = new DateTime(2026, 11, 28, 15, 0, 0);
+        var boot = off.AddHours(2);
+        var detected = PowerHistory.Map("EventLog", 6008, boot, () => new()
+        {
+            ["binary"] = "invalid",
+            ["param1"] = off.ToString("T"),
+            ["param2"] = "\u200E" + off.ToString("d"),
+        })!;
+        Assert.Equal(off, detected.Time);
+        Assert.False(detected.TimeUnknown);
+        Assert.True(PowerHistory.Map("EventLog", 6008, boot, () => [])!.TimeUnknown);
+    }
+
+    [Fact]
     public void Sleep_and_wake_keep_the_wake_source()
     {
         var tidy = PowerHistory.Tidy([

@@ -404,6 +404,11 @@ public partial class App : Application
         // Language and theme are fixed for the lifetime of the process (command line wins, for screenshots).
         var settings = store.State.Settings;
         if (args.Contains("--software-render")) settings.LowMemory = true; // test aid (screenshot runs never save)
+#if DEBUG || SHABPA_TESTHOOKS
+        // Isolate the renderer in the restore probe without also turning off animations.
+        if (demo && shots is not null && args.Contains("--restore-test") && args.Contains("--restore-software"))
+            settings.SoftwareRender = true;
+#endif
         // "Use less RAM": no graphics-card device at all (that is where the memory goes); the small overlay and dim
         // windows are cheap to draw either way.
         if (settings.LowMemory || settings.SoftwareRender) System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
@@ -494,7 +499,8 @@ public partial class App : Application
                 _ = Pages.WindowRestoreProbe.Run(this, _window, restoreReport,
                     int.TryParse(Value(e.Args, "--rounds"), out var rounds) ? Math.Clamp(rounds, 1, 100) : 6,
                     int.TryParse(Value(e.Args, "--hidden-ms"), out var hiddenMs) ? Math.Clamp(hiddenMs, 200, 600_000) : 500,
-                    int.TryParse(Value(e.Args, "--inspect-ms"), out var inspectMs) ? Math.Clamp(inspectMs, 0, 120_000) : 0);
+                    int.TryParse(Value(e.Args, "--inspect-ms"), out var inspectMs) ? Math.Clamp(inspectMs, 0, 120_000) : 0,
+                    checkPresent: args.Contains("--check-present"));
                 return;
             }
 #endif

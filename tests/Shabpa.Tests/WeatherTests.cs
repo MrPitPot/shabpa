@@ -56,6 +56,15 @@ public class WeatherTests
         Assert.Equal(60, r.Hours[^1].RainChance);
     }
 
+    [Fact]
+    public void Dashboard_forecast_excludes_elapsed_hours_in_the_citys_local_time()
+    {
+        var fetched = new DateTime(2026, 10, 15, 10, 0, 0);
+        var report = WeatherClient.ParseForecast(new WeatherCity(), Forecast, fetched);
+        Assert.Equal([14, 15], report.UpcomingHours(fetched).Select(h => h.Time.Hour));
+        Assert.Equal(15, Assert.Single(report.UpcomingHours(fetched.AddMinutes(30))).Time.Hour);
+    }
+
     [Theory]
     [InlineData(0, Sky.Clear)]
     [InlineData(2, Sky.PartlyCloudy)]
