@@ -1,16 +1,15 @@
 {
   "schema": 1,
-  "version": "3.20.3",
+  "version": "3.20.4",
   "minAppVersion": "0.0.0",
-  "published": "1405-09-11T08:05:58Z",
-  "sha256": "7a90981f4be342bc33cdb160719fae54a43a72aac9f669b661c84cd5976a967b",
-  "size": 30461952,
+  "published": "2026-12-03T10:15:39Z",
+  "sha256": "85937e734ec08584a2eaef0123e0b3e4ca993715bbc97459ff9c5366dbd67097",
+  "size": 34214912,
   "urls": [
-    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.3/ShabpaSetup.exe",
-    "https://shabpa.ir/download/ShabpaSetup.exe?release=3.20.3"
+    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.4/ShabpaSetup.exe"
   ],
   "notes": {
-    "fa": "📣 شب‌پا ۳.۲۰.۳ منتشر شد\n\n✨ تازه‌ها\n\n• 🌤 کارت آب‌وهوا به صفحهٔ «خانه» اضافه شد. دمای الان، وضعیت آسمون و پیش‌بینی ۴ ساعت آیندهٔ شهر پیش‌فرضت رو همون‌جا می‌بینی.\n\n🛠 رفع باگ و سرعت\n\n• 🔌 «خواب و بیداری» حالا ساعت خاموشی ناگهانی رو از گزارش ویندوز می‌خونه. اگه ساعت خاموشی توی گزارش نباشه، «نامشخص» نشون داده می‌شه.\n• ⚡️ وقتی «رسم ظاهر با کارت گرافیک (GPU)» خاموشه، اسکرول سریع‌تر جواب می‌ده و جابه‌جایی بین صفحه‌ها سبک‌تره. پس‌زمینهٔ تم‌های متحرک توی این حالت ثابت می‌مونه.",
-    "en": "📣 Shabpa 3.20.3 is out\n\n✨ What's new\n\n• 🌤 Home now shows the temperature, current conditions and the next four hours of weather for your default city.\n\n🛠 Fixes and performance\n\n• 🔌 Sleep & wake now shows the unexpected shutdown time reported by Windows. If Windows has no shutdown time, the history marks it as unknown.\n• ⚡️ With GPU rendering off, scrolling responds faster and page transitions are lighter. Animated theme backgrounds stay still in this mode."
+    "fa": "# 🌙 شب‌پا ۳.۲۰.۴\n\n- 🎮 **اورلی بازی** — «جزئیات ظاهر» درست زیر «رنگ و تم» قرار گرفت. تنظیمات رنگ هشدار، نام قطعه‌ها، سایهٔ متن و گوشه‌های گرد کنار سایر گزینه‌های ظاهر در دسترس‌اند. چیدمان داده‌ها و جای‌گذاری روی صفحه هم جمع‌وجورتر شده‌اند.\n- 🏠 **خانه** — زمان‌بندی و شمارش معکوس، صف اجرا، خلاصهٔ آب‌وهوا و وضعیت سیستم در داشبورد تازه کنار هم قرار گرفتند.\n- 🌦 **آب‌وهوا** — وضعیت فعلی، پیش‌بینی ساعتی و روزانه و جزئیات هوا چیدمان تازه‌ای دارند. پس‌زمینهٔ متحرک کارت اصلی با وضعیت هوا تغییر می‌کند.\n- 🎨 **بازطراحی تب‌ها** — از کنترل سیستم، نور شب و زمان بازی تا دی‌ان‌اس، دانلود، نورپردازی، فایل و پشتیبان، کارها و تنظیمات، بخش‌ها با کارت‌ها و آیکون‌های تازه مرتب شدند.\n- ❤️ **حمایت مالی** — دکمهٔ حمایت کنار انتخاب زبان قرار گرفت و صفحهٔ حمایت از طریق ریمیت بازطراحی شد.\n\nبرای دریافت نسخه، به بخش «به‌روزرسانی» در برنامه یا [وب‌سایت شب‌پا](https://shabpa.ir/#download) سر بزنید.",
+    "en": "# Shabpa 3.20.4\n\n- **Game overlay** — Appearance details now sit directly below Colours, alongside the live preview. The readings and screen-zone editor use a more compact layout.\n- **Home** — The redesigned dashboard brings the countdown, scheduled actions, weather summary and system readings together.\n- **Weather** — Current conditions, hourly and daily forecasts, and weather details have a new layout. The main card animates to match current conditions.\n- **Redesigned tabs** — Updated cards and icons across system controls, gaming, DNS, downloads, lighting, files and backup, tasks, settings and other pages.\n- **Support Shabpa** — The support button is now beside the language selector and opens a redesigned Remit donation page.\n\nCheck for updates in Shabpa or download the installer from [shabpa.ir](https://shabpa.ir/#download)."
   }
 }
