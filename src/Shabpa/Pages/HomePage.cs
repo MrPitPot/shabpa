@@ -22,7 +22,7 @@ public sealed partial class HomePage : PageBase
     private string _title = "", _sub = "";
 
     // hero
-    private readonly RingGauge _ring = new() { Width = 276, Height = 276 };
+    private readonly RingGauge _ring = new() { Width = 240, Height = 240 };
     private readonly TextBlock _ringLabel = K.Text(L.T("زمان باقی‌مانده", "Time remaining"), "Label", 12);
     private readonly TextBlock _clock = new() { FontSize = 38, FontWeight = FontWeights.Bold, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center, LineHeight = 46, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
     private readonly TextBlock _clockAt = K.Text("", "Label", 12);
@@ -42,10 +42,11 @@ public sealed partial class HomePage : PageBase
     private TextBlock? _ruleText;
 
     // stats
-    private readonly StatCard _cpu = new(L.T("پردازنده", "Processor"), "cpu", "HueA");
-    private readonly StatCard _ram = new(L.T("حافظه", "Memory"), "ram", "HueB");
-    private readonly StatCard _gpu = new(L.T("کارت گرافیک", "Graphics card"), "temp", "HueC");
-    private readonly StatCard _net = new(L.T("شبکه", "Network"), "net", "HueD");
+    private readonly StatCard _cpu = new(L.T("پردازنده", "Processor"), "homeCpu", "HueA");
+    private readonly StatCard _ram = new(L.T("حافظه", "Memory"), "homeRam", "HueB");
+    private readonly StatCard _gpu = new(L.T("کارت گرافیک", "Graphics card"), "homeGpu", "HueC");
+    private readonly StatCard _net = new(L.T("شبکه", "Network"), "homeNet", "HueD");
+    private readonly FrameworkElement _statsHeading = NetParts.Header("homeVitals", "HueB", L.T("وضعیت سیستم", "System status"));
     private readonly Dictionary<string, List<double>> _history = new() { ["cpu"] = [], ["ram"] = [], ["gpu"] = [], ["net"] = [] };
 
     // quick actions
@@ -64,16 +65,19 @@ public sealed partial class HomePage : PageBase
 
     public HomePage()
     {
-        for (var i = 0; i < 7; i++) _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < 8; i++) _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 12; i++) _root.ColumnDefinitions.Add(new ColumnDefinition());
 
         _hero = BuildHero();
         _planCard = BuildPlan();
         _root.Children.Add(_hero);
         _root.Children.Add(_planCard);
-        foreach (var card in new[] { _cpu, _ram, _gpu, _net })
+        _statsHeading.Margin = new Thickness(8, 8, 8, 1);
+        _root.Children.Add(_statsHeading);
+        foreach (var (card, art) in new[] { (_cpu, "cpu"), (_ram, "ram"), (_gpu, "gpu"), (_net, "net") })
         {
             card.Margin = new Thickness(8);
+            DashboardArt.Apply(card, "home", art, Ui.Theme.Light ? .08 : .25);
             _root.Children.Add(card);
         }
         _quick = BuildQuick();
@@ -83,7 +87,7 @@ public sealed partial class HomePage : PageBase
         _root.Children.Add(_today);
         Content = _root;
 
-        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width > 900, e.NewSize.Width > 1180);
+        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width > 1040, e.NewSize.Width > 1180);
         ApplyLayout(true, true);
         SeedDemoHistory();
 
@@ -125,23 +129,27 @@ public sealed partial class HomePage : PageBase
         if (_wide == wide && _fiveQuick == fiveQuick) return;
         _wide = wide;
         _fiveQuick = fiveQuick;
+        Grid.SetRowSpan(_hero, wide ? 2 : 1);
+        Grid.SetRowSpan(_planCard, wide && Hub.TabOff("weather") ? 2 : 1);
         if (wide)
         {
-            Place(_hero, 0, 0, 8);
-            Place(_planCard, 0, 8, 4);
-            Place(_weatherCard, 1, 0, 12);
-            Place(_cpu, 2, 0, 3); Place(_ram, 2, 3, 3); Place(_gpu, 2, 6, 3); Place(_net, 2, 9, 3);
-            Place(_quick, 3, 0, 12);
-            Place(_today, 4, 0, 12);
+            Place(_hero, 0, 0, 7);
+            Place(_planCard, 0, 7, 5);
+            Place(_weatherCard, 1, 7, 5);
+            Place(_statsHeading, 2, 0, 12);
+            Place(_cpu, 3, 0, 3); Place(_ram, 3, 3, 3); Place(_gpu, 3, 6, 3); Place(_net, 3, 9, 3);
+            Place(_quick, 4, 0, 12);
+            Place(_today, 5, 0, 12);
         }
         else
         {
             Place(_hero, 0, 0, 12);
-            Place(_planCard, 1, 0, 12);
-            Place(_weatherCard, 2, 0, 12);
-            Place(_cpu, 3, 0, 6); Place(_ram, 3, 6, 6); Place(_gpu, 4, 0, 6); Place(_net, 4, 6, 6);
-            Place(_quick, 5, 0, 12);
-            Place(_today, 6, 0, 12);
+            Place(_planCard, 2, 0, 12);
+            Place(_weatherCard, 1, 0, 12);
+            Place(_statsHeading, 3, 0, 12);
+            Place(_cpu, 4, 0, 6); Place(_ram, 4, 6, 6); Place(_gpu, 5, 0, 6); Place(_net, 5, 6, 6);
+            Place(_quick, 6, 0, 12);
+            Place(_today, 7, 0, 12);
         }
         // quick actions: five across, or three
         _quickPer = wide && fiveQuick ? 5 : 3; // five long Persian titles do not fit five across below ~1180 px
@@ -172,15 +180,8 @@ public sealed partial class HomePage : PageBase
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inner.ColumnDefinitions.Add(new ColumnDefinition());
 
-        // soft accent bloom and a big faint moon in the corner; both are clipped to the rounded card
-        var decor = new Grid { IsHitTestVisible = false };
-        decor.Children.Add(new Border { Background = Res("HeroGlow") });
-        var watermark = new Icon("moon", 300, Res("Accent"), 0) { Opacity = 0.06, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -60, -90), RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(-12) };
-        watermark.Weight = 0.9;
-        decor.Children.Add(watermark);
-
         // ring with the countdown inside
-        var ringBox = new Grid { Width = 276, Height = 276, Margin = new Thickness(0, 0, 30, 0), VerticalAlignment = VerticalAlignment.Center };
+        var ringBox = new Grid { Width = 240, Height = 240, Margin = new Thickness(0, 0, 23, 0), VerticalAlignment = VerticalAlignment.Center };
         ringBox.Children.Add(_ring);
         var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         _ringLabel.HorizontalAlignment = HorizontalAlignment.Center;
@@ -196,7 +197,7 @@ public sealed partial class HomePage : PageBase
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(info, 1);
         var eyebrow = new StackPanel { Orientation = Orientation.Horizontal };
-        eyebrow.Children.Add(new Icon("moon", 16, Res("Accent")) { Margin = new Thickness(0, 0, 8, 0) });
+        eyebrow.Children.Add(new Icon("homeSchedule", 17, Res("Accent")) { Margin = new Thickness(0, 0, 8, 0) });
         _eyebrow.Foreground = Res("Accent");
         eyebrow.Children.Add(_eyebrow);
         info.Children.Add(eyebrow);
@@ -227,14 +228,8 @@ public sealed partial class HomePage : PageBase
         info.Children.Add(buttons);
         inner.Children.Add(info);
 
-        var card = new GlassCard { Padding = new Thickness(0), Background = Res("HeroGradient"), Margin = new Thickness(8) };
-        inner.Margin = new Thickness(30, 26, 30, 26);
-        // the decor reaches the card edges: it lives in an outer grid that is clipped to the rounded corners
-        var outer = new Grid();
-        outer.Children.Add(decor);
-        outer.Children.Add(inner);
-        outer.SizeChanged += (_, e) => outer.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 17, 17);
-        card.Child = outer;
+        var card = new GlassCard { Padding = new Thickness(24, 21, 24, 21), Background = Res("HeroGradient"), Margin = new Thickness(8), Child = inner };
+        DashboardArt.Apply(card, "home", "schedule", Ui.Theme.Light ? .11 : .48);
         return card;
     }
 
@@ -251,9 +246,11 @@ public sealed partial class HomePage : PageBase
     private FrameworkElement BuildPlan()
     {
         var body = new StackPanel();
-        body.Children.Add(new TextBlock { Text = L.T("بعدی چیه؟", "What is next?"), Style = St("H2") });
+        body.Children.Add(NetParts.Header("homePlan", "HueC", L.T("در صف اجرا", "Up next")));
         body.Children.Add(_plan);
-        return new GlassCard { Padding = new Thickness(24, 22, 24, 22), Margin = new Thickness(8), Child = body };
+        var card = new GlassCard { Padding = new Thickness(19, 15, 19, 15), Margin = new Thickness(8), Child = body };
+        DashboardArt.Apply(card, "home", "plan", Ui.Theme.Light ? .09 : .35);
+        return card;
     }
 
     /// <summary>One timeline entry: icon dot with the connector below it, bold title, small time line, optional end element.</summary>
@@ -317,8 +314,8 @@ public sealed partial class HomePage : PageBase
 
     private FrameworkElement BuildQuick()
     {
-        var panel = new StackPanel { Margin = new Thickness(8, 6, 8, 0) };
-        panel.Children.Add(new TextBlock { Text = L.T("اقدام سریع", "Quick actions"), Style = St("H2") });
+        var panel = new StackPanel();
+        panel.Children.Add(NetParts.Header("homeActions", "HueD", L.T("اقدام سریع", "Quick actions")));
         _quickGrid = new Grid { Margin = new Thickness(-8, 4, -8, 0) };
         void Add(QuickCard card)
         {
@@ -335,7 +332,9 @@ public sealed partial class HomePage : PageBase
         panel.Children.Add(_quickGrid);
         _fixedQuick = _quickCards.Count;
         SyncFrequent();
-        return panel;
+        var card = new GlassCard { Child = panel, Padding = new Thickness(16, 13, 16, 12), Margin = new Thickness(8) };
+        DashboardArt.Apply(card, "home", "quick", Ui.Theme.Light ? .09 : .33);
+        return card;
     }
 
     // ---- data -----------------------------------------------------------------------------------------

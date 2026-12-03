@@ -72,8 +72,12 @@ public sealed class WeatherScene : Grid
 
     public void Set(Sky sky, bool day)
     {
+        if (_sky == sky && _day == day) return;
         _sky = sky;
         _day = day;
+        _nextFlash = 2.8;
+        _flashLeft = 0;
+        _flash.Opacity = _bolt.Opacity = 0;
         Background = Gradient(sky, day);
         Rebuild();
     }
@@ -105,6 +109,9 @@ public sealed class WeatherScene : Grid
     private static Brush Gradient(Sky sky, bool day)
     {
         var (top, bottom) = Colours(sky, day);
+        // Tint the illustrated landscape independently of the visible weather particles.
+        top = Alpha(top, day ? .32 : .48);
+        bottom = Alpha(bottom, day ? .24 : .34);
         var brush = new LinearGradientBrush(
         [
             new GradientStop(top, 0),
@@ -669,11 +676,11 @@ public sealed class WeatherScene : Grid
             if (_flashLeft > 0)
             {
                 _flashLeft -= dt;
-                // two quick pulses, like real lightning, with the bolt visible through both
+                // A restrained glow behind the bolt keeps the text readable during the strike.
                 var phase = 0.42 - _flashLeft;
-                var on = phase is < 0.07 or (> 0.15 and < 0.23);
-                _flash.Opacity = on ? 0.42 : 0.05;
-                _bolt.Opacity = on ? 1 : phase < 0.3 ? 0.35 : 0;
+                var glow = Math.Max(0, 1 - phase / .42);
+                _flash.Opacity = .12 * glow;
+                _bolt.Opacity = glow;
             }
             else
             {

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Shapes;
@@ -17,7 +17,7 @@ public sealed class HistoryPage : PageBase
     private bool _loaded;
 
     private readonly Blocks _root = new();
-    private readonly IconBadge _summaryBadge = new("chk", "Green", 48, 24, 14);
+    private readonly IconBadge _summaryBadge = new("system-sleep", "Green", 48, 24, 14);
     private readonly TextBlock _summaryTitle = new() { FontSize = 16, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _summaryText = new() { Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
     private readonly StackPanel _summaryPills = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -63,6 +63,7 @@ public sealed class HistoryPage : PageBase
         Grid.SetColumn(end, 2);
         grid.Children.Add(end);
         summary.Child = grid;
+        SystemArtwork.Apply(summary, "sleep", .7);
         // on a narrow page the pills and the button drop under the headline
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -135,7 +136,7 @@ public sealed class HistoryPage : PageBase
 
         var healthy = unexpected == 0;
         _summaryBadge.Tint(healthy ? "Green" : "Red");
-        if (_summaryBadge.Child is Icon icon) icon.Glyph = healthy ? "chk" : "warn";
+        if (_summaryBadge.Child is Icon icon) icon.Glyph = healthy ? "system-sleep" : "warn";
         if (_summaryBadge.IsLoaded) Motion.Pop(_summaryBadge);
         _summaryTitle.Text = healthy
             ? L.T("این هفته همه‌ی خاموش‌شدن‌ها سالم بوده", "Every shutdown this week was clean")

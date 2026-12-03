@@ -18,7 +18,8 @@ public static class Motion
 
     /// <summary>The user's choice in Settings, low-memory mode, and Windows' own "animation effects" switch.</summary>
     public static bool Enabled => TestOverride ?? (Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true }) && SystemParameters.ClientAreaAnimation);
-    internal static bool SoftwareRendering => RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly;
+    internal static bool ProcessSoftwareRendering => RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly;
+    internal static bool SoftwareRendering => ProcessSoftwareRendering || Hub.I?.MainWindowSoftwareRendering == true;
     internal static bool RichEnabled => Enabled && !SoftwareRendering;
 
     /// <summary>Kept for callers that still ask which entrance a tab uses: every tab uses the same one now.</summary>

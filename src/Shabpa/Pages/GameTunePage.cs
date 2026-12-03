@@ -53,6 +53,8 @@ public sealed class GameTunePage : PageBase
         body.Children.Add(_status);
         root.Children.Add(intro);
 
+        SystemArtwork.Heading(body, "memory", "HueC");
+        SystemArtwork.Apply(intro, "memory", .32);
         var (listCard, list) = Ui2.Card(L.T("تنظیم‌ها", "Settings"));
         Chips(_tabs, Tabs().Select(t => (t.key, t.name)), _tab, key => { _tab = key; Draw(); });
         _tabs.Margin = new Thickness(0, 12, 0, 6);

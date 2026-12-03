@@ -129,6 +129,7 @@ public sealed class SettingsPage : PageBase
             Text = L.T("با عوض کردن زبان، برنامه یک لحظه بسته و دوباره باز می‌شه. تم رنگی، تیرگی شیشه و جابه‌جایی بین میکا و آکریلیک بدون بازشدن دوباره انجام می‌شن.", "Changing the language briefly closes and reopens the app. The colour theme, glass darkness and switching between Mica and Acrylic apply right away."),
             Style = St("Tip"), Margin = new Thickness(0, 4, 0, 0),
         });
+        SectionArtwork.Card(look, lookBody, "settings", "HueB");
         Put(look, 0, 0);
 
         // ---- behaviour --------------------------------------------------------------------------------

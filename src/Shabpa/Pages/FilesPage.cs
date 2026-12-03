@@ -17,10 +17,10 @@ public sealed class FilesPage : TabsPage
 
     public FilesPage()
     {
-        Add("space", L.T("فضای دیسک", "Disk space"), new SpacePage());
-        Add("duplicates", L.T("فایل‌های تکراری", "Duplicates"), new DuplicatesPage());
-        Add("cleanup", L.T("پاک‌سازی", "Clean-up"), new CleanupPage());
-        Add("backup", L.T("پشتیبان‌گیری", "Backup"), new BackupPage());
+        Add("space", L.T("فضای دیسک", "Disk space"), new SpacePage(), "tools-space");
+        Add("duplicates", L.T("فایل‌های تکراری", "Duplicates"), new DuplicatesPage(), "tools-duplicates");
+        Add("cleanup", L.T("پاک‌سازی", "Clean-up"), new CleanupPage(), "tools-cleanup");
+        Add("backup", L.T("پشتیبان‌گیری", "Backup"), new BackupPage(), "tools-backup");
     }
 }
 
@@ -172,6 +172,7 @@ public sealed class SpacePage : PageBase
     public SpacePage()
     {
         var (card, body) = Ui2.Card(L.T("یه پوشه انتخاب کن", "Pick a folder"));
+        SectionArtwork.Card(card, body, "space", "HueB");
         _quick.Margin = new Thickness(0, 14, 0, 0);
         foreach (var (name, path) in FolderPick.Quick())
         {
@@ -457,6 +458,7 @@ public sealed class DuplicatesPage : PageBase
     public DuplicatesPage()
     {
         var (card, body) = Ui2.Card(L.T("کجا بگردم؟", "Where to look?"));
+        SectionArtwork.Card(card, body, "duplicates", "HueD");
         _quick.Margin = new Thickness(0, 14, 0, 0);
         foreach (var (name, path) in FolderPick.Quick())
         {
@@ -700,6 +702,7 @@ public sealed class BackupPage : PageBase
         ListUi.Place(listCard, 0, 0, 12);
 
         var (card, body) = Ui2.Card(L.T("پشتیبان‌گیری جدید", "New backup"));
+        SectionArtwork.Card(card, body, "backup", "HueB");
         card.Margin = new Thickness(8);
         var cols = new ListUi.TwoColumns { Margin = new Thickness(0, 4, 0, 0) };
         var left = cols.Left;
@@ -1041,6 +1044,7 @@ public sealed class CleanupPage : PageBase
     {
         var root = ListUi.PageGrid(1);
         var (card, body) = Ui2.Card(L.T("چی جمع شده؟", "What has piled up?"));
+        SectionArtwork.Card(card, body, "cleanup", "HueC");
         card.Margin = new Thickness(8);
         ListUi.Place(card, 0, 0, 12);
         var scan = ListUi.Btn("brush", L.T("بررسی", "Scan"), "BtnPrimary", Scan);

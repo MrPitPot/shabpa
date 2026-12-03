@@ -95,6 +95,7 @@ public sealed class SupportPage : PageBase
         _sendNote.TextWrapping = TextWrapping.Wrap;
         _sendNote.Margin = new Thickness(0, 8, 0, 0);
         form.Children.Add(_sendNote);
+        SectionArtwork.Card(card, form, "support", "HueB");
         _ticketCard = card;
 
         // ---- my tickets -------------------------------------------------------------------------------
@@ -106,7 +107,7 @@ public sealed class SupportPage : PageBase
         mine.Children.Add(_mineFilter);
         mine.Children.Add(_mine);
         FilterChips(_mineFilter, _mineFilterKey, v => { _mineFilterKey = v; ShowMineLocal(); });
-        _mineCard = mineCard;
+        _mineCard = SectionArtwork.Top(mineCard);
 
         // ---- project owner ----------------------------------------------------------------------------
         var (admin, adminBody) = Ui2.Card(L.T("مدیر پروژه", "Project owner"),

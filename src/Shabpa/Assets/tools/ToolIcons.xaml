@@ -1,0 +1,30 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="po">
+    <StreamGeometry x:Key="I.tools-dns" po:Freeze="True">M4 5h16v5H4zm0 9h16v5H4zm3-6h.1m-.1 9h.1m4-9h6m-6 9h6m-5-7v4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-download" po:Freeze="True">M4 15v5h16v-5M12 3v11m-4-4 4 4 4-4M7 17h3</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-rgb" po:Freeze="True">M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9zm0 6v6m-3-3h6m-9.4 0h.1m12.6 0h.1M12 5.6v.1m0 12.6v.1</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-space" po:Freeze="True">M4 5h16v14H4zM4 14h16m-12 2.5h.1m3.9 0h.1M9 8h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-duplicates" po:Freeze="True">M8 4h11v12H8zm-3 4H4v12h11v-1M11 8h5m-5 4h5</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-cleanup" po:Freeze="True">M7 7h10l1 3H6zm1 3-2 9h12l-2-9M12 3v4m-1 9v2m3-2v2</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-backup" po:Freeze="True">M4 7h16v12H4zM3 4h18v3H3zm9 6v6m-3-3 3 3 3-3</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-health" po:Freeze="True">M4 6h16v12H4zm2 6h3l2-4 2 8 2-4h3M9 21h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-security" po:Freeze="True">M12 3l7 3v6c0 4-3 6-7 9-4-3-7-5-7-9V6zm-3 9 2 2 4-4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-apps" po:Freeze="True">M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm12-1v6m-3-3h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-drivers" po:Freeze="True">M7 7h10v10H7zm3 3h4v4h-4zM3 9h4m-4 6h4m10-6h4m-4 6h4M9 3v4m6-4v4m-6 10v4m6-4v4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-report" po:Freeze="True">M6 4h9l3 3v13H6zm3 11v2m3-5v5m3-7v7</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-tasks" po:Freeze="True">M6 5h12v15H6zm3-1h6v3H9zm0 8 1.5 1.5 3-3m-4.5 6h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-focus" po:Freeze="True">M12 4a8 8 0 1 0 8 8 8 8 0 0 0-8-8zm0 4v4l3 2M9 2h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-weekly" po:Freeze="True">M4 6h16v14H4zm0 4h16M8 3v5m8-5v5m-8 5v4m4-2v2m4-5v5</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-rewards" po:Freeze="True">M12 4l2 4 4.5.5-3.2 3.1.8 4.4-4.1-2.2-4.1 2.2.8-4.4-3.2-3.1L10 8zm-4 13-1 4 5-2 5 2-1-4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-mic" po:Freeze="True">M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zm-3 6v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-support" po:Freeze="True">M12 4a8 8 0 1 0 8 8 8 8 0 0 0-8-8zm0 5a3 3 0 1 0 3 3 3 3 0 0 0-3-3zM6 6l4 4m4 4 4 4m0-12-4 4m-4 4-4 4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-update" po:Freeze="True">M5 10a7 7 0 0 1 12-4l2 2m0-4v4h-4m4 6a7 7 0 0 1-12 4l-2-2m0 4v-4h4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-settings" po:Freeze="True">M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-overlay-layout" po:Freeze="True">M3 5h18v14H3zM9 5v14m3-10h6m-6 6h6M5 8h2m-2 4h2m-2 4h2</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-reward-shop" po:Freeze="True">M4 10h16v10H4zm0 0 2-6h12l2 6m-10 4h4v6h-4z</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-reward-wardrobe" po:Freeze="True">M4 5h16v15H4zm8 0v15m-3-8h.1m5.9 0h.1M7 20v2m10-2v2</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-reward-themes" po:Freeze="True">M5 4h14v16H5zm0 11 4-4 3 3 4-5 3 3m-9-5h.1</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-overlay-colours" po:Freeze="True">M12 4c5 0 8 3 8 7 0 2-2 3-4 3h-1c-1 0-1 2 0 3 0 2-2 3-4 3a8 8 0 0 1 1-16zm-4 6h.1m3-3h.1m4 1h.1m1 3h.1</StreamGeometry>
+</ResourceDictionary>

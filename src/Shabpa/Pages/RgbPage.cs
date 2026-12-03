@@ -67,6 +67,7 @@ public sealed class RgbPage : PageBase
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+        titleRow.Children.Add(new IconBadge("tools-rgb", "HueD", 34, 18, 10) { Margin = new Thickness(0, 0, 10, 0) });
         titleRow.Children.Add(new TextBlock { Text = L.T("نورپردازی", "Lighting"), Style = St("H2"), VerticalAlignment = VerticalAlignment.Center });
         _master.Margin = new Thickness(12, 0, 0, 0);
         _master.ToolTip = L.T("وقتی روشنه، شب‌پا نور قطعه‌ها رو کنترل می‌کنه (تا وقتی که اجراست).", "While on, Shabpa drives the lights (as long as it is running).");
@@ -153,6 +154,7 @@ public sealed class RgbPage : PageBase
         _speed.ValueChanged += (_, _) => { if (!_loading) { Cur.Speed = (int)Math.Round(_speed.Value); Changed(); } };
         split.Children.Add(controls);
         body.Children.Add(split);
+        SectionArtwork.Apply(card, "rgb");
         root.Children.Add(card);
 
         // ---- how it works ---------------------------------------------------------------------------------

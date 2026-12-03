@@ -20,7 +20,8 @@ public sealed class MemoryPage : PageBase
     private readonly TextBlock _resultText = new() { FontSize = 14, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap };
     private readonly WrapPanel _auto = new();
     private readonly Grid _root = ListUi.PageGrid(4);
-    private readonly FrameworkElement _usageCard, _autoCard, _trimCard, _cacheCard, _tip, _progCard;
+    private readonly GlassCard _usageCard;
+    private readonly FrameworkElement _autoCard, _trimCard, _cacheCard, _tip, _progCard;
     private readonly StackPanel _progRows = new();
     private readonly TextBlock _progStatus = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private int _progTick = 99;
@@ -45,7 +46,7 @@ public sealed class MemoryPage : PageBase
         ringBox.Children.Add(mid);
 
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(new TextBlock { Text = L.T("مصرف حافظه", "Memory usage"), Style = St("H2") });
+        info.Children.Add(SystemArtwork.TitleRow(NetParts.Title(L.T("مصرف حافظه", "Memory usage")), "memory", "HueA"));
         _total.Margin = new Thickness(0, 6, 0, 12);
         info.Children.Add(_total);
         var pills = new WrapPanel();
@@ -65,6 +66,7 @@ public sealed class MemoryPage : PageBase
         Grid.SetColumn(info, 1);
         usage.Children.Add(info);
         _usageCard = new GlassCard { Padding = new Thickness(28, 24, 28, 24), Margin = new Thickness(8), Child = usage };
+        SystemArtwork.Apply(_usageCard, "memory", .68);
 
         // automatic
         var (autoCard, auto) = K.Card(L.T("خودکار", "Automatic"));

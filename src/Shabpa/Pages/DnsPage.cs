@@ -45,7 +45,7 @@ public sealed class DnsPage : PageBase
     {
         var root = new NetBlocks(1000, 3);
 
-        var (adapterCard, adapter) = NetParts.Card("net", "HueA", L.T("کارت شبکه", "Network adapter"),
+        var (adapterCard, adapter) = NetParts.Card("tools-dns", "HueA", L.T("کارت شبکه", "Network adapter"),
             L.T("تغییر دی‌ان‌اس به دسترسی ادمین نیاز داره و روی همین کارت شبکه اعمال می‌شه.", "Changing DNS needs administrator rights and applies to this adapter."));
         _adapterChips.Margin = new Thickness(0, 12, 0, 0);
         adapter.Children.Add(_adapterChips);
@@ -92,8 +92,8 @@ public sealed class DnsPage : PageBase
         saveOwn.Click += (_, _) => AddOwn();
         manual.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0), Children = { applyOwn, saveOwn } });
 
-        root.Add(adapterCard, 0, 0, 5, 0);
-        root.Add(manualCard, 0, 5, 7, 2);
+        root.Add(SectionArtwork.Apply(adapterCard, "dns"), 0, 0, 5, 0);
+        root.Add(SectionArtwork.Top(manualCard), 0, 5, 7, 2);
         root.Add(listCard, 1, 0, 12, 1);
         Content = root;
         DrawGroupChips();

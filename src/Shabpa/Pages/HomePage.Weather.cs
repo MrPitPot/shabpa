@@ -10,13 +10,14 @@ public sealed partial class HomePage
 {
     private GlassCard _weatherCard = null!;
     private readonly TextBlock _weatherCity = K.Text("", "H2");
-    private readonly TextBlock _weatherNow = K.Text("", "H2", 22);
+    private readonly TextBlock _weatherNow = K.Text("", "H2", 18);
+    private readonly ContentControl _weatherIcon = new() { VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     private readonly TextBlock _weatherStatus = K.Text("", "Label");
     private readonly UniformGrid _weatherHours = new() { Columns = 4, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _weatherPick = new()
     {
         Style = St("Btn"), Content = L.T("انتخاب شهر", "Choose city"), HorizontalAlignment = HorizontalAlignment.Left,
-        Margin = new Thickness(0, 8, 0, 0),
+        Margin = new Thickness(12, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5),
     };
     private WeatherReport? _homeForecast;
     private string? _weatherKey;
@@ -26,25 +27,35 @@ public sealed partial class HomePage
 
     private GlassCard BuildWeather()
     {
-        var (card, body) = NetParts.Card("cloud", "HueA", L.T("آب‌وهوا", "Weather"));
+        var (card, body) = NetParts.Card("homeForecast", "HueA", L.T("آب‌وهوا", "Weather"));
         _weatherCard = card;
         card.Margin = new Thickness(8);
-        _weatherCity.TextWrapping = TextWrapping.Wrap;
+        card.Padding = new Thickness(18, 13, 18, 13);
+        _weatherCity.TextTrimming = TextTrimming.CharacterEllipsis;
+        _weatherCity.VerticalAlignment = VerticalAlignment.Center;
         _weatherNow.TextWrapping = TextWrapping.Wrap;
         _weatherStatus.TextWrapping = TextWrapping.Wrap;
-        var current = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        var heading = body.Children[0];
+        body.Children.RemoveAt(0);
+        var toolbar = new DockPanel();
+        DockPanel.SetDock(_weatherPick, Dock.Right);
+        toolbar.Children.Add(_weatherPick);
+        toolbar.Children.Add(heading);
+        body.Children.Add(toolbar);
+        var current = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 4) };
+        var reading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _weatherIcon.Margin = new Thickness(12, 0, 6, 0);
+        reading.Children.Add(_weatherIcon);
+        reading.Children.Add(_weatherNow);
+        DockPanel.SetDock(reading, Dock.Right);
+        current.Children.Add(reading);
         current.Children.Add(_weatherCity);
-        current.Children.Add(_weatherNow);
-        var forecast = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        forecast.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        forecast.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2.2, GridUnitType.Star) });
-        forecast.Children.Add(current);
-        Grid.SetColumn(_weatherHours, 1);
-        forecast.Children.Add(_weatherHours);
-        body.Children.Add(forecast);
+        body.Children.Add(current);
+        _weatherHours.Margin = new Thickness(-3, 0, -3, 0);
+        body.Children.Add(_weatherHours);
         body.Children.Add(_weatherStatus);
-        body.Children.Add(_weatherPick);
         _weatherPick.Click += (_, _) => Hub.RequestPage("weather");
+        DashboardArt.Apply(card, "home", "weather", Ui.Theme.Light ? .10 : .42);
         return card;
     }
 
@@ -54,6 +65,7 @@ public sealed partial class HomePage
         var city = enabled ? Hub.Settings.WeatherCity : null;
         var key = city is null ? null : WeatherCities.Key(city);
         _weatherCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRowSpan(_planCard, _wide == true && !enabled ? 2 : 1);
         if (key != _weatherKey)
         {
             _weatherKey = key;
@@ -62,11 +74,13 @@ public sealed partial class HomePage
             _weatherRequest++;
             _nextWeatherFetch = DateTime.MinValue;
             _weatherNow.Text = "";
+            _weatherIcon.Content = null;
             _weatherHours.Children.Clear();
             _weatherHours.Visibility = Visibility.Collapsed;
         }
-        _weatherPick.Visibility = city is null ? Visibility.Visible : Visibility.Collapsed;
+        _weatherPick.Content = city is null ? L.T("انتخاب شهر", "Choose city") : L.T("جزئیات هوا", "Full forecast");
         _weatherCity.Text = city?.Title ?? "";
+        _weatherCity.ToolTip = city?.Title;
         _weatherCity.Visibility = city is null ? Visibility.Collapsed : Visibility.Visible;
         _weatherNow.Visibility = _homeForecast is null ? Visibility.Collapsed : Visibility.Visible;
         if (city is null)
@@ -118,19 +132,23 @@ public sealed partial class HomePage
         _drawnWeather = key;
         _weatherNow.Visibility = Visibility.Visible;
         var current = report.Now;
-        ColorEmoji.Fill(_weatherNow, $"{WeatherCodes.Emoji(current.Code, current.IsDay)}  \u200E{WeatherPage.Temp(current.Temp)}\u200E  ·  {WeatherCodes.Text(current.Code)}");
+        _weatherIcon.Content = WeatherArt.Condition(current.Code, current.IsDay, 20);
+        _weatherNow.Text = $"\u200E{WeatherPage.Temp(current.Temp)}\u200E  ·  {WeatherCodes.Text(current.Code)}";
         _weatherHours.Children.Clear();
         foreach (var hour in hours)
         {
-            var tile = new StackPanel();
+            var tile = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             tile.Children.Add(K.Text(Fa.Clock(hour.Time), "Label"));
-            var conditions = K.Text("", "Body");
-            ColorEmoji.Fill(conditions, $"{WeatherCodes.Emoji(hour.Code, hour.IsDay)}  \u200E{WeatherPage.Temp(hour.Temp)}\u200E");
+            var conditions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
+            var glyph = WeatherArt.Condition(hour.Code, hour.IsDay, 15);
+            glyph.Margin = new Thickness(0, 0, 5, 0);
+            conditions.Children.Add(glyph);
+            conditions.Children.Add(K.Text(WeatherPage.Temp(hour.Temp), "Body"));
             tile.Children.Add(conditions);
             _weatherHours.Children.Add(new Border
             {
-                Background = Res("Line"), CornerRadius = new CornerRadius(10), Margin = new Thickness(4),
-                Padding = new Thickness(8), Child = tile,
+                Background = Res("Card2Fill"), CornerRadius = new CornerRadius(9), Margin = new Thickness(3),
+                Padding = new Thickness(4, 5, 4, 5), Child = tile,
                 ToolTip = L.T($"{WeatherCodes.Text(hour.Code)} · احتمال بارش {Fa.N(hour.RainChance)}٪",
                     $"{WeatherCodes.Text(hour.Code)} · {Fa.N(hour.RainChance)}% chance of precipitation"),
             });

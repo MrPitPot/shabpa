@@ -500,7 +500,7 @@ public partial class App : Application
                     int.TryParse(Value(e.Args, "--rounds"), out var rounds) ? Math.Clamp(rounds, 1, 100) : 6,
                     int.TryParse(Value(e.Args, "--hidden-ms"), out var hiddenMs) ? Math.Clamp(hiddenMs, 200, 600_000) : 500,
                     int.TryParse(Value(e.Args, "--inspect-ms"), out var inspectMs) ? Math.Clamp(inspectMs, 0, 120_000) : 0,
-                    checkPresent: args.Contains("--check-present"));
+                    checkPresent: args.Contains("--check-present"), checkCompatibility: args.Contains("--check-compatibility"));
                 return;
             }
 #endif
@@ -575,7 +575,11 @@ public partial class App : Application
             overlay.Evaluate();
         }
 
-        _tray = new Tray(ShowWindow, Quit);
+        _tray = new Tray(ShowWindow, Quit, Motion.ProcessSoftwareRendering ? null : () =>
+        {
+            ShowWindow();
+            _window?.ToggleRenderCompatibility();
+        });
         hub.Notified += (title, text) =>
         {
             if (_window?.ShowToast(title, text) == true) return;

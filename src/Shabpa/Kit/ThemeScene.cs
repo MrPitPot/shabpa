@@ -28,7 +28,7 @@ public sealed partial class ThemeScene : Canvas
     private void CheckIdle()
     {
         if (!CanDraw) return;
-        if (Motion.RichEnabled != _animateArt) QueueBuild();
+        if (WantsAnimatedArt != _animateArt) QueueBuild();
         else SetPlaying(ShouldAnimate);
     }
     private Random _rng = new(7);
@@ -130,6 +130,8 @@ public sealed partial class ThemeScene : Canvas
 
     private void OnHostChanged(object? sender, EventArgs e) => Refresh();
 
+    internal void RefreshRenderingMode() => Refresh();
+
     private void Refresh()
     {
         if (!CanDraw)
@@ -137,8 +139,8 @@ public sealed partial class ThemeScene : Canvas
             Suspend();
             return;
         }
-        if (_needsLayout || Motion.RichEnabled != _animateArt) QueueBuild();
-        else SetPlaying(ShouldAnimate);
+        SetPlaying(ShouldAnimate);
+        if (_needsLayout || WantsAnimatedArt != _animateArt) QueueBuild();
         _idleWatch.Start();
     }
 
@@ -160,6 +162,8 @@ public sealed partial class ThemeScene : Canvas
         _rebuild.Start();
     }
 
+    // Keep the existing clocks while the main window temporarily switches to software.
+    private static bool WantsAnimatedArt => Motion.Enabled && !Motion.ProcessSoftwareRendering;
     private static bool ShouldAnimate => Motion.RichEnabled && UserIdle.Since() <= IdleAfter;
 
     private void Build()
@@ -170,7 +174,7 @@ public sealed partial class ThemeScene : Canvas
         var appearing = Children.Count == 0;
         Clear();
         _needsLayout = false;
-        _animateArt = Motion.RichEnabled;
+        _animateArt = WantsAnimatedArt;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var built = Art(w, h);
         _playing = _animations.Count > 0;

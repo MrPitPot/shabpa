@@ -15,7 +15,7 @@ public sealed class GameLogPage : PageBase
 
     private readonly Blocks _root = new();
     private readonly Segmented _seg;
-    private readonly StatCard _time = new(L.T("مجموع زمان بازی", "Total play time"), "clk", "HueA");
+    private readonly StatCard _time = new(L.T("مجموع زمان بازی", "Total play time"), "system-playtime", "HueA");
     private readonly StatCard _games = new(L.T("تعداد بازی", "Games"), "game", "HueB");
     private readonly StatCard _top = new(L.T("پربازی‌ترین", "Most played"), "star", "HueC");
     private readonly StatCard _net = new(L.T("اینترنت مصرفی", "Internet used"), "net", "HueD");
@@ -150,11 +150,13 @@ public sealed class GameLogPage : PageBase
             foreach (var t in totals) _list.Children.Add(GameRow(t, top, sum, order++, now));
         }
         card.Child = _list;
+        SystemArtwork.Apply(card, "playtime", .36);
         var block = new StackPanel();
         // the live card outlives a rebuild (the list is rebuilt on every change): take it out of the old block first
         if (_live.Parent is Panel old) old.Children.Remove(_live);
         block.Children.Add(_live);
-        block.Children.Add(new TextBlock { Text = L.T("بازی‌ها", "Games"), Style = St("Section"), Margin = new Thickness(0, 6, 0, 8) });
+        block.Children.Add(SystemArtwork.TitleRow(NetParts.Title(L.T("بازی‌ها", "Games")), "playtime", "HueD"));
+        card.Margin = new Thickness(0, 8, 0, 0);
         block.Children.Add(card);
         block.Children.Add(new TextBlock
         {
@@ -312,6 +314,7 @@ public sealed class GameLogPage : PageBase
         Grid.SetColumn(delete, 2);
         grid.Children.Add(delete);
         head.Child = grid;
+        SystemArtwork.Apply(head, "playtime", .48);
         _root.Add(head, Blocks.At(0, 0, 12));
 
         var (tv, tu) = Hours(total);

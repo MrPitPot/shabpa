@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Shabpa.Core;
@@ -19,9 +19,10 @@ public sealed class UsagePage : PageBase
     private readonly Blocks _root = new();
     private readonly StatCard _down = new(L.T("دانلود", "Downloaded"), "dl", "HueB");
     private readonly StatCard _up = new(L.T("آپلود", "Uploaded"), "ul", "HueA");
-    private readonly StatCard _total = new(L.T("جمع", "Total"), "net", "HueC");
+    private readonly StatCard _total = new(L.T("جمع", "Total"), "system-usage", "HueC");
     private readonly StatCard _avg = new(L.T("میانگین روزانه", "Daily average"), "ecg", "HueD");
     private readonly GlassCard _chartCard = new() { Padding = new Thickness(24, 20, 24, 18) };
+    private readonly ContentControl _chartHost = new() { Focusable = false };
     private readonly StackPanel _list = new();
     private readonly WrapPanel _budgetChips = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly ProgressBar _budgetBar = new() { Style = St("Bar"), Maximum = 1, Margin = new Thickness(0, 12, 0, 0) };
@@ -57,6 +58,8 @@ public sealed class UsagePage : PageBase
         _root.Add(_up, Blocks.At(1, 3, 3), Blocks.At(1, 6, 6));
         _root.Add(_total, Blocks.At(1, 6, 3), Blocks.At(2, 0, 6));
         _root.Add(_avg, Blocks.At(1, 9, 3), Blocks.At(2, 6, 6));
+        _chartCard.Child = _chartHost;
+        SystemArtwork.Apply(_chartCard, "usage", .44);
         _root.Add(_chartCard, Blocks.At(2, 0, 12), Blocks.At(3, 0, 12));
 
         // monthly allowance
@@ -304,7 +307,7 @@ public sealed class UsagePage : PageBase
             Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
         });
         panel.Children.Add(legend);
-        _chartCard.Child = panel;
+        _chartHost.Content = panel;
     }
 
     private static UIElement Dot(string tint, string text)

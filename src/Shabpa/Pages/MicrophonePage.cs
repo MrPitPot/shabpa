@@ -51,7 +51,7 @@ public sealed class MicrophonePage : PageBase
         var root = new NetBlocks(900, 4);
 
         // ---- live noise suppression ---------------------------------------------------------------
-        var (voiceCard, voice) = NetParts.Card("ecg", "HueA", L.T("نویزگیر زنده‌ی شب‌پا", "Shabpa live noise suppression"),
+        var (voiceCard, voice) = NetParts.Card("tools-mic", "HueA", L.T("نویزگیر زنده‌ی شب‌پا", "Shabpa live noise suppression"),
             L.T("صدای میکروفون رو همین الان با شبکه‌ی عصبی RNNoise تمیز می‌کنه: خش‌خش، وزوز، فن و صدای کیبورد کم می‌شه و صدای تو می‌مونه. همه‌چیز توی حافظه و روی همین کامپیوتر انجام می‌شه؛ صدا ذخیره یا فرستاده نمی‌شه.",
                 "Cleans the microphone live with the RNNoise neural network: hiss, hum, fans and keyboard clatter go down and your voice stays. It all happens in memory on this PC; audio is never saved or sent."));
         voice.Children.Add(_voiceToggle);
@@ -179,7 +179,7 @@ public sealed class MicrophonePage : PageBase
         var side = new StackPanel();
         side.Children.Add(micCard);
         side.Children.Add(testCard);
-        root.Add(voiceCard, 0, 0, 7, 0);
+        root.Add(SectionArtwork.Apply(voiceCard, "mic"), 0, 0, 7, 0);
         root.Add(side, 0, 7, 5, 1);
         root.Add(toolCard, 1, 0, 6, 2);
         root.Add(appCard, 1, 6, 6, 3);

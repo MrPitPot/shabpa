@@ -29,6 +29,7 @@ public partial class MainWindow : Window
 
     // Pages are built the first time they are opened: most sessions only ever look at a few of them.
     private readonly Dictionary<string, (RadioButton nav, Func<PageBase> make)> _pages;
+    private readonly double _standardPageWidth;
     private readonly Dictionary<string, PageBase> _built = [];
     private PageBase? _current;
 
@@ -38,7 +39,7 @@ public partial class MainWindow : Window
 
     /// <summary>Every screen worth a screenshot, including the tabs inside «کنترل سیستم».</summary>
     public IEnumerable<string> CaptureKeys =>
-        ["home", .. SystemPage.TabKeys.Select(t => $"system:{t}"), .. NetworkPage.TabKeys.Select(t => $"ping:{t}"), "gaming", "playtime", "playtime:eldenring", "weather", "dns", "download", "rgb", "comfort", "rewards", "tasks", .. TasksPage.TabKeys.Select(t => $"tasks:{t}"), "files", .. FilesPage.TabKeys.Select(t => $"files:{t}"), "health", .. HealthPage.TabKeys.Select(t => $"health:{t}"), "profiles", .. ProfilesPage.TabKeys.Select(t => $"profiles:{t}"), "mic", "support", "update", "settings", "kit"];
+        ["home", .. SystemPage.TabKeys.Select(t => $"system:{t}"), .. NetworkPage.TabKeys.Select(t => $"ping:{t}"), "gaming", "playtime", "playtime:eldenring", "weather", "dns", "download", "rgb", "comfort", "rewards", "tasks", .. TasksPage.TabKeys.Select(t => $"tasks:{t}"), "files", .. FilesPage.TabKeys.Select(t => $"files:{t}"), "health", .. HealthPage.TabKeys.Select(t => $"health:{t}"), "profiles", .. ProfilesPage.TabKeys.Select(t => $"profiles:{t}"), "mic", "support", "donate", "update", "settings", "kit"];
 
     public FrameworkElement CaptureRoot => Root;
 
@@ -65,6 +66,15 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _standardPageWidth = PageStack.MaxWidth;
+        Scroller.ScrollChanged += (_, change) =>
+        {
+            if (change.ViewportHeightChange != 0) FitDonationPage();
+        };
+        HeaderGrid.SizeChanged += (_, change) =>
+        {
+            if (change.HeightChanged) FitDonationPage();
+        };
         FlowDirection = Ui.Flow;
         if (Application.Current is { } app)
         {
@@ -92,6 +102,7 @@ public partial class MainWindow : Window
             ["mic"] = (NavMic, () => new MicrophonePage()),
             ["weather"] = (NavWeather, () => new WeatherPage()),
             ["support"] = (NavSupport, () => new SupportPage()),
+            ["donate"] = (NavDonate, () => new DonatePage()),
             ["update"] = (NavUpdate, () => new UpdatePage()),
             ["settings"] = (NavSettings, () => new SettingsPage()),
             ["kit"] = (NavKit, () => new KitPage()),
@@ -106,7 +117,16 @@ public partial class MainWindow : Window
         ApplyTabs();
         hub.Changed += OnHubChanged;
         hub.Tick += s => { if (!Shown || _inTick) return; _inTick = true; var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { StackGauge.Sample("hub.tick"); PageBase.SafeTick(_current, s); UpdateSide(); } finally { _inTick = false; PageTiming.Record("hub.tick (page + side)", System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds); } };
-        hub.Second += () => { if (Shown) { PageBase.SafeSecond(_current); UpdateSide(); if (++_trimTick % 30 == 0) TrimPages(); } };
+        hub.Second += () =>
+        {
+            if (!Shown) return;
+            CheckRenderHealth();
+            PageBase.SafeSecond(_current);
+            UpdateSide();
+            if (++_trimTick % 30 == 0) TrimPages();
+        };
+        Activated += (_, _) => _renderCheckSince = Environment.TickCount64;
+        Closed += (_, _) => _renderRetry?.Stop();
         hub.BirthdayChanged += OnBirthdayChanged;
         hub.BirthdayGreet += () => ShowBirthdayGreeting();
         hub.HalloweenGreet += () => Dispatcher.BeginInvoke(() => ShowHalloween());
@@ -126,7 +146,7 @@ public partial class MainWindow : Window
         if (hub.Settings.LowMemory) _release.Start(); // can start hidden in the tray
 
         var version = Updater.Current;
-        var shown = version.Build == 0 ? $"{version.Major}.{version.Minor}" : version.ToString(3);
+        var shown = version.Revision > 0 ? version.ToString(4) : version.Build == 0 ? version.ToString(2) : version.ToString(3);
         VersionText.Text = L.T($"ساخته‌ی PitPot Studio · نسخه‌ی {Fa.Digits(shown).Replace('.', '٫')}", $"Made by PitPot Studio · v{shown}");
 
         RestorePlacement();
@@ -483,7 +503,16 @@ public partial class MainWindow : Window
         {
             StackGauge.Sample("nav.swap");
             UpdateHeader();
+            PageStack.MaxWidth = page switch
+            {
+                HomePage or DonatePage or WeatherPage => double.PositiveInfinity,
+                SystemPage or ComfortPage or ProfilesPage or OverlayPage or GameLogPage or NetworkPage => 1640,
+                DnsPage or DownloadsPage or RgbPage or FilesPage or HealthPage or TasksPage or RewardsPage
+                    or MicrophonePage or SupportPage or UpdatePage or SettingsPage => 1460,
+                _ => _standardPageWidth,
+            };
             Host.Content = page;
+            FitDonationPage();
             Scroller.ScrollToTop();
             PageBase.SafeRefresh(page);
             PageBase.SafeTick(page, Hub.I.Snapshot);
@@ -500,6 +529,13 @@ public partial class MainWindow : Window
     }
 
     private int _treeTicket;
+
+    private void FitDonationPage()
+    {
+        if (Host.Content is DonatePage donate)
+            donate.FitViewport(Math.Max(0, Scroller.ViewportHeight - PageStack.Margin.Top - PageStack.Margin.Bottom
+                - HeaderGrid.ActualHeight - HeaderGrid.Margin.Top - HeaderGrid.Margin.Bottom));
+    }
 
     /// <summary>After the page has settled in, measures the visual tree once and gives it to the run marker (the crash breadcrumb).
     /// Burst-proof: only the last switch of a quick series measures.</summary>
@@ -520,6 +556,11 @@ public partial class MainWindow : Window
     private void PlacePill(bool animate)
     {
         var active = _pages.Values.Select(p => p.nav).FirstOrDefault(n => n.IsChecked == true);
+        if (ReferenceEquals(active, NavDonate))
+        {
+            Pill.Opacity = 0;
+            return;
+        }
         if (active is null || !active.IsLoaded || active.ActualHeight <= 0) return;
         var y = active.TransformToAncestor(NavHost).Transform(new Point(0, 0)).Y - active.Margin.Top;
         Pill.Opacity = 1;
@@ -536,6 +577,7 @@ public partial class MainWindow : Window
 
     private void UpdateHeader()
     {
+        PageTitle.TextWrapping = _current is HomePage ? TextWrapping.Wrap : TextWrapping.NoWrap;
         ColorEmoji.Fill(PageTitle, _current?.PageTitle ?? "");
         PageSub.Text = _current?.PageSubtitle ?? "";
         PageSub.Visibility = PageSub.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

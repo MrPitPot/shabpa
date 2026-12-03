@@ -40,8 +40,10 @@ public sealed class FpsMeter : IDisposable
     /// <summary>Present::Start of the DXGI provider.</summary>
     private const int DxgiPresentStart = 42;
     private const int D3D9Present = 1;
+    private const int D3D9CreateSwapChain = 3;
     private readonly TraceEventSession _session;
     private readonly PresentTracks _tracks = new();
+    internal RenderSwapChainWatch OwnRendering { get; } = new();
 
     private FpsMeter(TraceEventSession session) => _session = session;
 
@@ -86,13 +88,29 @@ public sealed class FpsMeter : IDisposable
     private void OnEvent(TraceEvent e)
     {
         var dxgi = e.ProviderGuid == Dxgi;
+        if (e.ProcessID == Environment.ProcessId)
+        {
+            if (e.ProviderGuid != D3D9) return;
+            if ((int)e.ID == D3D9Present) OwnRendering.ObservePresent();
+            else if ((int)e.ID == D3D9CreateSwapChain)
+                OwnRendering.ObserveCreation(ReadDimension(e.PayloadByName("Width")), ReadDimension(e.PayloadByName("Height")),
+                    e.TimeStampRelativeMSec, Environment.TickCount64);
+            return;
+        }
         var isPresent = dxgi ? (int)e.ID == DxgiPresentStart
             : e.ProviderGuid == D3D9 && (int)e.ID == D3D9Present;
-        if (!isPresent || e.ProcessID == Environment.ProcessId) return;
+        if (!isPresent) return;
 
         _tracks.Record(e.ProcessID, dxgi, e.PayloadByName(dxgi ? "pIDXGISwapChain" : "pSwapchain"),
             e.PayloadByName("Flags"), e.TimeStampRelativeMSec);
     }
+
+    private static int ReadDimension(object? value) => value switch
+    {
+        int dimension => dimension,
+        uint dimension when dimension <= int.MaxValue => (int)dimension,
+        _ => 0,
+    };
 
     public FrameStats Stats(int pid, double windowSeconds = 4) => _tracks.Stats(pid, windowSeconds);
 

@@ -11,12 +11,12 @@ public sealed class Tray : IDisposable
     private readonly WF.NotifyIcon _icon;
     private readonly WF.ToolStripMenuItem _next;
 
-    public Tray(Action show, Action quit)
+    public Tray(Action show, Action quit, Action? toggleRenderCompatibility = null)
     {
         using var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/shabpa.ico"))!.Stream;
         _next = new WF.ToolStripMenuItem("") { Enabled = false };
 
-        var menu = BuildMenu(show, quit, _next);
+        var menu = BuildMenu(show, quit, _next, toggleRenderCompatibility);
 
         _icon = new WF.NotifyIcon
         {
@@ -30,7 +30,7 @@ public sealed class Tray : IDisposable
     }
 
     /// <summary>The themed menu (also built on its own by the screenshot aid, without a notification-area icon).</summary>
-    internal static WF.ContextMenuStrip BuildMenu(Action show, Action quit, WF.ToolStripMenuItem next)
+    internal static WF.ContextMenuStrip BuildMenu(Action show, Action quit, WF.ToolStripMenuItem next, Action? toggleRenderCompatibility = null)
     {
         var menu = new WF.ContextMenuStrip
         {
@@ -56,6 +56,8 @@ public sealed class Tray : IDisposable
         menu.Items.Add(next);
         menu.Items.Add(new WF.ToolStripSeparator());
         menu.Items.Add(L.T("باز کردن شب‌پا", "Open Shabpa"), null, (_, _) => show());
+        if (toggleRenderCompatibility is not null)
+            menu.Items.Add(L.T("تغییر حالت سازگاری تصویر", "Toggle display compatibility"), null, (_, _) => toggleRenderCompatibility());
         menu.Items.Add(L.T("فرمان متنی…", "Type a command…"), null, (_, _) => AssistantWindow.Open());
         menu.Items.Add(L.T("خاموشی در ۳۰ دقیقه", "Shut down in 30 minutes"), null, (_, _) => Quick(30));
         menu.Items.Add(L.T("خاموشی در ۱ ساعت", "Shut down in 1 hour"), null, (_, _) => Quick(60));

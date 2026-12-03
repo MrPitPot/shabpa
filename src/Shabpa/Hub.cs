@@ -44,6 +44,7 @@ public sealed partial class Hub
     public SupportClient Support { get; }
     internal WeatherClient Weather { get; }
     public Telemetry Telemetry { get; }
+    internal bool MainWindowSoftwareRendering { get; set; }
 
     /// <summary>The lights of the PC (fans, memory, strips...): effects worked out here and sent to a running OpenRGB.</summary>
     public RgbService Rgb { get; }

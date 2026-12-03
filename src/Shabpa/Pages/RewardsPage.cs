@@ -45,7 +45,7 @@ public sealed class RewardsPage : PageBase
         _root.Children.Add(tabs);
         var (heroCard, heroBody) = K.Card(null, null);
         heroBody.Children.Add(_hero);
-        _root.Children.Add(heroCard);
+        _root.Children.Add(SectionArtwork.Apply(heroCard, "rewards", .57));
 
         var (qCard, qBody) = K.Card(L.T("مأموریت‌ها", "Quests"),
             L.T("هر روز سه تا مأموریت کوچیک و هر هفته سه تا مأموریت (آسون، متوسط، سخت). اگه همه‌شون رو انجام بدی پَر هدیه هم می‌گیری.",
@@ -65,6 +65,7 @@ public sealed class RewardsPage : PageBase
         mBody.Children.Add(bar);
         mBody.Children.Add(_medals);
 
+        SectionArtwork.Heading(mBody, "rewards", "HueC");
         _root.Children.Add(mCard);
 
         // the feather store and Boofi's wardrobe
@@ -72,16 +73,19 @@ public sealed class RewardsPage : PageBase
             L.T("با پَرهایی که جمع کردی برای بوفی کلاه، عینک، ساعت، فانوس و رنگ پر بخر. خرج کردن سطحت رو پایین نمی‌آره.",
                 "Spend your feathers on hats, glasses, watches, lanterns and fur colours for Boofi. Spending never lowers your level."));
         // the three views below are built the first time their tab opens: they are hidden at first, and building them (every tile, every picture) was most of the page's opening time
+        SectionArtwork.Card(shopCard, shopBody, "reward-shop", "HueC");
         shopCard.Visibility = Visibility.Collapsed;
         _root.Children.Add(shopCard);
         var (wardCard, wardBody) = K.Card(L.T("بوفی من", "My Boofi"),
             L.T("هر چی خریدی رو اینجا تنش کن یا دربیار. هر تغییر خودکار ذخیره می‌شه.", "Put on or take off whatever you bought. Every change is saved by itself."));
+        SectionArtwork.Card(wardCard, wardBody, "reward-wardrobe", "HueD");
         wardCard.Visibility = Visibility.Collapsed;
         _root.Children.Add(wardCard);
 
         var (themeCard, themeBody) = K.Card(L.T("تم‌های ویژه", "Special themes"),
             L.T("تم‌هایی با پس‌زمینه‌ی متحرک و رنگ‌بندی مخصوص خودشون. فقط ظاهرن و با پَر خریده می‌شن.",
                 "Themes with their own moving backdrop and colours. Purely cosmetic, bought with feathers."));
+        SectionArtwork.Card(themeCard, themeBody, "reward-themes", "HueB");
         themeCard.Visibility = Visibility.Collapsed;
         _root.Children.Add(themeCard);
 
@@ -130,7 +134,15 @@ public sealed class RewardsPage : PageBase
             }
         }
         showTab = ShowTab;
-        Chips(tabs, tabList, 0, ShowTab);
+        var initialTab = 0;
+        if (Hub.Demo)
+        {
+            if (PowerUi.Shot("rewards:shop")) initialTab = 1;
+            else if (PowerUi.Shot("rewards:wardrobe")) initialTab = 2;
+            else if (PowerUi.Shot("rewards:themes")) initialTab = 3;
+        }
+        Chips(tabs, tabList, initialTab, ShowTab);
+        if (initialTab != 0) ShowTab(initialTab);
 
         // test aid (screenshots of the medal grid on a short window): SHABPA_RW_ONLY=medals hides the two cards above it
         if (Environment.GetEnvironmentVariable("SHABPA_RW_ONLY") == "medals") { heroCard.Visibility = Visibility.Collapsed; qCard.Visibility = Visibility.Collapsed; }

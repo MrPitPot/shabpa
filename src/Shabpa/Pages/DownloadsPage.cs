@@ -66,11 +66,13 @@ public sealed class DownloadsPage : PageBase
         teach.Children.Add(_teach);
         teach.Children.Add(_teachNote);
         _teachCard = teachCard;
+        _teachCard.VerticalAlignment = VerticalAlignment.Top;
 
         // ---- new plan ------------------------------------------------------------------------------
         var (formCard, form) = Ui2.Card(L.T("زمان‌بندی جدید", "New plan"),
             L.T("اول دانلودت رو توی خود لانچر توی صف بذار (یا ادامه‌ش بده). شب‌پا توی ساعت مشخص لانچر رو باز می‌کنه و تا قطع شدن دانلود صبر می‌کنه.",
                 "First put your download in the launcher's queue. At the chosen time Shabpa opens the launcher and waits until the download stops."));
+        SectionArtwork.Card(formCard, form, "download", "HueB");
         _form = formCard;
         var columns = new ListUi.TwoColumns { Margin = new Thickness(0, 4, 0, 0) };
         var left = columns.Left;

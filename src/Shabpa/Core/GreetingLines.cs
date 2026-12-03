@@ -148,7 +148,7 @@ public static class GreetingLines
     public static readonly (string[] keys, string[] fa, string[] en)[] PerGame =
     [
         (["valorant"], ["والورنت بازی کردی؟ امیدوارم کلاچ‌ها به نفعت بوده باشن 🎯", "یه دست والورنت دیگه؟ ضربه‌ی سر یادت نره 🔫"], ["Played Valorant? Hope the clutches went your way 🎯", "One more Valorant round? Do not forget headshots 🔫"]),
-        (["counter-strike", "cs2", "csgo", "counter strike"], ["سی‌اس بازی کردی؟ امیدوارم رنک پایین نیومده باشه 😅", "رانند بعدی CS رو برنده می‌شی، مطمئنم 💣"], ["Played CS? Hope the rank did not drop 😅", "You will win the next CS round, I am sure 💣"]),
+        (["counter-strike", "cs2", "csgo", "counter strike"], ["سی‌اس بازی کردی؟ امیدوارم رنک پایین نیومده باشه 😅", "راند بعدی CS رو برنده می‌شی، مطمئنم 💣"], ["Played CS? Hope the rank did not drop 😅", "You will win the next CS round, I am sure 💣"]),
         (["dota"], ["دوتا دو؟ ببین دوباره تا صبح بیدار نمونی 🌙", "یه دست دوتا یعنی یه ساعت و نیم، قبول؟ 😏"], ["Dota 2? Do not stay up till morning again 🌙", "One Dota game means an hour and a half, right? 😏"]),
         (["league of legends", "leagueoflegends", "league"], ["لیگ لجندز؟ امیدوارم هم‌تیمی‌ها خوب بودن 🙃", "رنک‌بندی بعدی رو با آرامش بازی کن 🧘"], ["League of Legends? Hope your teammates were kind 🙃", "Play the next ranked game calmly 🧘"]),
         (["elden ring", "eldenring"], ["الدن رینگ؟ دمت گرم که هنوز نذاشتی کنار، «You Died» رو هم قبول کن 💀", "الدن رینگ و بالاخره بزرگ‌ترین اربابا؟ مراقب باش 🗡️"], ["Elden Ring? Respect for not quitting yet, accept the “You Died” 💀", "Elden Ring and the great bosses? Be careful 🗡️"]),

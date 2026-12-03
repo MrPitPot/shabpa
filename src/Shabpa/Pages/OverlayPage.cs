@@ -10,7 +10,7 @@ namespace Shabpa.Pages;
 /// <summary>Small builders shared by the gaming pages.</summary>
 internal static class Ui2
 {
-    public static (Border card, StackPanel body) Card(string title, string? subtitle = null)
+    public static (GlassCard card, StackPanel body) Card(string title, string? subtitle = null)
     {
         var body = new StackPanel();
         body.Children.Add(new TextBlock { Text = title, Style = (Style)Application.Current.Resources["H2"] });
@@ -128,11 +128,12 @@ public sealed class OverlayPage : PageBase
         _previewStage.FlowDirection = FlowDirection.LeftToRight;
         _previewStage.Margin = new Thickness(0, 14, 0, 0);
         var stage = new Grid();
-        stage.Children.Add(SceneArt.Build(14));
+        stage.Children.Add(SystemArtwork.OverlayScene(.92));
         stage.Children.Add(_previewHost);
         _previewStage.Child = stage;
         preview.Children.Add(_previewStage);
-        root.Add(previewCard, 0, 0, 7);
+        var appearanceColumn = new StackPanel { Children = { previewCard } };
+        root.Add(appearanceColumn, 0, 0, 7);
 
         // ---- when to show ----------------------------------------------------------------------------
         var (showCard, show) = Ui2.Card(L.T("نمایش", "Showing"));
@@ -146,19 +147,18 @@ public sealed class OverlayPage : PageBase
         var gameList = new TextBox { Style = St("Input"), FlowDirection = FlowDirection.LeftToRight, FontFamily = new FontFamily("Consolas"), Text = Hub.Settings.GameList, Margin = new Thickness(0, 0, 0, 0) };
         gameList.TextChanged += (_, _) => { Hub.Settings.GameList = gameList.Text; _save.Stop(); _save.Start(); };
         show.Children.Add(gameList);
-        root.Add(showCard, 0, 7, 5);
+        var controls = new StackPanel { Children = { showCard } };
+        root.Add(controls, 0, 7, 5);
 
         // ---- layout ------------------------------------------------------------------------------
         var (layoutCard, layout) = Ui2.Card(L.T("طرح", "Layout"), L.T("شش طرح متفاوت؛ همه با همین اطلاعات انتخابی کار می‌کنن.", "Six different layouts; all of them show the items you pick."));
-        layout.Children.Add(Ui2.Label("", 6, 4));
+        _layoutChips.Margin = new Thickness(0, 8, 0, 0);
         layout.Children.Add(_layoutChips);
-        var leftColumn = new StackPanel(); // layout, shortcuts and per-game profile share one column so the tall colour card has no empty space beside it
-        leftColumn.Children.Add(layoutCard);
-        root.Add(leftColumn, 1, 0, 6);
+        controls.Children.Add(layoutCard);
 
         // ---- colours -----------------------------------------------------------------------------
         var (lookCard, look) = Ui2.Card(L.T("رنگ و تم", "Colours"));
-        look.Children.Add(Ui2.Label("", 0, 4));
+        _lookChips.Margin = new Thickness(0, 8, 0, 0);
         look.Children.Add(_lookChips);
         _custom.Children.Add(Ui2.Label(L.T("روی هر رنگ کلیک کن و از طیف رنگ، اشباع و روشنی انتخابش کن؛ اورلی همان لحظه عوض می‌شه.", "Click a colour and pick it from the spectrum, saturation and brightness; the overlay follows live.")));
         var customRow = new WrapPanel();
@@ -187,7 +187,8 @@ public sealed class OverlayPage : PageBase
             LoadGroupColors(Hub.Settings.Overlay);
         };
         look.Children.Add(resetColors);
-        root.Add(lookCard, 1, 6, 6);
+        SectionArtwork.Card(lookCard, look, "overlay-colours", "HueD");
+        appearanceColumn.Children.Add(lookCard);
 
         // ---- size and opacity --------------------------------------------------------------------------
         var (sizeCard, size) = Ui2.Card(L.T("اندازه و شفافیت", "Size and opacity"));
@@ -200,7 +201,7 @@ public sealed class OverlayPage : PageBase
         _offsetXLabel = (TextBlock)offsetX.row.Children[0];
         scale.row.Margin = new Thickness(0, 12, 0, 0);
         foreach (var row in new[] { scale.row, opacity.row, offsetX.row, offsetY.row }) size.Children.Add(row);
-        root.Add(sizeCard, 2, 0, 7);
+        controls.Children.Add(sizeCard);
 
         // ---- position ----------------------------------------------------------------------------------
         var (positionCard, position) = Ui2.Card(L.T("جای قرارگیری", "Position"));
@@ -215,7 +216,7 @@ public sealed class OverlayPage : PageBase
         _moveButton.HorizontalAlignment = HorizontalAlignment.Left;
         _moveButton.Click += OnMove;
         position.Children.Add(_moveButton);
-        root.Add(positionCard, 2, 7, 5);
+        controls.Children.Add(positionCard);
 
         // ---- look options ------------------------------------------------------------------------
         var (optionCard, options) = Ui2.Card(L.T("جزئیات ظاهر", "Details"));
@@ -239,7 +240,7 @@ public sealed class OverlayPage : PageBase
             if (i == 0) row.Margin = new Thickness(0, 8, 0, 0);
             options.Children.Add(row);
         }
-        root.Add(optionCard, 3, 0, 6);
+        appearanceColumn.Children.Add(optionCard);
 
         // ---- items -------------------------------------------------------------------------------
         // Readings this particular card does not report (checked once, on a short-lived connection).
@@ -252,8 +253,8 @@ public sealed class OverlayPage : PageBase
         }
 
         var (itemCard, items) = Ui2.Card(L.T("چیدمان اورلی", "Overlay layout"),
-            L.T("هر بخش (کارت گرافیک، پردازنده، رم، شبکه، ساعت…) یه کاشیه. با کشیدن و رها کردن جاش رو بین ناحیه‌ها عوض کن یا بالا و پایینش کن؛ پایین‌تر هر چیزی رو که می‌خوای با تیک روشن یا خاموش کن. فقط چیزهایی که این سیستم می‌تونه بخونه نشون داده می‌شن.",
-                "Every group (graphics card, processor, RAM, network, clock…) is a tile. Drag it to another zone or up and down; below, tick or untick anything you want shown. Only readings this PC can provide are shown."));
+            L.T("کاشی‌ها رو برای جابه‌جایی بین ناحیه‌ها بکش یا ترتیبشون رو عوض کن. داده‌های هر بخش رو پایین‌تر انتخاب کن.",
+                "Drag groups to change their zone or order. Choose the readings for each group below."));
         var adminText = new TextBlock
         {
             Style = St("Body"), TextWrapping = TextWrapping.Wrap, Foreground = Res("Gold"),
@@ -266,17 +267,17 @@ public sealed class OverlayPage : PageBase
             if (Application.Current is App app && !app.Restart(elevated: true, page: "gaming"))
                 _note.Text = L.T("اجازه‌ی ادمین داده نشد.", "Administrator permission was not given.");
         };
-        var adminPanel = new StackPanel();
-        adminPanel.Children.Add(adminText);
-        adminPanel.Children.Add(adminButton);
-        var adminRow = new Grid();
-        adminRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        adminRow.ColumnDefinitions.Add(new ColumnDefinition());
-        adminRow.Children.Add(new IconBadge("bolt", "Gold", 34, 18, 10) { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0) });
-        Grid.SetColumn(adminPanel, 1);
-        adminRow.Children.Add(adminPanel);
+        var adminRow = new DockPanel();
+        var adminBadge = new IconBadge("bolt", "Gold", 34, 18, 10) { Margin = new Thickness(0, 0, 12, 0) };
+        adminButton.Margin = new Thickness(12, 0, 0, 0);
+        adminButton.VerticalAlignment = VerticalAlignment.Center;
+        adminText.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(adminButton, Dock.Right);
+        adminRow.Children.Add(adminBadge);
+        adminRow.Children.Add(adminButton);
+        adminRow.Children.Add(adminText);
         _adminBanner.Child = adminRow;
-        _adminBanner.Padding = new Thickness(14, 12, 14, 14);
+        _adminBanner.Padding = new Thickness(12, 8, 12, 8);
         _adminBanner.CornerRadius = new CornerRadius(14);
         _adminBanner.Margin = new Thickness(0, 14, 0, 0);
         _adminBanner.Background = Res("GoldSoft");
@@ -354,8 +355,9 @@ public sealed class OverlayPage : PageBase
         _boardNote.TextWrapping = TextWrapping.Wrap;
         _boardNote.Margin = new Thickness(0, 8, 0, 0);
         board.Children.Add(_boardNote);
-        root.Add(boardCard, 3, 6, 6);
-        root.Add(itemCard, 4, 0, 12);
+        SectionArtwork.Heading(items, "overlay-layout", "HueC");
+        root.Add(itemCard, 1, 0, 12);
+        root.Add(SectionArtwork.Top(boardCard), 2, 0, 6);
 
         // ---- hotkeys ---------------------------------------------------------------------------
         var (keyCard, keys) = Ui2.Card(L.T("میان‌بر کیبورد", "Keyboard shortcuts"),
@@ -369,7 +371,7 @@ public sealed class OverlayPage : PageBase
         _keyNote.TextWrapping = TextWrapping.Wrap;
         _keyNote.Margin = new Thickness(0, 8, 0, 0);
         keys.Children.Add(_keyNote);
-        leftColumn.Children.Add(keyCard);
+        root.Add(SectionArtwork.Top(keyCard), 2, 6, 6);
 
         // ---- per-game profiles ----------------------------------------------------------------------
         var (profileCard, profiles) = Ui2.Card(L.T("پروفایل هر بازی", "Per-game profiles"),
@@ -390,13 +392,19 @@ public sealed class OverlayPage : PageBase
         _profileNote.Margin = new Thickness(0, 8, 0, 0);
         profiles.Children.Add(_profileNote);
         profiles.Children.Add(_profileList);
-        leftColumn.Children.Add(profileCard);
+        root.Add(SectionArtwork.Top(profileCard), 3, 0, 6);
 
         // ---- history -----------------------------------------------------------------------------------
         var (historyCard, history) = Ui2.Card(L.T("تاریخچه‌ی بازی‌ها", "Game history"),
             L.T("آخرین بازی‌هایی که شب‌پا گزارششون رو ساخته؛ برای مقایسه‌ی فریم، پینگ و دما.", "The latest games Shabpa made a report for, to compare frame rate, ping and temperature."));
         history.Children.Add(_historyList);
-        root.Add(historyCard, 6, 0, 12);
+        SystemArtwork.Heading(preview, "overlay", "HueB");
+        SystemArtwork.Heading(position, "position", "HueC");
+        SystemArtwork.Apply(positionCard, "position", .48);
+        SystemArtwork.Heading(history, "history", "HueD");
+        SystemArtwork.Apply(previewCard, "overlay", .26);
+        SystemArtwork.Apply(historyCard, "history", .34);
+        root.Add(SectionArtwork.Top(historyCard), 3, 6, 6);
 
         var footer = new TextBlock
         {
@@ -404,7 +412,7 @@ public sealed class OverlayPage : PageBase
             Text = L.T("اورلی روی بازی‌های «بدون کادر» و «پنجره‌ای» نشون داده می‌شه؛ بازی‌های تمام‌صفحه‌ی اختصاصی (exclusive) پنجره‌ی روی خودشون رو اجازه نمی‌دن. چیزی داخل بازی تزریق نمی‌شه، پس با آنتی‌چیت مشکلی نداره.",
                 "The overlay shows over borderless and windowed games; true exclusive full-screen games do not allow a window over them. Nothing is injected into any game, so anti-cheat has nothing to object to."),
         };
-        root.Add(footer, 7, 0, 12);
+        root.Add(footer, 4, 0, 12);
         // the grid's own margin pulls its blocks to the page edge; the footer needs no card gap below it
         Content = root;
 

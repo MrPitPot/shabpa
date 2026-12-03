@@ -15,7 +15,7 @@ public sealed class RulesPage : PageBase
     private bool _loading = true;
 
     // status
-    private readonly IconBadge _statusBadge = new("bolt", "Accent", 48, 22, 14);
+    private readonly IconBadge _statusBadge = new("system-rules", "Accent", 48, 22, 14);
     private readonly TextBlock _statusTitle = new() { Style = St("H2"), TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _statusText = new() { Style = St("Body"), Margin = new Thickness(0, 3, 0, 0) };
     private readonly ProgressBar _statusBar = new() { Style = St("Bar"), Margin = new Thickness(0, 12, 0, 2), Visibility = Visibility.Collapsed };
@@ -71,6 +71,7 @@ public sealed class RulesPage : PageBase
         status.Children.Add(_statusClock);
         var statusCard = new GlassCard { Margin = new Thickness(0, 0, 0, 8), Child = status };
         PowerUi.HoverBadge(statusCard, _statusBadge);
+        SystemArtwork.Apply(statusCard, "rules", .66);
 
         // ---- step 1: pick a condition --------------------------------------------------------------------------
         for (var i = 0; i < 4; i++) _tiles.ColumnDefinitions.Add(new ColumnDefinition());
@@ -117,6 +118,7 @@ public sealed class RulesPage : PageBase
         _editor.Children.Add(Section(L.T("قدم ۱: شرط رو انتخاب کن", "Step 1: pick a condition")));
         _editor.Children.Add(_tiles);
         _editor.Children.Add(Section(L.T("قدم ۲: تنظیم دقیق", "Step 2: fine-tune")));
+        SystemArtwork.Apply(tuneCard, "rules", .27);
         _editor.Children.Add(tuneCard);
         _editor.Children.Add(Section(L.T("قدم ۳: بعدش چی کار کنه؟", "Step 3: what should happen then?")));
         _editor.Children.Add(actionCard);

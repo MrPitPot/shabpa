@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Shabpa.Kit;
@@ -11,7 +12,7 @@ namespace Shabpa.Pages;
 
 internal static class WindowRestoreProbe
 {
-    public static async Task Run(App app, MainWindow window, string report, int rounds, int hiddenMs, int inspectMs, bool checkPresent)
+    public static async Task Run(App app, MainWindow window, string report, int rounds, int hiddenMs, int inspectMs, bool checkPresent, bool checkCompatibility)
     {
         int frames = 0;
         EventHandler onFrame = (_, _) => frames++;
@@ -56,6 +57,22 @@ internal static class WindowRestoreProbe
                 };
                 if (!await SamplePresented(marker, Colors.Orange, Write))
                     throw new InvalidOperationException("The marker was not visible on the desktop before the first tray restore.");
+            }
+            if (checkCompatibility)
+            {
+                if (PresentationSource.FromVisual(window) is not HwndSource { CompositionTarget: { } target } ||
+                    target.RenderMode != RenderMode.Default || Motion.ProcessSoftwareRendering)
+                    throw new InvalidOperationException("The compatibility check must start on the default render path.");
+
+                window.ToggleRenderCompatibility();
+                if (target.RenderMode != RenderMode.SoftwareOnly || !Motion.SoftwareRendering ||
+                    marker is not null && !await SamplePresented(marker, Colors.DeepSkyBlue, Write))
+                    throw new InvalidOperationException("Failed to render in window compatibility mode.");
+                window.ToggleRenderCompatibility();
+                if (target.RenderMode != RenderMode.Default || Motion.SoftwareRendering ||
+                    marker is not null && !await SamplePresented(marker, Colors.OrangeRed, Write))
+                    throw new InvalidOperationException("Failed to render again on the default path.");
+                Write("PASS compatibility mode rendered in software and returned to hardware");
             }
 
             heartbeat.Start();

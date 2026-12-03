@@ -113,6 +113,8 @@ public sealed class Telemetry : IDisposable
     /// <summary>The graphics card provider, once it has been opened (AMD cards can also be tuned through it).</summary>
     public IGpuProvider? Gpu => _gpu;
     public bool FpsAvailable => _fps is not null;
+    internal (int Width, int Height)? StalledRenderSize(long now, long since) =>
+        Volatile.Read(ref _fps)?.OwnRendering.StalledSize(now, since);
     /// <summary>Why frame rates are unavailable ("needs-admin" or an error), or "".</summary>
     public string FpsError => _fpsError;
 

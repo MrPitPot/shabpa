@@ -82,8 +82,13 @@ public sealed class WakePage : PageBase
         var root = new StackPanel();
         root.Children.Add(_info);
         root.Children.Add(_timerCard);
-        root.Children.Add(addCard);
-        root.Children.Add(listCard);
+        SystemArtwork.Heading(add, "sleep", "HueB");
+        SystemArtwork.Heading(listBody, "history", "HueC");
+        var wakeups = new NetBlocks(1130, 2);
+        wakeups.Add(SystemArtwork.Apply(addCard, "wake", .58), 0, 0, 8, 0);
+        listCard.VerticalAlignment = VerticalAlignment.Top;
+        wakeups.Add(listCard, 0, 8, 4, 1);
+        root.Children.Add(wakeups);
         root.Children.Add(tip);
         Content = root;
 

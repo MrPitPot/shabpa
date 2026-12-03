@@ -75,7 +75,7 @@ public sealed class UpdatePage : PageBase
         inner.Children.Add(grid);
         inner.Children.Add(_progress);
         status.Child = inner;
-        root.Children.Add(status);
+        root.Children.Add(SectionArtwork.Apply(status, "update"));
 
         // offline / restricted internet: always available, loud when every source failed
         var offline = new StackPanel();
@@ -116,6 +116,7 @@ public sealed class UpdatePage : PageBase
         open.Click += OnOpenReleases;
         body.Children.Add(K.SettingRow(L.T("شب‌پا نسخه‌های جدید رو از گیت‌هاب و آینه‌ها بررسی می‌کنه. لازم نیست لینکی وارد کنی.", "Shabpa checks GitHub and the mirrors for new versions. There is no link to enter."), open));
         settings.Padding = new Thickness(24, 20, 24, 12);
+        SectionArtwork.Heading(body, "update", "HueB");
         root.Children.Add(settings);
 
         root.Children.Add(new TextBlock

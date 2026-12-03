@@ -47,11 +47,12 @@ public sealed class EnergyPage : PageBase
     {
         // ---- three stat cards ------------------------------------------------------------------------------------
         for (var i = 0; i < 6; i++) _stats.ColumnDefinitions.Add(new ColumnDefinition());
-        var live = Stat("bolt", "HueB", L.T("مصرف لحظه‌ای", "Power right now"), _liveValue, _liveUnit, _liveSub, "HueB", live: true);
+        var live = Stat("system-energy", "HueB", L.T("مصرف لحظه‌ای", "Power right now"), _liveValue, _liveUnit, _liveSub, "HueB", live: true);
         _liveValue.Text = "—";
         _liveUnit.Text = "W";
         _liveUnit.FlowDirection = FlowDirection.LeftToRight;
         ((StackPanel)live.Child).Children.Add(_spark);
+        SystemArtwork.Apply(live, "energy", .68);
         var total = Stat("ecg", "HueA", L.T("مصرف ۳۰ روز گذشته", "Last 30 days"), _totalValue, _totalUnit, _coverage, null);
         _totalValue.Text = "—";
         _totalUnit.Text = "kWh";
@@ -93,7 +94,7 @@ public sealed class EnergyPage : PageBase
         var chartHead = new Grid { Margin = new Thickness(0, 0, 0, 16) };
         chartHead.ColumnDefinitions.Add(new ColumnDefinition());
         chartHead.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        chartHead.Children.Add(new TextBlock { Text = L.T("۳۰ روز گذشته", "Last 30 days"), Style = St("H2") });
+        chartHead.Children.Add(SystemArtwork.TitleRow(NetParts.Title(L.T("۳۰ روز گذشته", "Last 30 days")), "usage", "HueB"));
         Grid.SetColumn(_chartHint, 1);
         chartHead.Children.Add(_chartHint);
         chartBody.Children.Add(chartHead);
@@ -108,8 +109,11 @@ public sealed class EnergyPage : PageBase
         var root = new StackPanel();
         root.Children.Add(_stats);
         root.Children.Add(tariffCard);
-        root.Children.Add(chartCard);
-        root.Children.Add(modeCard);
+        SystemArtwork.Heading(modeBody, "energy", "HueB");
+        var charts = new NetBlocks(1260, 2);
+        charts.Add(SystemArtwork.Apply(chartCard, "energy", .25), 0, 0, 8, 0);
+        charts.Add(modeCard, 0, 8, 4, 1);
+        root.Children.Add(charts);
         root.Children.Add(_note);
         Content = root;
 
@@ -287,11 +291,11 @@ public sealed class EnergyPage : PageBase
     private static Grid ModeRow(string name, string tint, double kwh, double max, bool animate = false)
     {
         var grid = new Grid { Margin = new Thickness(0, 9, 0, 9) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(74) });
 
-        var label = new StackPanel { Orientation = Orientation.Horizontal };
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Width = 116 };
         label.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(3), Background = Res(tint), VerticalAlignment = VerticalAlignment.Center });
         label.Children.Add(new TextBlock { Text = name, Style = St("H2"), FontSize = 13.5, Margin = new Thickness(10, 0, 0, 0) });
         grid.Children.Add(label);

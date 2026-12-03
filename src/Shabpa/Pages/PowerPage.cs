@@ -131,8 +131,14 @@ public sealed class PowerPage : PageBase
 
         var root = new StackPanel();
         root.Children.Add(_tiles);
-        root.Children.Add(card);
-        root.Children.Add(queueCard);
+        SystemArtwork.Heading(body, "power", "HueE", L.T("زمان‌بندی دستور", "Schedule command"));
+        SystemArtwork.Heading(queueBody, "history", "HueC");
+        SystemArtwork.Apply(card, "power", .66);
+        var schedule = new NetBlocks(1070, 2);
+        queueCard.VerticalAlignment = VerticalAlignment.Top;
+        schedule.Add(card, 0, 0, 8, 0);
+        schedule.Add(queueCard, 0, 8, 4, 1);
+        root.Children.Add(schedule);
         root.Children.Add(tip);
         Content = root;
 

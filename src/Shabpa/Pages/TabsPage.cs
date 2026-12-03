@@ -95,10 +95,23 @@ public abstract class TabsPage : PageBase
     /// <summary>The open tab's header accessory (for example Health's "scan again") shows in the shell header.</summary>
     public override UIElement? HeaderAccessory => Current.HeaderAccessory;
 
-    protected void Add(string key, string title, PageBase page)
+    protected void Add(string key, string title, PageBase page, string? icon = null)
     {
         var content = new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center };
-        var tab = new RadioButton { Style = St("SegTab"), GroupName = _group, Content = content };
+        var tab = new RadioButton { Style = St("SegTab"), GroupName = _group };
+        if (icon is null)
+        {
+            tab.Content = content;
+        }
+        else
+        {
+            tab.Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new Icon(icon, 14, null) { Margin = new Thickness(0, 0, 6, 0) }, content },
+            };
+            System.Windows.Automation.AutomationProperties.SetName(tab, title);
+        }
         // the thumb springs first; the new tab's own work (Refresh may read the registry, list files...) follows in the next idle
         // slot so a click never waits for it, and clicks in quick succession only do the work of the last one
         tab.Checked += (_, _) => { PlaceThumb(true); Show(page); };
@@ -186,7 +199,7 @@ public sealed class NetworkPage : TabsPage
 
     public NetworkPage()
     {
-        Add("live", L.T("وضعیت زنده", "Live"), new PingPage());
-        Add("usage", L.T("تاریخچه‌ی مصرف", "Usage history"), new UsagePage());
+        Add("live", L.T("وضعیت زنده", "Live"), new PingPage(), "system-ping");
+        Add("usage", L.T("تاریخچه‌ی مصرف", "Usage history"), new UsagePage(), "system-usage");
     }
 }

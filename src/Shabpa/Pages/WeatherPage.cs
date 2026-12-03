@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -17,29 +19,19 @@ public sealed class WeatherPage : PageBase
     private static string Pct => L.En ? "%" : "٪";
 
     private static WeatherClient Client => Hub.Weather;
-    private readonly TextBox _search = new() { Style = St("Input"), Padding = new Thickness(10, 5, 10, 5), FontSize = 13 };
+    private readonly TextBox _search = new() { Style = St("Input"), Padding = new Thickness(12, 6, 12, 6), FontSize = 14, MinHeight = 38 };
     private readonly StackPanel _suggestions = new();
     private readonly TextBlock _hint = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly WeatherScene _scene = new() { MinHeight = 190, VerticalAlignment = VerticalAlignment.Stretch };
-    private readonly TextBlock _tempText = new() { FontSize = 54, FontWeight = FontWeights.Light, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.LeftToRight };
+    private readonly WeatherScene _scene = new() { VerticalAlignment = VerticalAlignment.Stretch, IsHitTestVisible = false };
+    private readonly TextBlock _tempText = new() { FontSize = 69, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, FlowDirection = FlowDirection.LeftToRight };
     private string _drawSig = "";
-    private readonly StackPanel _heroText = new() { Margin = new Thickness(26, 16, 26, 16), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly StackPanel _heroText = new() { Margin = new Thickness(26, 16, 26, 16), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel _details = new();
     private readonly StackPanel _hours = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _days = new();
     private readonly Border _body = new();
     private FrameworkElement _detailCard = null!, _hourCard = null!, _dayCard = null!, _cityCard = null!;
-    private readonly WrapPanel _tiles = new();
-
-    private static readonly Brush Scrim = MakeScrim();
-
-    private static Brush MakeScrim()
-    {
-        // weather art content: a light black veil so the white text stays readable on bright skies
-        var b = new SolidColorBrush(Color.FromArgb(0x3A, 0, 0, 0));
-        b.Freeze();
-        return b;
-    }
+    private readonly StackPanel _tiles = new();
     private readonly TextBlock _footer = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 12, 4, 0) };
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private CancellationTokenSource? _searchCts;
@@ -48,64 +40,81 @@ public sealed class WeatherPage : PageBase
     private DateTime _lastFetch = DateTime.MinValue;
     private DateTime _lastTick = DateTime.MinValue;
 
-    public override string PageTitle => L.T("آب و هوا", "Weather");
-    public override string PageSubtitle => L.T("چند شهر رو نگه دار و کنار هم ببین؛ روی هر کدوم بزنی جزئیاتش باز می‌شه.",
-        "Keep a few cities and see them side by side; click one to open its details.");
+    public override string PageTitle => L.T("آب‌وهوا", "Weather");
 
     public WeatherPage()
     {
-        var root = new NetBlocks(1000, 7);
-
-        var (searchCard, search) = NetParts.Card("globe", "HueA", L.T("شهر", "City"));
-        _search.ToolTip = L.T("اسم شهر به فارسی یا انگلیسی", "City name in Persian or English");
-        search.Children.Add(new Border { Margin = new Thickness(0, 12, 0, 0), Child = _search });
+        var root = new NetBlocks(1030, 7);
+        var searchTitle = L.T("جست‌وجوی شهر", "Find a city");
+        AutomationProperties.SetName(_search, searchTitle);
+        var field = new Grid { MaxWidth = 540 };
+        field.Children.Add(_search);
+        var watermark = new TextBlock
+        {
+            Text = L.T("نام شهر به فارسی یا انگلیسی", "City name in Persian or English"), Style = St("Label"),
+            Margin = new Thickness(13, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
+        };
+        field.Children.Add(watermark);
+        var searchTop = new DockPanel();
+        var searchLabel = Header("Pin", "HueA", searchTitle);
+        searchLabel.Margin = new Thickness(0, 0, 16, 0);
+        searchTop.Children.Add(searchLabel);
+        searchTop.Children.Add(field);
+        var search = new StackPanel();
+        search.Children.Add(searchTop);
         search.Children.Add(_suggestions);
         search.Children.Add(_hint);
-        root.Add(searchCard, 0, 0, 12, 0);
+        _hint.Visibility = Visibility.Collapsed;
+        root.Add(new GlassCard { Child = search, Padding = new Thickness(16, 11, 16, 11) }, 0, 0, 12, 0);
 
-        var (cityCard, cityBody) = NetParts.Card("cloud", "HueA", L.T("شهرهای من", "My cities"));
-        _tiles.Margin = new Thickness(-4, 10, -4, 0);
-        _tiles.FlowDirection = Flow;
-        cityBody.Children.Add(_tiles);
+        var (cityCard, cityBody) = Section("Pin", "HueA", L.T("شهرهای من", "Saved cities"), "cities");
+        cityBody.Children.Add(new ScrollViewer
+        {
+            Content = _tiles, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 212,
+        });
         _cityCard = cityCard;
-        root.Add(cityCard, 1, 0, 12, 1);
+        root.Add(cityCard, 1, 8, 4, 2);
 
         // the hero is art, not chrome: it keeps its own sky colours, clipped to the card's rounded corners
         var heroBorder = new GlassCard { Padding = new Thickness(0), Margin = new Thickness(0) };
-        var heroGrid = new Grid();
+        var heroGrid = new Grid
+        {
+            MinHeight = 264,
+            Background = new ImageBrush(DashboardArt.Load("weather", "current")) { Stretch = Stretch.UniformToFill },
+        };
         heroGrid.Children.Add(_scene);
-        // soft dark scrim under the text (replaces the old text shadow, which was a blur effect)
-        heroGrid.Children.Add(new Border { IsHitTestVisible = false, Background = Scrim });
+        heroGrid.Children.Add(new Border { IsHitTestVisible = false,
+            Background = WeatherArt.Fade(Color.FromArgb(237, 10, 17, 37), Color.FromArgb(16, 10, 17, 37)) });
         heroGrid.Children.Add(_heroText);
         heroGrid.SizeChanged += (_, e) => heroGrid.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 17, 17);
         heroBorder.Child = heroGrid;
         _body.Child = heroBorder;
-        root.Add(_body, 2, 0, 12, 2);
+        root.Add(_body, 1, 0, 8, 1);
 
-        var (detailCard, detail) = NetParts.Card("cloud", "HueB", L.T("جزئیات", "Details"));
+        var (detailCard, detail) = Section("Metrics", "HueB", L.T("جزئیات هوا", "Weather details"), "details");
         detail.Children.Add(_details);
         _detailCard = detailCard;
-        root.Add(detailCard, 3, 0, 12, 3);
+        root.Add(detailCard, 3, 7, 5, 5);
 
-        var (hourCard, hour) = NetParts.Card("clk", "HueC", L.T("ساعت‌های آینده", "Next hours"));
+        var (hourCard, hour) = Section("Clock", "HueC", L.T("ساعت‌های آینده", "Hourly forecast"), "hourly");
         var hourScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = _hours, Margin = new Thickness(0, 12, 0, 0), FlowDirection = Flow,
+            Content = _hours, FlowDirection = Flow,
         };
         // the wheel scrolls the strip sideways (a horizontal-only ScrollViewer otherwise swallows it); at either end the page takes over
         Kit.SmoothScroll.SetHorizontalWheel(hourScroll, true);
         hour.Children.Add(hourScroll);
         _hourCard = hourCard;
-        root.Add(hourCard, 4, 0, 12, 4);
+        root.Add(hourCard, 2, 0, 12, 3);
 
-        var (dayCard, day) = NetParts.Card("alarm", "HueD", L.T("روزهای آینده", "Next days"));
-        _days.Margin = new Thickness(0, 6, 0, 0);
+        var (dayCard, day) = Section("Calendar", "HueD", L.T("روزهای آینده", "Daily forecast"), "daily");
         day.Children.Add(_days);
         _dayCard = dayCard;
-        root.Add(dayCard, 5, 0, 12, 5);
+        root.Add(dayCard, 3, 0, 7, 4);
         _footer.Margin = new Thickness(0);
-        root.Add(_footer, 6, 0, 12, 6);
+        root.Add(_footer, 4, 0, 12, 6);
         _detailCard.Visibility = _hourCard.Visibility = _dayCard.Visibility = Visibility.Collapsed;
 
         Content = root;
@@ -118,13 +127,44 @@ public sealed class WeatherPage : PageBase
         _search.TextChanged += (_, _) =>
         {
             _debounce.Stop();
+            _searchCts?.Cancel();
+            watermark.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _suggestions.Children.Clear();
             if (_search.Text.Trim().Length < 2)
             {
-                _suggestions.Children.Clear();
+                Hint = Selected is null ? L.T("برای دیدن پیش‌بینی، یک شهر اضافه کن.", "Add a city to see its forecast.") : "";
                 return;
             }
             _debounce.Start();
         };
+    }
+
+    private static Grid Header(string glyph, string tint, string title)
+    {
+        var header = new Grid { MinHeight = 38 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        row.Children.Add(new Border
+        {
+            Child = WeatherArt.Glyph(glyph, 18, Res(tint)), Background = Res(tint + "Soft"),
+            Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 10, 0),
+        });
+        var label = Txt(title, "H2");
+        label.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
+        row.Children.Add(label);
+        header.Children.Add(row);
+        return header;
+    }
+
+    private static (GlassCard Card, StackPanel Body) Section(string glyph, string tint, string title, string image)
+    {
+        var body = new StackPanel();
+        var header = Header(glyph, tint, title);
+        header.Margin = new Thickness(0, 0, 0, 10);
+        body.Children.Add(header);
+        var card = new GlassCard { Padding = new Thickness(16, 11, 16, 15), Child = body };
+        DashboardArt.Apply(card, "weather", image, Ui.Theme.Light ? .10 : .24);
+        return (card, body);
     }
 
     private string Footer { set => NetFx.Say(_footer, value, false); }
@@ -243,6 +283,18 @@ public sealed class WeatherPage : PageBase
             return;
         }
         _report = null;
+        _heroText.Children.Clear();
+        _scene.Set(Sky.Cloudy, true);
+        _heroText.Children.Add(new TextBlock
+        {
+            Text = Selected?.Title, FontSize = 26, FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
+        });
+        _heroText.Children.Add(new TextBlock
+        {
+            Text = _error ?? L.T("در حال دریافت اطلاعات…", "Loading weather…"),
+            FontSize = 15, Foreground = Brushes.White, Margin = new Thickness(0, 9, 0, 0), TextWrapping = TextWrapping.Wrap,
+        });
         _detailCard.Visibility = _hourCard.Visibility = _dayCard.Visibility = Visibility.Collapsed;
         _drawSig = "";
         Footer = _error ?? L.T("در حال دریافت اطلاعات…", "Loading…");
@@ -324,6 +376,7 @@ public sealed class WeatherPage : PageBase
     private async Task Suggest()
     {
         _searchCts?.Cancel();
+        _searchCts?.Dispose();
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
         var text = _search.Text.Trim();
@@ -362,15 +415,15 @@ public sealed class WeatherPage : PageBase
         }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested) return;
             Log.Write($"weather search: {ex.Message}");
             Hint = L.T("به سرویس هواشناسی وصل نشد. اینترنت یا پروکسی رو چک کن.", "Could not reach the weather service. Check the internet or proxy.");
         }
     }
 
-    /// <summary>One saved city: compact (name, icon, temperature, high/low) until clicked, then wider with the condition and its actions.</summary>
+    /// <summary>A saved-city row. The selected city exposes its management actions.</summary>
     private sealed class CityTile
     {
-        private const double Compact = 150, Open = 250;
         private readonly WeatherPage _page;
         private readonly WeatherCity _city;
         private readonly TextBlock _name = new() { FontWeight = FontWeights.SemiBold, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, Style = St("Body") };
@@ -394,14 +447,15 @@ public sealed class WeatherPage : PageBase
             _name.ToolTip = city.Title;
             _frame = new Border
             {
-                Width = Compact, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4), Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(14),
-                Background = Res("Line"), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 6), Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(10),
+                Background = Res("Card2Fill"), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Cursor = Cursors.Hand, Focusable = true,
                 FlowDirection = Flow,
             };
             var head = new StackPanel { Orientation = Orientation.Horizontal };
             head.Children.Add(_star);
             head.Children.Add(_name);
-            var main = new DockPanel { Margin = new Thickness(0, 6, 0, 0), LastChildFill = false };
+            AutomationProperties.SetName(_frame, city.Title);
+            var main = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
             _icon.VerticalAlignment = VerticalAlignment.Center;
             _icon.Margin = new Thickness(0, 0, 8, 0);
             main.Children.Add(_icon);
@@ -413,10 +467,17 @@ public sealed class WeatherPage : PageBase
             _actions.Children.Add(_default);
             _actions.Children.Add(remove);
             var stack = new StackPanel();
-            stack.Children.Add(head);
-            stack.Children.Add(main);
-            stack.Children.Add(_range);
-            stack.Children.Add(_cond);
+            var columns = new Grid();
+            columns.ColumnDefinitions.Add(new ColumnDefinition());
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var cityText = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+            cityText.Children.Add(head);
+            cityText.Children.Add(_range);
+            cityText.Children.Add(_cond);
+            columns.Children.Add(cityText);
+            Grid.SetColumn(main, 1);
+            columns.Children.Add(main);
+            stack.Children.Add(columns);
             var actionsHost = new Border { Child = _actions, Margin = new Thickness(0, 8, 0, 0) };
             _cond.Visibility = Visibility.Collapsed;
             actionsHost.Visibility = Visibility.Collapsed;
@@ -428,6 +489,12 @@ public sealed class WeatherPage : PageBase
                 if (e.Handled) return;
                 _page.Choose(_city);
             };
+            _frame.KeyDown += (_, e) =>
+            {
+                if (!ReferenceEquals(e.OriginalSource, _frame) || e.Key is not (Key.Space or Key.Enter)) return;
+                _page.Choose(_city);
+                e.Handled = true;
+            };
             Update(null, false);
         }
 
@@ -437,14 +504,14 @@ public sealed class WeatherPage : PageBase
         {
             if (r is null)
             {
-                _icon.Content = ColorEmoji.Icon(failed ? "📡" : "⏳", 26);
+                _icon.Content = WeatherArt.Glyph(failed ? "Signal" : "Clock", 18, Res("Muted"));
                 _temp.Text = "—";
                 _range.Text = failed ? L.T("آفلاین", "Offline") : L.T("در حال دریافت…", "Loading…");
                 _cond.Text = "";
                 return;
             }
             var now = r.Now;
-            _icon.Content = ColorEmoji.Icon(WeatherCodes.Emoji(now.Code, now.IsDay), 26);
+            _icon.Content = WeatherArt.Condition(now.Code, now.IsDay, 23);
             _temp.Text = Temp(now.Temp);
             var today = r.Days.FirstOrDefault();
             _range.Text = today is null ? "" : $"↑{Temp(today.Max)}  ↓{Temp(today.Min)}" + (failed ? "  ·  " + L.T("قدیمی", "stale") : "");
@@ -456,10 +523,9 @@ public sealed class WeatherPage : PageBase
             _star.Visibility = isDefault ? Visibility.Visible : Visibility.Collapsed;
             _default.Visibility = isDefault ? Visibility.Collapsed : Visibility.Visible;
             _frame.BorderBrush = selected ? Res("Accent") : Brushes.Transparent;
-            _frame.Background = selected ? Res("AccentSoft") : Res("Line");
+            _frame.Background = selected ? Res("AccentSoft") : Res("Card2Fill");
             if (selected == _selected && animate) return;
             _selected = selected;
-            var width = selected ? Open : Compact;
             var height = selected ? 34.0 : 0.0;
             var tween = animate && Motion.Enabled;
             if (selected)
@@ -468,8 +534,6 @@ public sealed class WeatherPage : PageBase
             }
             if (!tween)
             {
-                _frame.BeginAnimation(WidthProperty, null);
-                _frame.Width = width;
                 _actions.BeginAnimation(MaxHeightProperty, null);
                 _actions.BeginAnimation(OpacityProperty, null);
                 _actions.MaxHeight = height;
@@ -478,7 +542,6 @@ public sealed class WeatherPage : PageBase
                 return;
             }
             var span = TimeSpan.FromMilliseconds(selected ? 320 : 240);
-            _frame.BeginAnimation(WidthProperty, new DoubleAnimation(width, span) { EasingFunction = Fx.Out });
             _actions.BeginAnimation(MaxHeightProperty, new DoubleAnimation(height, span) { EasingFunction = Fx.Out });
             var fade = new DoubleAnimation(selected ? 1 : 0, span);
             if (!selected)
@@ -518,12 +581,19 @@ public sealed class WeatherPage : PageBase
             TextWrapping = TextWrapping.Wrap,
         };
         _heroText.Children.Clear();
-        _heroText.Children.Add(T(r.City.Title, 22, FontWeights.SemiBold));
-        _tempText.TextAlignment = L.En ? TextAlignment.Left : TextAlignment.Right;
+        var current = T(L.T("وضعیت فعلی", "Current conditions"), 12, FontWeights.SemiBold, .85);
+        current.Foreground = Brushes.LightCyan;
+        current.Margin = new Thickness(0, 0, 0, 5);
+        _heroText.Children.Add(current);
+        _heroText.Children.Add(T(r.City.Title, 26, FontWeights.SemiBold));
+        _tempText.HorizontalAlignment = HorizontalAlignment.Left;
         NetFx.Count(_tempText, Math.Round(now.Temp), Temp, 700);
         _heroText.Children.Add(_tempText);
-        var condition = T("", 22);
-        ColorEmoji.Fill(condition, $"{WeatherCodes.Emoji(now.Code, now.IsDay)}  {WeatherCodes.Text(now.Code)}");
+        var condition = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var conditionGlyph = WeatherArt.Condition(now.Code, now.IsDay, 23, onSky: true);
+        conditionGlyph.Margin = new Thickness(0, 0, 8, 0);
+        condition.Children.Add(conditionGlyph);
+        condition.Children.Add(T(WeatherCodes.Text(now.Code), 17, FontWeights.SemiBold));
         _heroText.Children.Add(condition);
         var today = r.Days.FirstOrDefault();
         string Lt(double t) => "\u200E" + Temp(t) + "\u200E";
@@ -534,15 +604,18 @@ public sealed class WeatherPage : PageBase
 
         // details
         _details.Children.Clear();
-        var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-4, 10, -4, 0), FlowDirection = Flow };
-        grid.SizeChanged += (_, e) => grid.Columns = e.NewSize.Width > 720 ? 4 : 2;
+        var grid = new UniformGrid { Columns = 2, Margin = new Thickness(-4, -4, -4, 0), FlowDirection = Flow };
+        grid.SizeChanged += (_, e) => grid.Columns = e.NewSize.Width > 760 ? 4 : 2;
         void Tile(string icon, string label, string value)
         {
-            var box = new Border { Style = St("Card"), Margin = new Thickness(4), Padding = new Thickness(14, 10, 14, 10) };
-            Fx.Attach(box, 2, 0, 1, 1);
+            var box = new Border { Style = St("Card"), Margin = new Thickness(4), Padding = new Thickness(12, 10, 12, 10),
+                CornerRadius = new CornerRadius(11), Background = Res("Card2Fill") };
             var stack = new StackPanel();
-            var caption = new TextBlock { Style = St("Label") };
-            ColorEmoji.Fill(caption, $"{icon} {label}");
+            var caption = new DockPanel();
+            var metricGlyph = WeatherArt.Glyph(icon, 14, Res("HueB"));
+            metricGlyph.Margin = new Thickness(0, 0, 7, 0);
+            caption.Children.Add(metricGlyph);
+            caption.Children.Add(new TextBlock { Text = label, Style = St("Label"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             stack.Children.Add(caption);
             // Values mix digits with Latin units (km/h, hPa): lay them out left-to-right so the order stays readable.
             stack.Children.Add(new TextBlock
@@ -554,14 +627,14 @@ public sealed class WeatherPage : PageBase
             box.Child = stack;
             grid.Children.Add(box);
         }
-        Tile("🌡️", L.T("احساس واقعی", "Feels like"), Temp(now.Feels));
-        Tile("💧", L.T("رطوبت", "Humidity"), Num(now.Humidity) + Pct);
-        Tile("💨", L.T($"باد ({WeatherCodes.Compass(now.WindDir)})", $"Wind ({WeatherCodes.Compass(now.WindDir)})"), $"{Num(now.WindKmh)} km/h");
-        Tile("🧭", L.T("فشار", "Pressure"), $"{Num(now.PressureHpa)} hPa");
-        Tile("☀️", L.T("پرتو فرابنفش", "UV index"), $"{Num(now.Uv, "0.#")} · {UvLevel(now.Uv)}");
-        Tile("☁️", L.T("پوشش ابر", "Cloud cover"), Num(now.CloudPercent) + Pct);
-        if (today?.Sunrise is { } sr) Tile("🌅", L.T("طلوع", "Sunrise"), Fa.Clock(sr));
-        if (today?.Sunset is { } ss) Tile("🌇", L.T("غروب", "Sunset"), Fa.Clock(ss));
+        Tile("Temp", L.T("احساس واقعی", "Feels like"), Temp(now.Feels));
+        Tile("Drop", L.T("رطوبت", "Humidity"), Num(now.Humidity) + Pct);
+        Tile("Wind", L.T($"باد ({WeatherCodes.Compass(now.WindDir)})", $"Wind ({WeatherCodes.Compass(now.WindDir)})"), $"{Num(now.WindKmh)} km/h");
+        Tile("Dial", L.T("فشار", "Pressure"), $"{Num(now.PressureHpa)} hPa");
+        Tile("Sun", L.T("پرتو فرابنفش", "UV index"), $"{Num(now.Uv, "0.#")} · {UvLevel(now.Uv)}");
+        Tile("Cloud", L.T("پوشش ابر", "Cloud cover"), Num(now.CloudPercent) + Pct);
+        if (today?.Sunrise is { } sr) Tile("Rise", L.T("طلوع", "Sunrise"), Fa.Clock(sr));
+        if (today?.Sunset is { } ss) Tile("Set", L.T("غروب", "Sunset"), Fa.Clock(ss));
         _details.Children.Add(grid);
         if (fresh) NetFx.RiseChildren(grid, 8, 12, 0.55);
 
@@ -571,19 +644,20 @@ public sealed class WeatherPage : PageBase
         {
             var item = new Border
             {
-                Width = 74, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(6, 10, 6, 10), CornerRadius = new CornerRadius(12),
-                Background = Res("Line"),
+                Width = 79, Margin = new Thickness(0, 0, 8, 6), Padding = new Thickness(6, 8, 6, 8), CornerRadius = new CornerRadius(10),
+                Background = Res("Card2Fill"), BorderBrush = Res("CardRim"), BorderThickness = new Thickness(1),
+                ToolTip = WeatherCodes.Text(h.Code),
             };
             Fx.Attach(item, 3, 0, 1, 1);
             var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
             stack.Children.Add(new TextBlock { Text = Fa.Clock(h.Time), Style = St("Label"), HorizontalAlignment = HorizontalAlignment.Center });
-            var hourIcon = ColorEmoji.Icon(WeatherCodes.Emoji(h.Code, h.IsDay), 22);
-            ((FrameworkElement)hourIcon).Margin = new Thickness(0, 6, 0, 6);
-            ((FrameworkElement)hourIcon).HorizontalAlignment = HorizontalAlignment.Center;
+            var hourIcon = WeatherArt.Condition(h.Code, h.IsDay, 21);
+            hourIcon.Margin = new Thickness(0, 6, 0, 6);
             stack.Children.Add(hourIcon);
             stack.Children.Add(new TextBlock { Text = Temp(h.Temp), FontWeight = FontWeights.SemiBold, Foreground = Res("Text"), HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.LeftToRight });
-            var chance = new TextBlock { FontSize = 11, Foreground = Res("Muted"), Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
-            ColorEmoji.Fill(chance, h.RainChance > 0 ? $"💧{Num(h.RainChance)}{Pct}" : " ");
+            var chance = RainChance(h.RainChance);
+            chance.Margin = new Thickness(0, 4, 0, 0);
+            chance.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(chance);
             item.Child = stack;
             _hours.Children.Add(item);
@@ -598,8 +672,8 @@ public sealed class WeatherPage : PageBase
         var index = 0;
         foreach (var d in r.Days)
         {
-            var row = new Grid { Margin = new Thickness(0, 7, 0, 7), FlowDirection = Flow };
-            foreach (var w in new[] { 120.0, 44.0, 150.0, 70.0, 46.0, 1.0, 46.0 })
+            var row = new Grid { Margin = new Thickness(0, 5, 0, 5), FlowDirection = Flow };
+            foreach (var w in new[] { 79.0, 29.0, 110.0, 57.0, 33.0, 1.0, 35.0 })
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 1.0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
             void Put(UIElement e, int col)
             {
@@ -611,17 +685,14 @@ public sealed class WeatherPage : PageBase
             nameBox.Children.Add(new TextBlock { Text = title, Style = St("Body"), FontWeight = FontWeights.SemiBold });
             nameBox.Children.Add(new TextBlock { Text = Fa.Date(d.Date), Style = St("Label"), FontSize = 11 });
             Put(nameBox, 0);
-            var dayIcon = (FrameworkElement)ColorEmoji.Icon(WeatherCodes.Emoji(d.Code), 22);
-            dayIcon.VerticalAlignment = VerticalAlignment.Center;
+            var dayIcon = WeatherArt.Condition(d.Code, true, 19);
             Put(dayIcon, 1);
             Put(new TextBlock { Text = WeatherCodes.Text(d.Code), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }, 2);
-            var rainBox = new TextBlock { Style = St("Label"), VerticalAlignment = VerticalAlignment.Center };
-            ColorEmoji.Fill(rainBox, d.RainChance > 0 ? $"💧 {Num(d.RainChance)}{Pct}" : "");
-            Put(rainBox, 3);
+            Put(RainChance(d.RainChance), 3);
             Put(new TextBlock { Text = Temp(d.Min), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center }, 4);
 
             // a bar from the day's low to its high, placed inside the week's overall range
-            var track = new Grid { Height = 8, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
+            var track = new Grid { Height = 6, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
             track.Children.Add(new Border { Background = Res("Line"), CornerRadius = new CornerRadius(4) });
             track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, (d.Min - lo) / span), GridUnitType.Star) });
             track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.02, (d.Max - d.Min) / span), GridUnitType.Star) });
@@ -655,6 +726,17 @@ public sealed class WeatherPage : PageBase
         Footer = (_error is null ? "" : _error + "\n")
             + L.T($"منبع: {r.Source} (سرویس متن‌باز و رایگان با اتصال امن HTTPS؛ داده‌ی مدل‌های سازمان‌های هواشناسی ملی) · آخرین به‌روزرسانی {Fa.Clock(r.Fetched)}",
                 $"Source: {r.Source} (free open-source service over HTTPS, using national weather agencies' models) · updated {Fa.Clock(r.Fetched)}");
+    }
+
+    private static StackPanel RainChance(int percent)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = L.T("احتمال بارش", "Chance of precipitation") };
+        var drop = WeatherArt.Glyph("Drop", 10, Res("HueB"));
+        drop.Margin = new Thickness(0, 0, 4, 0);
+        row.Children.Add(drop);
+        row.Children.Add(new TextBlock { Text = Num(percent) + Pct, FontSize = 11, Foreground = Res("Muted"), FlowDirection = FlowDirection.LeftToRight });
+        return row;
     }
 
     private static string UvLevel(double uv) => uv switch

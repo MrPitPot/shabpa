@@ -37,7 +37,7 @@ public sealed class AppUpdatesPage : PageBase
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.Children.Add(new IconBadge("dl", "HueA", 48, 24, 14) { VerticalAlignment = VerticalAlignment.Top });
+        head.Children.Add(new IconBadge("tools-apps", "HueA", 48, 24, 14) { VerticalAlignment = VerticalAlignment.Top });
         var texts = new StackPanel { Margin = new Thickness(16, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(new TextBlock { Text = L.T("به‌روزرسانی برنامه‌ها", "Program updates"), Style = St("H2"), FontSize = 16 });
         texts.Children.Add(new TextBlock
@@ -63,7 +63,7 @@ public sealed class AppUpdatesPage : PageBase
         _update.Click += (_, _) => UpdateSelected();
         body.Children.Add(_update);
         card.Child = body;
-        _root.Children.Add(card);
+        _root.Children.Add(SectionArtwork.Apply(card, "apps"));
         Content = _root;
         CMo.CascadeOnLoad(this, _root);
     }
@@ -245,12 +245,12 @@ public sealed class DriversPage : PageBase
 
         var gCard = new GlassCard { Padding = new Thickness(24, 20, 24, 14) };
         var g = new StackPanel();
-        g.Children.Add(Heading("cpu", "HueA", L.T("کارت گرافیک", "Graphics card"),
+        g.Children.Add(Heading("tools-drivers", "HueA", L.T("کارت گرافیک", "Graphics card"),
             L.T("سازنده‌ها لیست عمومی آخرین نسخه ندارن؛ صفحه‌ی رسمی خودشون دقیقاً نسخه‌ی مناسب کارتت رو نشون می‌ده.",
                 "The makers publish no public latest-version list; their official page shows the exact version for your card.")));
         g.Children.Add(_gpus);
         gCard.Child = g;
-        _root.Add(gCard, Blocks.At(0, 0, 6), Blocks.At(0, 0, 12));
+        _root.Add(SectionArtwork.Apply(gCard, "drivers"), Blocks.At(0, 0, 6), Blocks.At(0, 0, 12));
 
         var oCard = new GlassCard { Padding = new Thickness(24, 20, 24, 18) };
         var o = new StackPanel();

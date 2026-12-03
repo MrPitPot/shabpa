@@ -1,0 +1,20 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="po">
+    <StreamGeometry x:Key="I.system-power" po:Freeze="True">M12 3v8M7 5.5a8 8 0 1 0 10 0M5 19h3m8 0h3</StreamGeometry>
+    <StreamGeometry x:Key="I.system-rules" po:Freeze="True">M4 7h5l3 5h7m-7 0-3 5H4m12-8 3 3-3 3M4 5v4m0 6v4</StreamGeometry>
+    <StreamGeometry x:Key="I.system-energy" po:Freeze="True">M3 15h4l3-8 4 12 3-7h4M4 4h16v16H4z</StreamGeometry>
+    <StreamGeometry x:Key="I.system-sleep" po:Freeze="True">M13 4a7 7 0 1 0 7 10A8 8 0 0 1 13 4zm5 0v5m-2.5-2.5h5M4 20h16</StreamGeometry>
+    <StreamGeometry x:Key="I.system-memory" po:Freeze="True">M3 7h18v10H3zM6 10h3v4H6zm5 0h3v4h-3zm5 0h2v4h-2zM6 17v3m4-3v3m4-3v3m4-3v3</StreamGeometry>
+    <StreamGeometry x:Key="I.system-remote" po:Freeze="True">M3 10 21 4l-4 16-5-4-3 2 .4-5L17 8 8 12z</StreamGeometry>
+    <StreamGeometry x:Key="I.system-comfort" po:Freeze="True">M5 19h14M12 15v4M6 15l3-9h6l3 9zM4 10H2m20 0h-2M12 2v2</StreamGeometry>
+    <StreamGeometry x:Key="I.system-profiles" po:Freeze="True">M5 5h14v10H5zM3 9v10h14m-7-7 1.5-1.5 2 2 2.5-3</StreamGeometry>
+    <StreamGeometry x:Key="I.system-automation" po:Freeze="True">M4 6h6v5H4zm10 7h6v5h-6zm-7-2v4.5h7m2-10 1 2 2 .5-2 .5-1 2-1-2-2-.5 2-.5z</StreamGeometry>
+    <StreamGeometry x:Key="I.system-history" po:Freeze="True">M4 8a8 8 0 1 1-.2 7M4 3v5h5m3 0v5l3 2</StreamGeometry>
+    <StreamGeometry x:Key="I.system-overlay" po:Freeze="True">M3 5h18v14H3zM6 8h12v3H6zm1 7h2m2 0h2m2 0h2</StreamGeometry>
+    <StreamGeometry x:Key="I.system-position" po:Freeze="True">M3 5h18v14H3zM8 9h8v6H8zM10 12h4m-2-2v4</StreamGeometry>
+    <StreamGeometry x:Key="I.system-playtime" po:Freeze="True">M12 5a7 7 0 1 0 7 7m-7-3v4l2 1m1-9 5 3-5 3z</StreamGeometry>
+    <StreamGeometry x:Key="I.system-ping" po:Freeze="True">M3 13h4l2-5 3 9 3-6 2 2h4M4 5h16M4 20h16</StreamGeometry>
+    <StreamGeometry x:Key="I.system-usage" po:Freeze="True">M4 20h16M5 17v-5m5 5V8m5 9V5m5 12v-7</StreamGeometry>
+</ResourceDictionary>

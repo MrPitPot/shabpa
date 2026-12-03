@@ -169,6 +169,13 @@ public sealed class ComfortPage : PageBase
         }
         game.Children.Add(Ui2.Label(L.T("اگه بازی رو همین شب‌پا تشخیص بده، شروعش خودکار شناخته می‌شه (همون تشخیصی که اورلی و گزارش بازی استفاده می‌کنن).",
             "Starts when Shabpa detects a game (the same detection the overlay and game report use)."), 10, 0));
+        SystemArtwork.Heading(dim, "comfort", "HueC");
+        SystemArtwork.Heading(brk, "history", "HueB");
+        SystemArtwork.Heading(sleep, "sleep", "HueD");
+        SystemArtwork.Heading(game, "playtime", "HueA");
+        SystemArtwork.Apply(dimCard, "comfort", .68);
+        SystemArtwork.Apply(sleepCard, "sleep", .52);
+        SystemArtwork.Apply(gameCard, "playtime", .32);
         root.Add(gameCard, 1, 0, 12);
 
         Content = root;

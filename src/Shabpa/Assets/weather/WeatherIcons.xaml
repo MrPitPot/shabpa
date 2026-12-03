@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="po">
+    <StreamGeometry x:Key="Wx.Pin" po:Freeze="True">M12 21C9 17 5 14 5 9.5a7 7 0 0 1 14 0C19 14 15 17 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Clock" po:Freeze="True">M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Calendar" po:Freeze="True">M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M8 14h2m4 0h2m-8 3h2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Metrics" po:Freeze="True">M3 19h18M5 15v-4h3v4zM11 15V6h3v9zM17 15V9h3v6z</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Sun" po:Freeze="True">M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Moon" po:Freeze="True">M20 15a8.6 8.6 0 0 1-11-11 8.7 8.7 0 1 0 11 11zM18 3v5m-2.5-2.5h5</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Cloud" po:Freeze="True">M7 18h10.5a4.5 4.5 0 0 0 .4-9A5.7 5.7 0 0 0 7 8.3 4.9 4.9 0 0 0 0 9.7z</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Partly" po:Freeze="True">M8 19h10a3.5 3.5 0 0 0 .1-7 5 5 0 0 0-9.4-.2A3.7 3.7 0 0 0 8 19zM7 10a3.8 3.8 0 1 1 5-5M8 2v2M2 8h2M3 3l2 2m-2 7 2-1</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Fog" po:Freeze="True">M6 12a3.5 3.5 0 0 1 2.5-6 4.5 4.5 0 0 1 8 1.8 3 3 0 0 1 3.5 4.2M3 15h18M6 18h12M9 21h6</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Rain" po:Freeze="True">M7 14h10a3.5 3.5 0 0 0 .5-7A5.3 5.3 0 0 0 8 6.7 3.7 3.7 0 0 0 7 14zM8 17l-1 3m6-3-1 3m6-3-1 3</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Snow" po:Freeze="True">M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-1-1-4m13 9-4 1 1 4M4 14l4 1-1 4m13-9-4-1 1-4</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Thunder" po:Freeze="True">M7 14a3.7 3.7 0 1 1 1-7.3A5.3 5.3 0 0 1 17.5 7a3.5 3.5 0 0 1 .5 7M12.5 12 9 17h4l-1.5 5 5-7H13z</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Drop" po:Freeze="True">M12 3c3 5 6 8.5 6 12a6 6 0 0 1-12 0c0-3.5 3-7 6-12z</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Temp" po:Freeze="True">M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0zM12 10v7</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Wind" po:Freeze="True">M3 8h12a2.5 2.5 0 1 0-2.5-2.5M3 12h16a2 2 0 1 1-2 2m-14 3h8a2 2 0 1 1-2 2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Dial" po:Freeze="True">M4 19a9 9 0 1 1 16 0zM12 15l4-5M6 13h2m8 0h2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Rise" po:Freeze="True">M3 17h18M5 20h14M7 15a5 5 0 0 1 10 0M12 3v5m-2-3 2-2 2 2M4 10l2 2m12 0 2-2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Set" po:Freeze="True">M3 17h18M5 20h14M7 15a5 5 0 0 1 10 0M12 3v5m-2-2 2 2 2-2M4 10l2 2m12 0 2-2</StreamGeometry>
+    <StreamGeometry x:Key="Wx.Signal" po:Freeze="True">M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0m-3 4h.1</StreamGeometry>
+</ResourceDictionary>

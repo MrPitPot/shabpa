@@ -164,7 +164,7 @@ public sealed class PingPage : PageBase
         // left: the number
         var left = new StackPanel { MinWidth = 180, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
         var head = new StackPanel { Orientation = Orientation.Horizontal };
-        head.Children.Add(new IconBadge("net", "HueB", 30, 16, 10) { Margin = new Thickness(0, 0, 10, 0) });
+        head.Children.Add(new IconBadge("system-ping", "HueB", 30, 16, 10) { Margin = new Thickness(0, 0, 10, 0) });
         head.Children.Add(new TextBlock { Text = L.T("پینگ همین لحظه", "Ping right now"), Style = St("Label"), FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
         left.Children.Add(head);
         var value = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 6) };
@@ -187,26 +187,20 @@ public sealed class PingPage : PageBase
         _sparkHost.Children.Add(_spark);
         var chart = new Border { Style = St("Card"), Padding = new Thickness(8), Height = 60, ClipToBounds = true, FlowDirection = FlowDirection.LeftToRight, Child = _sparkHost };
         right.Children.Add(chart);
-        var target = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        target.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        target.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        target.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        target.ColumnDefinitions.Add(new ColumnDefinition());
+        var target = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         target.Children.Add(new TextBlock { Text = L.T("مقصد پینگ", "Ping target"), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
         _hostBox.ToolTip = L.T("آی‌پی یا آدرس سرور بازی‌ات رو بذار تا عدد واقعی همون سرور رو ببینی.", "Enter the IP or address of your game server to see the real figure for it.");
         _hostBox.Width = 240; // a host or an IP is short; a full-width box looked lost
         _hostBox.MaxLength = 253;
-        Grid.SetColumn(_hostBox, 1);
         target.Children.Add(_hostBox);
         var save = new Button { Style = St("Btn"), Content = L.T("ذخیره", "Save"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(10, 0, 10, 0) };
         save.Click += OnSaveHost;
-        Grid.SetColumn(save, 2);
         target.Children.Add(save);
         Grid.SetRow(target, 1);
         right.Children.Add(target);
         inner.Children.Add(right);
 
-        return new GlassCard { Padding = new Thickness(20, 14, 20, 14), Child = inner };
+        return SystemArtwork.Apply(new GlassCard { Padding = new Thickness(20, 18, 20, 18), Child = inner }, "ping", .6);
     }
 
     private FrameworkElement BuildGuard()

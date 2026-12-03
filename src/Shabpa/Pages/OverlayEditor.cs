@@ -27,7 +27,7 @@ internal sealed class OverlayEditor : StackPanel
     private readonly Func<string, Panel> _readings;
     private readonly Dictionary<string, StackPanel> _zonePanels = [];
     private readonly Dictionary<string, Border> _zoneBorders = [];
-    private readonly Border _readingsHost = new() { Margin = new Thickness(0, 14, 0, 0) };
+    private readonly Border _readingsHost = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly StackPanel _free = new();
     private string _selected = "";
     private Point _down;
@@ -42,10 +42,10 @@ internal sealed class OverlayEditor : StackPanel
         _selected = groups[0].key;
 
         // the main block: groups here share one frame, wherever that frame sits on the screen
-        var mainPanel = new StackPanel { MinHeight = 56 };
+        var mainPanel = new StackPanel { MinHeight = 30 };
         var mainBorder = new Border
         {
-            Child = mainPanel, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(8), CornerRadius = new CornerRadius(14), AllowDrop = true, Background = Brushes.Transparent,
+            Child = mainPanel, Padding = new Thickness(5), CornerRadius = new CornerRadius(14), AllowDrop = true, Background = Brushes.Transparent,
             BorderThickness = new Thickness(1.5), BorderBrush = Brush("Line"), Tag = "main",
         };
         mainBorder.DragEnter += (_, e) => { Highlight(mainBorder, true); e.Effects = DragDropEffects.Move; e.Handled = true; };
@@ -54,32 +54,23 @@ internal sealed class OverlayEditor : StackPanel
         mainBorder.Drop += (_, e) => { Highlight(mainBorder, false); DropOn(e, "main", null); };
         _zonePanels["main"] = mainPanel;
         _zoneBorders["main"] = mainBorder;
-        Children.Add(new TextBlock
-        {
-            Text = L.T("کادر اصلی اورلی: بخش‌هایی که این‌جان توی یه کادر کنار هم می‌شینن (جای کادر رو با «گوشه‌ی صفحه» یا «جابجایی اورلی با ماوس» مشخص کن).",
-                "Main overlay frame: groups here share one frame (set where it sits with “Corner of the screen” or “Move the overlay with the mouse”)."),
-            Style = (Style)Application.Current.Resources["Label"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0),
-        });
-        Children.Add(mainBorder);
-        Children.Add(new TextBlock
-        {
-            Text = L.T("یا یه بخش رو بکش به یه ناحیه‌ی صفحه تا کادر جدا و مستقل داشته باشه:", "Or drag a group into a screen zone to give it a frame of its own:"),
-            Style = (Style)Application.Current.Resources["Label"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0),
-        });
+        var main = new StackPanel();
+        main.Children.Add(Ui2.Label(L.T("کادر اصلی", "Main frame"), 0, 5));
+        main.Children.Add(mainBorder);
 
         // the screen: a top band, the game in the middle, a bottom band
-        var screen = new Grid { FlowDirection = FlowDirection.LeftToRight, MinHeight = 250, Margin = new Thickness(6) };
+        var screen = new Grid { FlowDirection = FlowDirection.LeftToRight, MinHeight = 132, Margin = new Thickness(4) };
         for (var c = 0; c < 3; c++) screen.ColumnDefinitions.Add(new ColumnDefinition());
         screen.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        screen.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 36 });
+        screen.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 28 });
         screen.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < Zones.Length; i++)
         {
             var key = Zones[i];
-            var panel = new StackPanel { MinHeight = 74 };
+            var panel = new StackPanel { MinHeight = 34 };
             var border = new Border
             {
-                Child = panel, Margin = new Thickness(4), Padding = new Thickness(6), CornerRadius = new CornerRadius(12), AllowDrop = true, Background = SceneArt.ZoneShade,
+                Child = panel, Margin = new Thickness(3), Padding = new Thickness(4), CornerRadius = new CornerRadius(9), AllowDrop = true, Background = SceneArt.ZoneShade,
                 BorderThickness = new Thickness(1.5), BorderBrush = SceneArt.ZoneLine, Tag = key,
             };
             border.DragEnter += (_, e) => { Highlight(border, true); e.Effects = DragDropEffects.Move; e.Handled = true; };
@@ -94,18 +85,24 @@ internal sealed class OverlayEditor : StackPanel
         }
         var game = new TextBlock
         {
-            Text = L.T("بازی", "Game"), Foreground = SceneArt.ZoneText, FontSize = 20, FontWeight = FontWeights.SemiBold, Opacity = 0.6,
+            Text = L.T("بازی", "Game"), Foreground = SceneArt.ZoneText, FontSize = 14, FontWeight = FontWeights.SemiBold, Opacity = 0.8,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false,
         };
         Grid.SetRow(game, 1);
         Grid.SetColumnSpan(game, 3);
         screen.Children.Add(game);
-        var frame = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        frame.Children.Add(SceneArt.Build(14));
+        var frame = new Grid();
+        frame.Children.Add(SectionArtwork.OverlayMap());
         frame.Children.Add(screen);
-        Children.Add(frame);
+        var zones = new StackPanel();
+        zones.Children.Add(Ui2.Label(L.T("جای بخش‌ها روی صفحه", "Screen zones"), 0, 5));
+        zones.Children.Add(frame);
+        var arrangement = new NetBlocks(830, 2) { Margin = new Thickness(-8, 6, -8, 0) };
+        arrangement.Add(main, 0, 0, 5, 0);
+        arrangement.Add(zones, 0, 5, 7, 1);
+        Children.Add(arrangement);
 
-        _free.Margin = new Thickness(0, 10, 0, 0);
+        _free.Margin = new Thickness(0, 3, 0, 0);
         Children.Add(_free);
         Children.Add(_readingsHost);
     }
@@ -156,7 +153,7 @@ internal sealed class OverlayEditor : StackPanel
             panel.Children.Add(new TextBlock
             {
                 Text = L.T(name.fa, name.en), FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, IsHitTestVisible = false,
-                Foreground = key == "main" ? Brush("Faint") : SceneArt.ZoneText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, key == "main" ? 14 : 24, 0, 0),
+                Foreground = key == "main" ? Brush("Faint") : SceneArt.ZoneText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
                 FlowDirection = Ui.Flow,
             });
         }
@@ -197,25 +194,30 @@ internal sealed class OverlayEditor : StackPanel
     {
         var count = OverlayMetrics.All.Count(m => m.Group == group && !m.Advanced && o.Items.Contains(m.Key));
         var selected = group == _selected;
-        var text = new StackPanel { FlowDirection = Ui.Flow };
-        text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Brush(count > 0 ? "Text" : "Muted"), TextTrimming = TextTrimming.CharacterEllipsis });
-        text.Children.Add(new TextBlock
-        {
-            Text = count > 0 ? L.T($"{Fa.Digits(count.ToString())} مورد", $"{count} shown") : L.T("چیزی نشون داده نمی‌شه", "nothing shown"),
-            FontSize = 11, Foreground = Brush("Muted"),
-        });
-        var row = new DockPanel { FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(11, 8, 11, 8) };
+        var row = new DockPanel { FlowDirection = Ui.Flow, Margin = new Thickness(8, 4, 8, 4) };
         var grip = Grip();
-        DockPanel.SetDock(grip, Dock.Left);
+        DockPanel.SetDock(grip, Dock.Right);
         row.Children.Add(grip);
-        row.Children.Add(text);
+        var badge = new TextBlock
+        {
+            Text = Fa.Digits(count.ToString()), FontSize = 10.5, Foreground = Brush("Muted"),
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0),
+            ToolTip = L.T("تعداد داده‌های فعال", "Active readings"),
+        };
+        DockPanel.SetDock(badge, Dock.Right);
+        row.Children.Add(badge);
+        row.Children.Add(new TextBlock
+        {
+            Text = title, FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = Brush(count > 0 ? "Text" : "Muted"), TextTrimming = TextTrimming.CharacterEllipsis,
+        });
         var face = new Grid();
         if (selected) face.Children.Add(new Border { Background = Brush("AccentSoft"), CornerRadius = new CornerRadius(9) });
         face.Children.Add(row);
         var tile = new Border
         {
-            Child = face, Margin = new Thickness(0, 0, 0, 4), CornerRadius = new CornerRadius(10), Cursor = Cursors.SizeAll, AllowDrop = true,
-            Background = Brush("Panel3"), BorderThickness = new Thickness(1.5), BorderBrush = Brush(selected ? "Accent" : "Line"), Tag = group,
+            Child = face, Margin = new Thickness(0, 0, 0, 2), CornerRadius = new CornerRadius(10), Cursor = Cursors.SizeAll, AllowDrop = true,
+            ToolTip = title, Background = Brush("Panel3"), BorderThickness = new Thickness(1.5), BorderBrush = Brush(selected ? "Accent" : "Line"), Tag = group,
         };
         Fx.Attach(tile, grow: 1.025, press: 1);
         tile.PreviewMouseLeftButtonDown += (_, e) => { _pressed = group; _down = e.GetPosition(this); };
@@ -286,19 +288,28 @@ internal sealed class OverlayEditor : StackPanel
         if (_readingsBuilt) return;
         _readingsBuilt = true;
         var panel = new StackPanel();
-        panel.Children.Add(new Border { Height = 1, Background = Brush("Line"), Margin = new Thickness(0, 0, 0, 14) });
+        panel.Children.Add(new Border { Height = 1, Background = Brush("Line"), Margin = new Thickness(0, 0, 0, 10) });
         panel.Children.Add(new TextBlock
         {
             Text = L.T("چی نشون داده بشه؟", "What to show"), Style = (Style)Application.Current.Resources["H2"], Margin = new Thickness(0, 0, 0, 2),
         });
+        var groups = new AutoColumns { MinColumnWidth = 400, Margin = new Thickness(-5, 0, -5, 0) };
         foreach (var (key, fa, en) in _groups)
         {
-            panel.Children.Add(new TextBlock { Text = L.T(fa, en), Style = (Style)Application.Current.Resources["Label"], FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) });
-            var wrap = _readings(key);
-            if (wrap.Parent is Border old) old.Child = null;
-            else if (wrap.Parent is Panel oldPanel) oldPanel.Children.Remove(wrap);
-            panel.Children.Add(wrap);
+            var card = new StackPanel { Margin = new Thickness(9, 4, 9, 4) };
+            card.Children.Add(new TextBlock
+            {
+                Text = L.T(fa, en), Style = (Style)Application.Current.Resources["Label"],
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 5),
+            });
+            card.Children.Add(_readings(key));
+            groups.Children.Add(new Border
+            {
+                Child = card, Background = Brush("Line"), CornerRadius = new CornerRadius(10),
+                Margin = new Thickness(5, 5, 5, 2), VerticalAlignment = VerticalAlignment.Top,
+            });
         }
+        panel.Children.Add(groups);
         _readingsHost.Child = panel;
     }
 }

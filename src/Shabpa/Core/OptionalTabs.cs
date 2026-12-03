@@ -11,6 +11,7 @@ public static class OptionalTabs
         ("download", "دانلود زمان‌بندی‌شده", "Scheduled download"), ("rgb", "نورپردازی", "Lighting"), ("files", "فایل و پشتیبان", "Files & backup"),
         ("health", "سلامت و امنیت", "Health & security"), ("rewards", "مدال‌ها و مأموریت‌ها", "Medals & quests"), ("tasks", "کارها و تمرکز", "Tasks & focus"),
         ("mic", "میکروفون", "Microphone"), ("weather", "آب و هوا", "Weather"), ("support", "پشتیبانی", "Support"),
+        ("donate", "حمایت مالی", "Donate"),
     ];
 
     public static bool Contains(string key) => All.Any(t => t.Key == key);

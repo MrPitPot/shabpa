@@ -1,0 +1,76 @@
+<pages:PageBase x:Class="Shabpa.Pages.DonatePage"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:s="clr-namespace:Shabpa"
+                xmlns:pages="clr-namespace:Shabpa.Pages"
+                xmlns:kit="clr-namespace:Shabpa.Kit">
+    <Grid x:Name="Stage">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border Grid.RowSpan="3" Background="{DynamicResource CardFill}"
+                BorderBrush="{DynamicResource CardRim}" BorderThickness="1" CornerRadius="24"/>
+        <Rectangle Grid.RowSpan="3" Margin="1" RadiusX="23" RadiusY="23"
+                   Fill="{DynamicResource AccentSoft}" IsHitTestVisible="False">
+            <Rectangle.OpacityMask>
+                <RadialGradientBrush Center="0.5,0.56" GradientOrigin="0.5,0.56" RadiusX="0.57" RadiusY="0.61">
+                    <GradientStop Color="#B3000000" Offset="0"/>
+                    <GradientStop Color="#44000000" Offset="0.55"/>
+                    <GradientStop Color="#00000000" Offset="1"/>
+                </RadialGradientBrush>
+            </Rectangle.OpacityMask>
+        </Rectangle>
+
+        <StackPanel x:Name="Story" Margin="18,30,18,0" MaxWidth="690" HorizontalAlignment="Center">
+            <TextBlock x:Name="Headline" Style="{StaticResource H1}" FontSize="44"
+                       LineHeight="NaN" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"
+                       Text="{s:Tr 'مرسی که از شب‌پا استفاده می‌کنی', 'Thanks for using Shabpa'}"/>
+            <TextBlock Style="{StaticResource Body}" FontSize="15" Margin="0,9,0,0" LineHeight="24"
+                       TextAlignment="Center" TextWrapping="Wrap"
+                       Text="{s:Tr 'از خاموشیِ آخر شب تا لحظه‌های بازی، شب‌پا برای راحت‌تر کردن کارهای روزمره‌ت ساخته شده. حمایتت بهمون وقت بیشتری می‌ده تا باگ‌ها رو رفع کنیم و نسخه‌های بعدی رو بهتر بسازیم.',
+                                   'From shutting down at the end of the night to keeping an eye on your game, Shabpa makes everyday tasks easier. Your support gives us more time to fix bugs and improve future releases.'}"/>
+        </StackPanel>
+
+        <Image x:Name="HeroArt" Grid.Row="1" Width="690" MaxHeight="390" Margin="10,3"
+               Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+               IsHitTestVisible="False" FlowDirection="LeftToRight" RenderOptions.BitmapScalingMode="HighQuality">
+            <Image.Source>
+                <BitmapImage UriSource="pack://application:,,,/Assets/support/moon-and-heart.png" DecodePixelWidth="1100"/>
+            </Image.Source>
+        </Image>
+
+        <kit:GlassCard x:Name="Payment" Grid.Row="2" MaxWidth="355" Margin="18,0,18,30"
+                       HorizontalAlignment="Center" Background="{DynamicResource Panel3}"
+                       BorderBrush="{DynamicResource RedLine}" BorderThickness="1"
+                       CornerRadius="16" Padding="17,13,17,14">
+            <StackPanel MinWidth="264">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Path Data="{StaticResource SupportHeartGeometry}" Stroke="{DynamicResource Red}"
+                          StrokeThickness="1.55" Stretch="Uniform" Width="15" Height="15"
+                          Margin="0,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBlock Style="{StaticResource H2}" Text="{s:Tr 'حمایت ریالی', 'Donate in Iranian rials'}"/>
+                </StackPanel>
+                <Button x:Name="ReymitButton" Style="{StaticResource BtnPrimary}" MinHeight="44"
+                        HorizontalAlignment="Stretch" Margin="0,8,0,0" Click="OpenReymit"
+                        AutomationProperties.Name="{s:Tr 'حمایت از طریق ریمیت', 'Continue to Reymit'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{s:Tr 'حمایت از طریق ریمیت', 'Continue to Reymit'}"/>
+                        <Path Data="{StaticResource SupportExternalGeometry}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.45" Stretch="Uniform" Width="13" Height="13"
+                              Margin="7,0,0,0" VerticalAlignment="Center" FlowDirection="LeftToRight"/>
+                    </StackPanel>
+                </Button>
+                <TextBlock Style="{StaticResource Label}" FontSize="12" Margin="0,7,0,0"
+                           TextWrapping="Wrap" TextAlignment="Center"
+                           Text="{s:Tr 'کاملاً اختیاری · انتخاب مبلغ در ریمیت', 'Entirely optional · Choose your amount on Reymit'}"/>
+                <TextBlock x:Name="BrowserError" Style="{StaticResource Label}" FontSize="12"
+                           Margin="0,6,0,0" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite"
+                           Text="{s:Tr 'مرورگر باز نشد. نشانی reymit.ir/pitpotstudio رو در مرورگرت وارد کن.',
+                                       'The browser didn’t open. Visit reymit.ir/pitpotstudio in your browser.'}"/>
+            </StackPanel>
+        </kit:GlassCard>
+    </Grid>
+</pages:PageBase>

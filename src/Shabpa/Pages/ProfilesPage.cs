@@ -17,9 +17,9 @@ public sealed class ProfilesPage : TabsPage
 
     public ProfilesPage()
     {
-        Add("profiles", L.T("پروفایل‌ها", "Profiles"), new ProfileListPage());
-        Add("automation", L.T("خودکارسازی", "Automation"), new AutomationPage());
-        Add("history", L.T("تاریخچه‌ی اجرا", "Run history"), new RunHistoryPage());
+        Add("profiles", L.T("پروفایل‌ها", "Profiles"), new ProfileListPage(), "system-profiles");
+        Add("automation", L.T("خودکارسازی", "Automation"), new AutomationPage(), "system-automation");
+        Add("history", L.T("تاریخچه‌ی اجرا", "Run history"), new RunHistoryPage(), "system-history");
     }
 }
 
@@ -62,6 +62,8 @@ public sealed class ProfileListPage : PageBase
         tools.Children.Add(import);
         body.Children.Add(tools);
         body.Children.Add(_hint);
+        SystemArtwork.Heading(body, "profiles", "HueB");
+        SystemArtwork.Apply(card, "profiles", .72);
         root.Children.Add(card);
         root.Children.Add(_editor);
         root.Children.Add(_list);
@@ -497,11 +499,11 @@ public sealed class AutomationPage : PageBase
 
     public AutomationPage()
     {
-        var root = new StackPanel();
+        var root = new NetBlocks(1020, 2);
         var (listCard, list) = Ui2.Card(L.T("خودکارسازی‌ها", "Automations"));
         listCard.Margin = new Thickness(0);
         list.Children.Add(_list);
-        root.Children.Add(listCard);
+        listCard.VerticalAlignment = VerticalAlignment.Top;
 
         var (card, body) = Ui2.Card(L.T("خودکارسازی جدید", "New automation"),
             L.T("پروفایلی که خاموشی یا خواب داره هیچ‌وقت خودکار اجرا نمی‌شه.", "A profile that can switch the PC off never runs by itself."));
@@ -541,7 +543,10 @@ public sealed class AutomationPage : PageBase
         _save.Click += (_, _) => Add();
         body.Children.Add(_save);
         body.Children.Add(_hint);
-        root.Children.Add(card);
+        SystemArtwork.Heading(body, "automation", "HueB");
+        SystemArtwork.Heading(list, "profiles", "HueD");
+        root.Add(SystemArtwork.Apply(card, "automation", .68), 0, 0, 7, 0);
+        root.Add(listCard, 0, 7, 5, 1);
         Content = root;
     }
 
@@ -673,6 +678,8 @@ public sealed class RunHistoryPage : PageBase
     public RunHistoryPage()
     {
         var (card, body) = Ui2.Card(L.T("تاریخچه", "History"));
+        SystemArtwork.Heading(body, "history", "HueC");
+        SystemArtwork.Apply(card, "history", .55);
         card.Margin = new Thickness(0);
         var clear = new Button { Style = St("Btn"), Content = GroupB.IconText("trash", L.T("پاک کردن تاریخچه", "Clear history"), 15), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
         clear.Click += (_, _) =>

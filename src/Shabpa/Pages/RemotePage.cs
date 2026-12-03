@@ -46,7 +46,7 @@ public sealed class RemotePage : PageBase
         _newCodeButton.Click += OnNewCode;
 
         var root = new NetBlocks(1000, 6);
-        root.Add(new GlassCard { Padding = new Thickness(22, 14, 22, 14), Child = _statusPanel }, 0, 0, 12, 0);
+        root.Add(SystemArtwork.Apply(new GlassCard { Padding = new Thickness(22, 20, 22, 20), Child = _statusPanel }, "remote", .7), 0, 0, 12, 0);
         root.Add(BuildSetup(), 1, 0, 12, 1);
         root.Add(BuildPrivacy(), 2, 0, 4, 2);
         root.Add(BuildProxy(), 2, 4, 4, 3);
@@ -154,7 +154,7 @@ public sealed class RemotePage : PageBase
 
     private FrameworkElement BuildCapabilities()
     {
-        var (card, body) = NetParts.Card("bolt", "HueD", L.T("از توی تلگرام چه کارهایی می‌شه کرد", "What you can do from Telegram"));
+        var (card, body) = NetParts.Card("system-remote", "HueB", L.T("از توی تلگرام چه کارهایی می‌شه کرد", "What you can do from Telegram"));
         var text = new TextBlock
         {
             Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),

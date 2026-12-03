@@ -17,12 +17,12 @@ public sealed class HealthPage : TabsPage
 
     public HealthPage()
     {
-        Add("overview", L.T("سلامت سیستم", "System health"), new HealthOverviewPage());
-        Add("security", L.T("امنیت و استارتاپ", "Security & startup"), new SecurityPage());
+        Add("overview", L.T("سلامت سیستم", "System health"), new HealthOverviewPage(), "tools-health");
+        Add("security", L.T("امنیت و استارتاپ", "Security & startup"), new SecurityPage(), "tools-security");
         Add("updates", L.T("به‌روزرسانی‌ها", "Updates"), new StackedPage(PageTitle,
             L.T("برنامه‌ها و درایورهایی که نسخه‌ی جدید دارن.", "Programs and drivers that have a newer version."),
-            (L.T("برنامه‌ها", "Programs"), new AppUpdatesPage()), (L.T("درایورها", "Drivers"), new DriversPage())));
-        Add("report", L.T("گزارش", "Report"), new HealthReportPage());
+            (L.T("برنامه‌ها", "Programs"), new AppUpdatesPage()), (L.T("درایورها", "Drivers"), new DriversPage())), "tools-apps");
+        Add("report", L.T("گزارش", "Report"), new HealthReportPage(), "tools-report");
         Aliases["apps"] = "updates";
         Aliases["drivers"] = "updates";
     }
@@ -122,7 +122,7 @@ public sealed class HealthOverviewPage : PageBase
 
     public HealthOverviewPage()
     {
-        _scan = ListUi.Btn("ecg", L.T("بررسی دوباره", "Check again"), "BtnPrimary", Load);
+        _scan = ListUi.Btn("tools-health", L.T("بررسی دوباره", "Check again"), "BtnPrimary", Load);
         _checkMemo = new Mo.Memo(_checks);
         _eventMemo = new Mo.Memo(_events);
 
@@ -176,6 +176,7 @@ public sealed class HealthOverviewPage : PageBase
             _eventsCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             if (open) Motion.Rise(_eventsCard, 0, 8, 0.4);
         };
+        SectionArtwork.Apply(scoreCard, "health");
         _left.Children.Add(scoreCard);
         _left.Children.Add(counters);
 
@@ -383,7 +384,8 @@ public sealed class SecurityPage : PageBase
         var (sCard, s) = Ui2.Card(L.T("تنظیمات امنیتی ویندوز", "Windows security settings"));
         _security.Margin = new Thickness(0, 6, 0, 0);
         s.Children.Add(_security);
-        _sCard = sCard;
+        SectionArtwork.Card(sCard, s, "security", "HueB");
+        _sCard = SectionArtwork.Top(sCard);
 
         var (stCard, st) = Ui2.Card(L.T("برنامه‌های شروع ویندوز", "Programs that start with Windows"),
             L.T("اگه برنامه‌ی جدیدی بعد از آخرین بررسی اضافه شده باشه علامت می‌خوره و بهت خبر می‌دم.", "A program added since the last review is marked, and you get a notice."));
@@ -619,6 +621,7 @@ public sealed class HealthReportPage : PageBase
     {
         var root = ListUi.PageGrid(1);
         var (card, body) = Ui2.Card(L.T("گزارش", "Report"));
+        SectionArtwork.Card(card, body, "report", "HueD");
         card.Margin = new Thickness(8);
         ListUi.Place(card, 0, 0, 12);
         var make = ListUi.Btn("tasks", L.T("ساخت گزارش", "Build the report"), "BtnPrimary", Build);

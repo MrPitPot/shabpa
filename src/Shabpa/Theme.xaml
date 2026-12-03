@@ -4,6 +4,11 @@
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/Shabpa;component/Kit/Icons.xaml"/>
+        <ResourceDictionary Source="/Shabpa;component/Assets/weather/WeatherIcons.xaml"/>
+        <ResourceDictionary Source="/Shabpa;component/Assets/home/HomeIcons.xaml"/>
+        <ResourceDictionary Source="/Shabpa;component/Assets/system/SystemIcons.xaml"/>
+        <ResourceDictionary Source="/Shabpa;component/Assets/tools/ToolIcons.xaml"/>
+        <ResourceDictionary Source="/Shabpa;component/Assets/support/SupportIcons.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
     <!-- Brushes (Bg, Panel, Text, Accent, CardFill, CardRim, HueA...) are added by Ui.Resources() from the chosen Palette. -->
@@ -389,6 +394,7 @@
 
     <!-- ===== Sidebar navigation row (the sliding pill is one element in MainWindow; Tag = icon name from Icons.xaml) ===== -->
     <Style x:Key="Nav" TargetType="RadioButton">
+        <Setter Property="GroupName" Value="ShabpaPage"/>
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="Medium"/>
@@ -415,6 +421,42 @@
                             <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                             <Setter TargetName="ico" Property="Foreground" Value="{DynamicResource Accent}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="DonateChip" TargetType="RadioButton">
+        <Setter Property="GroupName" Value="ShabpaPage"/>
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="rim" CornerRadius="15" Padding="{TemplateBinding Padding}"
+                            Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Red}" BorderThickness="1">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                            <Path Data="{StaticResource SupportHeartGeometry}"
+                                  Stroke="{DynamicResource Red}" StrokeThickness="1.25" Stretch="Uniform"
+                                  Width="12" Height="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="rim" Property="Background" Value="{DynamicResource RedSoft}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="rim" Property="Background" Value="{DynamicResource RedSoft}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="rim" Property="BorderThickness" Value="2"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

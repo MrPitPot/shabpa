@@ -16,9 +16,9 @@ public sealed class TasksPage : TabsPage
 
     public TasksPage()
     {
-        Add("todo", L.T("کارها", "Tasks"), new TodoPage());
-        Add("focus", L.T("تمرکز", "Focus"), new FocusPage());
-        Add("report", L.T("گزارش هفتگی", "Weekly report"), new WeeklyReportPage());
+        Add("todo", L.T("کارها", "Tasks"), new TodoPage(), "tools-tasks");
+        Add("focus", L.T("تمرکز", "Focus"), new FocusPage(), "tools-focus");
+        Add("report", L.T("گزارش هفتگی", "Weekly report"), new WeeklyReportPage(), "tools-weekly");
     }
 }
 
@@ -149,6 +149,7 @@ public sealed class TodoPage : PageBase
         buttons.Children.Add(_cancelEdit);
         body.Children.Add(buttons);
         body.Children.Add(_hint);
+        SectionArtwork.Card(card, body, "tasks", "HueB");
         root.Children.Add(card);
 
         // ---- filters + reminder switch -----------------------------------------------------------
@@ -599,7 +600,7 @@ public sealed class FocusPage : PageBase
         outer.Children.Add(inner);
         outer.SizeChanged += (_, e) => outer.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width, e.NewSize.Height), 17, 17);
         hero.Child = outer;
-        _root.Add(hero, Blocks.At(0, 0, 12));
+        _root.Add(SectionArtwork.Apply(hero, "focus", .49), Blocks.At(0, 0, 12));
 
         // ---- durations ---------------------------------------------------------------------------
         var (setCard, set) = Ui2.Card(L.T("مدت‌ها", "Durations"));
@@ -632,6 +633,7 @@ public sealed class FocusPage : PageBase
         }
         foreach (var s in new[] { _focus, _short, _long, _rounds }) s.ValueChanged += (_, _) => Save();
         _auto.Click += (_, _) => Save();
+        SectionArtwork.Heading(set, "focus", "HueD");
         _root.Add(setCard, Blocks.At(1, 0, 7));
 
         // ---- today -------------------------------------------------------------------------------
@@ -784,7 +786,7 @@ public sealed class WeeklyReportPage : PageBase
             _previous = i == 1;
             Refresh();
         };
-        _root.Add(new GlassCard { Padding = new Thickness(24, 20, 24, 20), Child = head }, Blocks.At(0, 0, 12));
+        _root.Add(SectionArtwork.Apply(new GlassCard { Padding = new Thickness(24, 20, 24, 20), Child = head }, "weekly"), Blocks.At(0, 0, 12));
 
         // six numbers, no sparkline (there is no series to draw)
         var cards = new[] { _completed, _onTime, _focus, _sessions, _streak, _overdue };
