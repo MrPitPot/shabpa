@@ -66,9 +66,12 @@ function build() {
     `<circle cx="40" cy="40" r="40" fill="url(#g)"/><path d="M40 0L43 37L80 40L43 43L40 80L37 43L0 40L37 37Z" fill="#ffffff" opacity=".9"/>`);
   const rainbow = L.sprite(500, 120, L.lin('s', spectrum.map(([o, col]) => [o, col, .5]), 0, 0, 0, 1) + L.blurF('b', 14, 30), `<rect x="30" y="20" width="440" height="80" rx="40" fill="url(#s)" filter="url(#b)"/>`);
   const sprites = { sparkle, rainbow, mote: L.softDot(16, '#e6ecff', { core: .3 }) };
+  sprites.refraction = L.sprite(140, 180, L.lin('spectrum', [[0, '#c78dff', 0], [.22, '#b383ff', .44], [.48, '#67fbfb', .8], [.75, '#fff5ae', .75], [1, '#ff7bca', 0]], 0, 0, 1, 1),
+    '<path d="M4 23L131 2L83 67L138 177L30 138L50 71Z" fill="url(#spectrum)"/>');
   const layers = [
+    { sprite: 'refraction', at: tips.slice(0, 4), size: [52, 94], op: [.32, .52], spin: { deg: [5, 13], dur: [7, 11], back: true }, twinkle: { lo: .15, hi: .9, dur: [4, 8] } },
     { sprite: 'rainbow', n: 4, x: [.08, .92], y: [.08, .6], size: [300, 480], rot: [-35, 35], op: [.2, .4], squash: .6, twinkle: { lo: .1, hi: 1, dur: [5, 9] }, sway: { x: [30, 70], y: [10, 30], dur: [12, 18], dury: [9, 14] }, spin: { deg: [4, 8], dur: [14, 22], back: true } },
-    { sprite: 'mote', n: 30, x: [0, 1], y: [.05, .8], size: [5, 10], op: [.3, .7], move: { dx: [-80, 80], dy: [-160, -60], dur: [16, 26] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
+    { sprite: 'mote', n: 14, x: [0, 1], y: [.05, .8], size: [5, 10], op: [.3, .7], move: { dx: [-80, 80], dy: [-160, -60], dur: [16, 26] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
     { sprite: 'sparkle', at: tips, size: [40, 70], twinkle: { lo: 0, hi: 1, dur: [1.6, 3.4] }, spin: { deg: 45, dur: [6, 10], back: true } },
   ];
   return { key: 'prism', scene: 'Prism', W, H, ax: .5, ay: 1, plate, sprites, layers };

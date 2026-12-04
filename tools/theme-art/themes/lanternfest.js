@@ -103,10 +103,9 @@ function build() {
      <path d="M48 196h14l5 52h-24z" fill="#e5383b"/><path d="M50 200V246M55 200V248M60 200V246" stroke="#7a0a12" stroke-opacity=".5"/>`);
   const sprites = { sky, hang, spark: L.softDot(24, '#ffd38a', { core: .2 }) };
   const layers = [
-    { sprite: 'sky', n: 7, x: [.04, .96], y: [1.05, 1.1], size: [34, 60], op: [.55, .85], move: { dx: [-60, 60], dy: [-1500, -1400], dur: [48, 70] }, sway: { x: [14, 30], dur: [5, 9] }, twinkle: { lo: .7, hi: 1, dur: [1.5, 3] } },
-    { sprite: 'sky', n: 6, x: [.04, .96], y: [1.1, 1.2], size: [70, 110], op: [.85, 1], move: { dx: [-90, 90], dy: [-1700, -1600], dur: [34, 48] }, sway: { x: [20, 40], dur: [6, 10] }, twinkle: { lo: .75, hi: 1, dur: [1.2, 2.4] } },
+    { sprite: 'sky', n: 7, x: [.04, .96], y: [1.05, 1.1], size: [46, 74], op: [.62, .86], move: { dx: [-60, 60], dy: [-1500, -1400], dur: [48, 70] }, sway: { x: [14, 30], dur: [5, 9] }, twinkle: { lo: .7, hi: 1, dur: [1.5, 3] } },
+    { sprite: 'sky', n: 6, x: [.04, .96], y: [1.1, 1.2], size: [92, 136], op: [.76, .95], move: { dx: [-90, 90], dy: [-1700, -1600], dur: [34, 48] }, sway: { x: [20, 40], dur: [6, 10] }, twinkle: { lo: .75, hi: 1, dur: [1.2, 2.4] } },
     { sprite: 'spark', n: 24, x: [0, 1], y: [.2, .7], size: [8, 16], op: [.4, .8], twinkle: { lo: .1, hi: 1, dur: [2, 4] } },
-    { sprite: 'hang', at: strings, size: 80, origin: [.5, 0], wag: { deg: [2.5, 4.5], dur: [2.6, 3.6] } },
   ];
   return { key: 'lanternfest', scene: 'Lanterns', W, H, ax: .5, ay: .7, plate, sprites, layers };
 

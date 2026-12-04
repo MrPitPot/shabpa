@@ -64,10 +64,16 @@ function build() {
     blink: L.softDot(40, '#ff4a4a', { core: .2, coreOp: 1, mid: .5 }),
     blinkG: L.softDot(40, '#7dff8a', { core: .2, coreOp: 1, mid: .5 }),
     sat: L.sprite(140, 60, '', `<rect x="56" y="18" width="28" height="24" fill="#c8a04a"/><rect x="2" y="22" width="50" height="16" fill="#2a5a9a" stroke="#8a96a4"/><rect x="88" y="22" width="50" height="16" fill="#2a5a9a" stroke="#8a96a4"/><path d="M70 18V4" stroke="#8a96a4" stroke-width="2"/><circle cx="70" cy="4" r="3" fill="#e8ecf0"/>`),
+    antenna: L.sprite(160, 116, L.lin('dish', [[0, '#2f4d67'], [.48, '#b3c9d6'], [1, '#384956']]),
+      '<path d="M75 110V75L91 61" stroke="#99b7c8" stroke-width="8" fill="none"/><path d="M21 22Q47 107 136 77Q91 25 21 22Z" fill="url(#dish)" stroke="#bedde6" stroke-width="2"/><path d="M26 27Q69 53 130 74M72 54L109 26" stroke="#536f86" stroke-width="2" fill="none"/><circle cx="109" cy="26" r="5" fill="#ffb569"/>'),
+    port: L.sprite(26, 26, L.rad('port', [[0, '#dffbff', .92], [.43, '#70dbff', .73], [1, '#70dbff', 0]]),
+      '<circle cx="13" cy="13" r="13" fill="url(#port)"/>'),
     ring: L.sprite(300, 300, '', `<circle cx="150" cy="150" r="140" fill="none" stroke="#7fe3ff" stroke-width="2.5" stroke-dasharray="10 8" opacity=".7"/>`),
     blip: L.sprite(30, 30, '', `<circle cx="15" cy="15" r="6" fill="#9ae0ff"/><circle cx="15" cy="15" r="12" fill="none" stroke="#9ae0ff" stroke-width="2" opacity=".6"/>`),
   };
   const layers = [
+    { sprite: 'antenna', at: [[1825, 285]], size: 135, origin: [.47, .92], spin: { deg: 23, dur: 13, back: true } },
+    { sprite: 'port', at: [1930, 1984, 2038, 2092].map(x => [x, 325]), size: 21, twinkle: { lo: .35, hi: .95, dur: [3.3, 5.1] } },
     { sprite: 'sweep', at: [[rx, ry]], size: 340, spin: { deg: 360, dur: 5 }, fps: 15 },
     { sprite: 'blip', at: [[rx + 70, ry - 60], [rx - 100, ry + 30], [rx + 30, ry + 120]], size: 26, twinkle: { lo: 0, hi: 1, dur: 2.5 }, phase: 0, phaseStep: .3 },
     { sprite: 'ring', at: [[rx, ry]], size: 300, op: .8, spin: { deg: -360, dur: 40 } },

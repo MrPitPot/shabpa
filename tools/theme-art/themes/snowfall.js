@@ -59,11 +59,13 @@ function build() {
     near: L.softDot(48, '#f2f8ff', { core: .25, coreOp: .8, mid: .45 }),
     smoke: L.softDot(140, '#c8d6e4', { core: .3, coreOp: .45, mid: .2 }),
   };
+  sprites.window = L.softDot(120, '#ffb56a', { core: .17, coreOp: .46, mid: .21 });
   const layers = [
+    { sprite: 'window', at: [[cx - 46, cy - 53], [cx + 45, cy - 53]], size: 96, twinkle: { lo: .42, hi: .85, dur: [3, 7] } },
     { sprite: 'smoke', at: [[cx + 81, cy - 220], [cx + 81, cy - 220], [cx + 81, cy - 220]], size: [50, 70], op: .6, move: { dx: [-60, -20], dy: [-260, -200], dur: [8, 11] }, fade: [[0, 0], [.15, .8], [1, 0]], grow: [.5, 2.4] },
-    { sprite: 'fine', n: 70, x: [0, 1], y: [-.05, 0], size: [4, 7], op: [.4, .8], move: { dx: [-60, 20], dy: [1250, 1260], dur: [22, 34] }, sway: { x: [10, 24], dur: [4, 7] } },
-    { sprite: 'flake', n: 46, x: [0, 1], y: [-.05, 0], size: [8, 13], op: [.6, .95], move: { dx: [-80, 30], dy: [1260, 1280], dur: [13, 20] }, sway: { x: [18, 40], dur: [3.5, 6] } },
-    { sprite: 'near', n: 12, x: [0, 1], y: [-.08, -.04], size: [24, 44], op: [.4, .7], move: { dx: [-120, 40], dy: [1300, 1340], dur: [7, 11] }, sway: { x: [30, 60], dur: [3, 5] } },
+    { sprite: 'fine', n: 45, x: [0, 1], y: [-.05, 0], size: [3, 7], op: [.26, .53], move: { dx: [-60, 20], dy: [1250, 1260], dur: [22, 34] }, sway: { x: [10, 24], dur: [4, 7] } },
+    { sprite: 'flake', n: 32, x: [0, 1], y: [-.05, 0], size: [8, 13], op: [.6, .95], move: { dx: [-80, 30], dy: [1260, 1280], dur: [13, 20] }, sway: { x: [18, 40], dur: [3.5, 6] } },
+    { sprite: 'near', n: 12, x: [0, 1], y: [-.08, -.04], size: [24, 44], op: [.4, .7], move: { dx: [-120, 40], dy: [1300, 1340], dur: [29, 42] }, sway: { x: [55, 110], dur: [6, 9] } },
   ];
   return { key: 'snowfall', scene: 'Snow', W, H, ax: .5, ay: .8, plate, sprites, layers };
 }

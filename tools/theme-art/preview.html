@@ -44,7 +44,9 @@ window.ready = fetch(base + 'scenes.json').then((r) => r.json()).then((all) => {
       const [sw, sh] = isRect ? (L.rect || [spec.w, spec.h]) : spec.sprites[frames[0]];
       const w = isRect ? sw : Rr(R, L.size, sw), h = w * sh / sw;
       const e = { L, w, h, s, ox, oy };
-      e.px = at ? at[i][0] : Rr(R, L.x, R()) * spec.w; e.py = at ? at[i][1] : Rr(R, L.y, R()) * spec.h;
+      const x = at ? 0 : Rr(R, L.x, R());
+      e.px = at ? at[i][0] : L.viewportX ? (x * stage.clientWidth - ox) / s : x * spec.w;
+      e.py = at ? at[i][1] : Rr(R, L.y, R()) * spec.h;
       if (isRect && !at && !L.x) { e.px = spec.w / 2; e.py = spec.h / 2; }
       e.rot = Rr(R, L.rot, 0); e.flip = L.flip === 'random' ? (R() < .5 ? -1 : 1) : L.flip ? -1 : 1;
       e.op = Rr(R, L.op, 1);
@@ -85,11 +87,14 @@ window.ready = fetch(base + 'scenes.json').then((r) => r.json()).then((all) => {
 window.renderAt = (t) => {
   for (const e of ents) {
     const L = e.L;
-    let x = e.px, y = e.py, rot = e.rot, sc = 1, op = e.op, tw = 1;
+    let x = e.px, y = e.py, rot = e.rot, sc = 1, op = e.op, tw = 1, sx = 1, sy = 1;
     if (L.move) {
       const u = frac(t / e.mdur + e.mph), tr = L.move.travel || 1;
       let p = Math.min(u / tr, 1); if (L.move.ease === 'in') p = p * p; if (L.move.ease === 'out') p = 1 - (1 - p) * (1 - p);
-      x += e.dx * p; y += e.dy * p;
+      x += L.move.xKeys ? keys(u, L.move.xKeys) : e.dx * p;
+      y += L.move.yKeys ? keys(u, L.move.yKeys) : e.dy * p;
+      if (L.move.scaleXKeys) sx = keys(u, L.move.scaleXKeys);
+      if (L.move.scaleYKeys) sy = keys(u, L.move.scaleYKeys);
       if (L.fade) op *= keys(u, L.fade);
       if (L.grow) sc *= L.grow[0] + (L.grow[1] - L.grow[0]) * u;
     } else if (L.fade) op *= keys(frac(t / e.fdur + e.fph), L.fade);
@@ -106,7 +111,7 @@ window.renderAt = (t) => {
     }
     const s = e.s, X = e.ox + x * s - e.w * s / 2, Y = e.oy + y * s - e.h * s / 2;
     const tilt = L.tilt ? `rotate(${L.tilt.rot || 0}deg) scale(1,${L.tilt.squash || 1}) ` : '';
-    e.div.style.transform = `translate(${X}px,${Y}px) ${tilt}rotate(${rot}deg) scale(${e.flip * sc},${sc * (L.squash || 1)})`;
+    e.div.style.transform = `translate(${X}px,${Y}px) ${tilt}rotate(${rot}deg) scale(${sx * e.flip * sc},${sy * sc * (L.squash || 1)})`;
     e.div.style.opacity = op;
     if (e.imgs.length > 1) { const k = Math.floor(t * e.fps + e.frph * e.imgs.length) % e.imgs.length; e.imgs.forEach((im, j) => im.style.opacity = j === k ? tw : 0); }
     else e.imgs[0].style.opacity = tw;

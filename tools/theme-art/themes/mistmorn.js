@@ -50,9 +50,9 @@ function build() {
   const bird = (up) => L.sprite(60, 30, '', `<path d="M2 ${up ? 6 : 22}Q16 ${up ? 8 : 20} 30 16Q44 ${up ? 8 : 20} 58 ${up ? 6 : 22}Q44 ${up ? 12 : 18} 30 19Q16 ${up ? 12 : 18} 2 ${up ? 6 : 22}Z" fill="#33463c"/>`);
   const sprites = { mist, birdUp: bird(true), birdDown: bird(false) };
   const layers = [
-    { sprite: 'mist', n: 6, x: [-.1, .9], y: [.5, .68], size: [800, 1300], op: [.45, .75], sway: { x: [120, 260], dur: [30, 50] } },
+    { sprite: 'mist', at: [[820, 650], [1590, 693]], size: [850, 1200], op: [.34, .53], squash: .58, sway: { x: [160, 290], y: 8, dur: [26, 34] } },
     { sprite: ['birdUp', 'birdDown'], frames: { fps: 3 }, n: 4, x: [1.05, 1.15], y: [.18, .35], size: [22, 34], op: .8, flip: true, move: { dx: [-2800, -2600], dy: [-80, 40], dur: [60, 80] }, sway: { x: 0, y: [6, 14], dur: [3, 5] } },
-    { sprite: 'mist', n: 4, x: [-.1, .9], y: [.75, .95], size: [900, 1400], op: [.35, .6], sway: { x: [150, 300], dur: [36, 60] } },
+    { sprite: 'mist', at: [[590, 861], [1530, 925], [2040, 930]], size: [860, 1190], op: [.25, .48], squash: .55, sway: { x: [155, 280], y: [8, 24], dur: [15, 23], dury: [24, 34] } },
   ];
   return { key: 'mistmorn', scene: 'Mist', W, H, ax: .5, ay: .7, plate, sprites, layers };
 }

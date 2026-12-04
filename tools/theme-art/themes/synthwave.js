@@ -58,12 +58,15 @@ function build() {
   const sprites = {
     line: L.sprite(2400, 10, L.lin('l', [[0, '#ff4fd8', 0], [.15, '#ff4fd8', 1], [.85, '#ff4fd8', 1], [1, '#ff4fd8', 0]], 0, 0, 1, 0) + L.blurF('b', 2, 20), `<rect y="3" width="2400" height="4" fill="url(#l)" filter="url(#b)"/><rect y="4" width="2400" height="2" fill="#ffd0f4"/>`),
     sun: L.softDot(600, '#ff4fa8', { core: .2, coreOp: .5, mid: .2 }),
-    shoot: L.sprite(260, 8, L.lin('m', [[0, '#ffffff', 0], [1, '#ffffff', 1]], 0, 0, 1, 0), `<rect y="2" width="260" height="3" rx="1.5" fill="url(#m)"/>`),
+    shoot: L.sprite(260, 24, L.lin('m', [[0, '#ffffff', 0], [1, '#ffffff', 1]], 0, 0, 1, 0), `<rect y="10" width="260" height="3" rx="1.5" fill="url(#m)"/>`),
   };
+  sprites.traffic = L.sprite(160, 40, L.lin('tail', [[0, '#ff3096', 0], [.8, '#ff5ead', .52], [1, '#ffdfed', .96]], 0, 0, 1, 0),
+    '<path d="M0 29L160 14L160 23Z" fill="url(#tail)"/><path d="M24 38L151 33L151 37Z" fill="url(#tail)"/>');
   const layers = [
+    { sprite: 'traffic', at: [[1170, hz + 25], [1270, hz + 34]], size: 75, move: { xKeys: [[0, 0], [.55, 86], [1, 423]], yKeys: [[0, 0], [.55, 46], [1, 286]], dur: [6, 8] }, grow: [.21, 2.7], fade: [[0, 0], [.13, .93], [.81, .89], [1, 0]], phase: .1, phaseStep: .52 },
     { sprite: 'sun', at: [[sx, sy]], size: 900, pulse: { lo: .9, hi: 1.06, dur: 5 }, twinkle: { lo: .5, hi: .9, dur: 4 } },
     // cross lines: from the horizon to the bottom, slow at first and faster as they come (a perspective feel)
-    { sprite: 'line', n: 8, at: Array.from({ length: 8 }, () => [1200, hz + 4]), size: 2400, move: { dx: 0, dy: H - hz + 20, dur: 4, ease: 'in' }, grow: [1, 1.6], phase: 0, phaseStep: .125, fade: [[0, 0], [.1, .8], [1, 1]], fps: 18 },
+    { sprite: 'line', n: 8, at: Array.from({ length: 8 }, () => [1200, hz + 4]), size: 2400, move: { dx: 0, dy: H - hz + 20, dur: 4, ease: 'in' }, grow: [1, 1.6], phase: 0, phaseStep: .125, fade: [[0, 0], [.13, .7], [.83, .91], [1, 0]], fps: 18 },
     { sprite: 'shoot', n: 2, x: [.1, .6], y: [.05, .25], size: [180, 260], rot: 12, move: { dx: 700, dy: 149, dur: [8, 12], travel: .1 }, fade: [[0, 0], [.02, 1], [.1, 0], [1, 0]], fps: 24 },
   ];
   return { key: 'synthwave', scene: 'Synth', W, H, ax: .5, ay: .7, plate, sprites, layers };

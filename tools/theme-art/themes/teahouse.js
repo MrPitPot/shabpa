@@ -73,11 +73,14 @@ function build() {
 
   const steam = L.sprite(120, 240, L.blurF('s', 8, 40) + L.lin('g', [[0, '#ffffff', 0], [.4, '#f4ece0', .45], [1, '#f4ece0', .05]], 0, 0, 0, 1),
     `<path d="M60 236C40 200 80 170 60 130C40 90 80 60 64 10" stroke="url(#g)" stroke-width="22" fill="none" filter="url(#s)"/>`);
-  const sprites = { steam, lamp: L.softDot(260, '#ffb35c', { core: .15, coreOp: .55, mid: .25 }) };
+  const reflection = L.sprite(100, 30, L.lin('amber', [[0, '#ffbc68', 0], [.48, '#ffe2b3', .86], [1, '#ffbc68', 0]], 0, 0, 1, 0),
+    '<path d="M3 16C29 8 73 8 97 16C66 12 34 13 3 16Z" fill="url(#amber)"/>');
+  const sprites = { steam, reflection, lamp: L.softDot(260, '#ffb35c', { core: .15, coreOp: .55, mid: .25 }) };
   const layers = [
     { sprite: 'lamp', at: lamps, size: [220, 280], twinkle: { lo: .6, hi: 1, dur: [.4, .9] }, pulse: { lo: .95, hi: 1.05, dur: [.6, 1.2] } },
+    { sprite: 'reflection', at: glasses.map(([x, y]) => [x, y + 18]), size: 37, twinkle: { lo: .25, hi: .95, dur: [1.8, 3.2] } },
     // steam: rises from the teapot and the glasses, widening and fading, swaying side to side
-    { sprite: 'steam', at: [[sx + 70, sy - 350], [sx + 70, sy - 350], ...glasses, ...glasses], size: [50, 80], op: [.5, .8], origin: [.5, 1], move: { dx: [-20, 20], dy: [-160, -110], dur: [4, 6] }, fade: [[0, 0], [.2, 1], [1, 0]], grow: [.6, 1.4], wag: { deg: [6, 12], dur: [1.5, 2.5] } },
+    { sprite: 'steam', at: [[sx + 70, sy - 350], [sx + 70, sy - 350], ...glasses, ...glasses], size: [48, 73], op: [.65, .92], origin: [.5, 1], move: { xKeys: [[0, 0], [.24, -4], [.59, 9], [1, -24]], yKeys: [[0, 55], [.2, 15], [.6, -58], [1, -132]], dur: [4.5, 6.8] }, fade: [[0, 0], [.2, 1], [1, 0]], grow: [.6, 1.4], wag: { deg: [6, 12], dur: [1.5, 2.5] } },
   ];
   return { key: 'teahouse', scene: 'Steam', W, H, ax: .5, ay: .8, plate, sprites, layers };
 }

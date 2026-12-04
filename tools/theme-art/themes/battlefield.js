@@ -50,10 +50,10 @@ function build() {
     smoke: L.sprite(700, 260, L.rad('sm', [[0, '#3a3634', .6], [.6, '#2a2624', .3], [1, '#2a2624', 0]]), `<ellipse cx="350" cy="130" rx="350" ry="130" fill="url(#sm)"/>`),
   };
   const layers = [
-    { sprite: 'beam', at: [[700, 450], [1750, 450]], size: 360, origin: [.5, 1], spin: { deg: 26, dur: [11, 15], back: true }, twinkle: { lo: .7, hi: 1, dur: 3 } },
+    { sprite: 'beam', at: [[650, 420], [1740, 470]], size: 360, origin: [.5, 1], spin: { deg: 32, dur: [13, 19], back: true }, twinkle: { lo: .7, hi: 1, dur: 3 } },
     { sprite: 'flash', at: [[300, 790], [900, 800], [1450, 790], [2100, 800], [1200, 795]], size: [180, 320], fade: [[0, 0], [.03, 1], [.15, 0], [1, 0]], fadeDur: [5, 9] },
     { sprite: 'flare', n: 1, x: [.55, .65], y: [.05, .08], size: 280, move: { dx: 160, dy: 560, dur: 22 }, fade: [[0, 0], [.05, 1], [.85, .9], [1, 0]], sway: { x: 30, dur: 4 }, twinkle: { lo: .75, hi: 1, dur: .3 } },
-    { sprite: 'smoke', n: 6, x: [-.2, 1], y: [.55, .85], size: [600, 1000], op: [.5, .85], move: { dx: [500, 800], dy: [-40, 10], dur: [40, 60] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
+    { sprite: 'smoke', n: 6, x: [-.2, 1], y: [.55, .85], size: [700, 1120], op: [.42, .68], move: { dx: [560, 850], dy: [-99, -32], dur: [26, 47] }, grow: [.78, 1.23], fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
   ];
   return { key: 'battlefield', scene: 'Smoke', W, H, ax: .5, ay: .8, plate, sprites, layers };
 }

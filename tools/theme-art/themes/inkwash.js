@@ -71,13 +71,14 @@ function build() {
     const R = L.rng(seed);
     let s = '';
     for (let k = 0; k < 6; k++) s += `<path d="${L.blob(R, sz / 2 + R(-sz * .12, sz * .12), sz / 2 + R(-sz * .12, sz * .12), sz * R(.18, .34), sz * R(.18, .34), .35, 9)}" fill="${col}" opacity="${f(R(.12, .3))}"/>`;
-    return L.sprite(sz, sz, L.blurF('bb', sz * .03, 20), `<g filter="url(#bb)">${s}</g>`);
+    return L.sprite(sz, sz, L.blurF('bb', sz * .009, 20), `<g filter="url(#bb)">${s}</g>`);
   };
   const bird = (up) => L.sprite(60, 30, '', `<path d="M2 ${up ? 6 : 22}Q16 ${up ? 8 : 20} 30 16Q44 ${up ? 8 : 20} 58 ${up ? 6 : 22}Q44 ${up ? 12 : 18} 30 19Q16 ${up ? 12 : 18} 2 ${up ? 6 : 22}Z" fill="#1f1b16"/><circle cx="32" cy="16" r="2.5" fill="#1f1b16"/>`);
   const sprites = { blot1: blot(1, 420, '#1f1b16'), blot2: blot(2, 360, '#3a352c'), blotred: blot(3, 300, '#8c2f2b'), birdUp: bird(true), birdDown: bird(false) };
   const layers = [
-    { sprite: 'blot1', n: 3, x: [.1, .9], y: [.1, .5], size: [380, 520], op: .7, move: { dx: 0, dy: 0, dur: [18, 26] }, grow: [.3, 1.2], fade: [[0, 0], [.3, .6], [1, 0]] },
-    { sprite: 'blot2', n: 2, x: [.3, .95], y: [.1, .4], size: [300, 420], op: .7, move: { dx: 0, dy: 0, dur: [20, 28] }, grow: [.3, 1.2], fade: [[0, 0], [.3, .55], [1, 0]] },
+    // The feathered bleed and dense ink core spread at different speeds from the same wet edge.
+    { sprite: 'blot2', at: [[835, 394], [1650, 480]], size: 430, op: .66, move: { xKeys: [[0, 0], [.46, 22], [1, 42]], scaleXKeys: [[0, .13], [.28, .66], [.7, 1.12], [1, 1.4]], scaleYKeys: [[0, .16], [.5, .54], [1, .96]], dur: 14 }, fade: [[0, 0], [.18, .72], [.71, .58], [1, 0]], phase: .04, phaseStep: .41 },
+    { sprite: 'blot1', at: [[835, 394], [1650, 480]], size: 380, op: .88, move: { xKeys: [[0, 0], [.52, 4], [1, 28]], scaleXKeys: [[0, .08], [.28, .41], [.7, .83], [1, 1.13]], scaleYKeys: [[0, .12], [.48, .43], [1, .87]], dur: 14 }, fade: [[0, 0], [.12, .68], [.66, .72], [1, 0]], phase: .04, phaseStep: .41 },
     { sprite: 'blotred', n: 1, x: [.6, .8], y: [.2, .35], size: 320, op: .6, move: { dx: 0, dy: 0, dur: 24 }, grow: [.3, 1.1], fade: [[0, 0], [.35, .5], [1, 0]] },
     // birds flap (two drawings) and fly to the right, the way they face
     { sprite: ['birdUp', 'birdDown'], frames: { fps: 3 }, n: 5, x: [-.15, -.05], y: [.12, .3], size: [26, 40], op: [.7, .9], move: { dx: [2700, 2900], dy: [-120, 60], dur: [50, 70] }, sway: { y: [8, 16], x: 0, dur: [3, 5] } },

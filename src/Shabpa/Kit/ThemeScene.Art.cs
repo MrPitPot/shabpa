@@ -120,6 +120,19 @@ public sealed partial class ThemeScene
         return a;
     }
 
+    private bool ApplyMoveKeys(JsonElement move, string name, Animatable target, DependencyProperty property,
+        double scale, double seconds, double phase, int fps, bool animate)
+    {
+        if (!move.TryGetProperty(name, out var keys)) return false;
+        target.SetValue(property, KeysAt(keys, phase) * scale);
+        if (!animate) return true;
+        var animation = Frames(seconds, phase, fps);
+        foreach (var key in keys.EnumerateArray())
+            animation.KeyFrames.Add(new LinearDoubleKeyFrame(key[1].GetDouble() * scale, KeyTime.FromPercent(key[0].GetDouble())));
+        Animate(target, property, animation);
+        return true;
+    }
+
     /// <summary>Lays out the painting and its moving parts. False when the theme has no painting (then the drawn scene is used).</summary>
     private bool Art(double w, double h)
     {
@@ -153,6 +166,7 @@ public sealed partial class ThemeScene
                     for (var col = 0; col < gr.GetProperty("cols").GetInt32(); col++)
                         at.Add(new Point(gr.GetProperty("x").GetDouble() + col * gr.GetProperty("dx").GetDouble(), gr.GetProperty("y").GetDouble() + row * gr.GetProperty("dy").GetDouble()));
             }
+            var viewportX = l.TryGetProperty("viewportX", out var vx) && vx.ValueKind == JsonValueKind.True;
             var n = at?.Count ?? (int)Num(l, "n", 1);
             double sw, sh;
             if (rect) { var rr = l.TryGetProperty("rect", out var re) ? (re[0].GetDouble(), re[1].GetDouble()) : (W, H); (sw, sh) = rr; }
@@ -176,7 +190,12 @@ public sealed partial class ThemeScene
                 double px, py;
                 if (at is not null) (px, py) = (at[i].X, at[i].Y);
                 else if (rect && !l.TryGetProperty("x", out _)) (px, py) = (W / 2, H / 2);
-                else { px = Pick(l, "x", R(0, 1)) * W; py = Pick(l, "y", R(0, 1)) * H; }
+                else
+                {
+                    var x = Pick(l, "x", R(0, 1));
+                    px = viewportX ? (x * w - ox) / s : x * W;
+                    py = Pick(l, "y", R(0, 1)) * H;
+                }
                 // the phases, in the order the preview takes them (each animation its own, unless the layer fixes it)
                 double Phase() => l.TryGetProperty("phase", out var ph) ? Frac(ph.GetDouble() + i * Num(l, "phaseStep", 0)) : R(0, 1);
                 var rot0 = Pick(l, "rot", 0);
@@ -221,11 +240,15 @@ public sealed partial class ThemeScene
                     var travel = Num(move, "travel", 1);
                     var ease = move.TryGetProperty("ease", out var ee) ? ee.GetString() : null;
                     double Ease(double p) => ease == "in" ? p * p : ease == "out" ? 1 - (1 - p) * (1 - p) : p;
+                    var hasXKeys = ApplyMoveKeys(move, "xKeys", moveT, TranslateTransform.XProperty, s, dur, mph, fps, anim);
+                    var hasYKeys = ApplyMoveKeys(move, "yKeys", moveT, TranslateTransform.YProperty, s, dur, mph, fps, anim);
+                    ApplyMoveKeys(move, "scaleXKeys", growT, ScaleTransform.ScaleXProperty, 1, dur, mph, fps, anim);
+                    ApplyMoveKeys(move, "scaleYKeys", growT, ScaleTransform.ScaleYProperty, 1, dur, mph, fps, anim);
                     if (anim)
                     {
                         foreach (var (dp, d) in new[] { (TranslateTransform.XProperty, dx), (TranslateTransform.YProperty, dy) })
                         {
-                            if (d == 0) continue;
+                            if (d == 0 || (dp == TranslateTransform.XProperty ? hasXKeys : hasYKeys)) continue;
                             var a = Frames(dur, mph, fps);
                             a.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0)));
                             var k = new EasingDoubleKeyFrame(d, KeyTime.FromPercent(travel)) { EasingFunction = ease == "in" ? new QuadraticEase { EasingMode = EasingMode.EaseIn } : ease == "out" ? new QuadraticEase { EasingMode = EasingMode.EaseOut } : null };
@@ -251,7 +274,8 @@ public sealed partial class ThemeScene
                     else
                     {
                         var p = Ease(Math.Min(mph / travel, 1));
-                        moveT.X = dx * p; moveT.Y = dy * p;
+                        if (!hasXKeys) moveT.X = dx * p;
+                        if (!hasYKeys) moveT.Y = dy * p;
                         if (fade.ValueKind == JsonValueKind.Array) holder.Opacity = op * KeysAt(fade, mph);
                         if (grow.ValueKind == JsonValueKind.Array) growT.ScaleX = growT.ScaleY = grow[0].GetDouble() + (grow[1].GetDouble() - grow[0].GetDouble()) * mph;
                     }
@@ -407,9 +431,21 @@ public sealed partial class ThemeScene
         var face = !p.TryGetProperty("face", out var fc) || fc.ValueKind != JsonValueKind.False;
         var steps = (int)Num(p, "steps", 72);
         Point At(double u) { var a = u * Math.PI * 2 * dir; var m = 1 + wob * Math.Sin(lobes * a + w0); return new Point(cx + rx * m * Math.Cos(a), cy + ry * m * Math.Sin(a)); }
+        if (!anim)
+        {
+            var pt = At(ph);
+            moveT.X = (pt.X - px) * s;
+            moveT.Y = (pt.Y - py) * s;
+            if (face)
+            {
+                var before = At(ph - .5 / steps);
+                var after = At(ph + .5 / steps);
+                faceT.Angle = Math.Atan2(after.Y - before.Y, after.X - before.X) * 180 / Math.PI;
+            }
+            return;
+        }
         var xs = Frames(dur, ph, fps); var ys = Frames(dur, ph, fps); var angs = Frames(dur, ph, fps);
         double? prev = null;
-        double sx = 0, sy = 0, sa = 0;
         for (var k = 0; k <= steps; k++)
         {
             var u = k / (double)steps;
@@ -421,14 +457,9 @@ public sealed partial class ThemeScene
             xs.KeyFrames.Add(new LinearDoubleKeyFrame((pt.X - px) * s, kt));
             ys.KeyFrames.Add(new LinearDoubleKeyFrame((pt.Y - py) * s, kt));
             angs.KeyFrames.Add(new LinearDoubleKeyFrame(ang, kt));
-            if (k == (int)Math.Round(ph * steps)) (sx, sy, sa) = ((pt.X - px) * s, (pt.Y - py) * s, ang);
         }
-        if (anim)
-        {
-            Animate(moveT, TranslateTransform.XProperty, xs);
-            Animate(moveT, TranslateTransform.YProperty, ys);
-            if (face) Animate(faceT, RotateTransform.AngleProperty, angs);
-        }
-        else { moveT.X = sx; moveT.Y = sy; if (face) faceT.Angle = sa; }
+        Animate(moveT, TranslateTransform.XProperty, xs);
+        Animate(moveT, TranslateTransform.YProperty, ys);
+        if (face) Animate(faceT, RotateTransform.AngleProperty, angs);
     }
 }

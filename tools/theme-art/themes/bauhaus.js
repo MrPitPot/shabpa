@@ -55,6 +55,7 @@ function build() {
   };
   const drift = (sprite, n) => ({ sprite, n, x: [.03, .97], y: [.08, .92], size: [34, 70], op: [.85, 1], spin: { deg: 360, dur: [30, 60], either: true }, sway: { x: [30, 70], y: [20, 50], dur: [6, 10], dury: [7, 12] } });
   const layers = Object.keys(sprites).map((k) => drift(k, 3));
+  layers.push({ sprite: 'ring', at: [[1010, 650]], size: 260, op: .74, move: { xKeys: [[0, -180], [.3, 10], [.55, 220], [.8, 10], [1, -180]], yKeys: [[0, 0], [.3, -120], [.55, 0], [.8, 118], [1, 0]], dur: 12 }, spin: { deg: 360, dur: 12 }, fps: 18, phase: 0 });
   return { key: 'bauhaus', scene: 'Shapes', W, H, ax: .5, ay: .5, plate, sprites, layers };
 }
 build.key = 'bauhaus';

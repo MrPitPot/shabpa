@@ -10,6 +10,8 @@ public partial class MainWindow
 {
     private ThemeScene? _scene;
 
+    internal void RefreshThemeMotion() => _scene?.RefreshRenderingMode();
+
     /// <summary>Test aid: which backdrop is on (None when the theme has none).</summary>
     public Scene SceneKind => _scene?.Kind ?? Scene.None;
 
@@ -19,7 +21,7 @@ public partial class MainWindow
         if (want == SceneKind) return;
         if (_scene is not null) { Root.Children.Remove(_scene); _scene = null; }
         if (want == Scene.None) return;
-        _scene = new ThemeScene(want) { IsHitTestVisible = false, Veiled = true };
+        _scene = new ThemeScene(want) { Veiled = true };
         // above the Mica veil (which would wash it out) and below the frame with the sidebar and pages
         Root.Children.Insert(Math.Min(1, Root.Children.Count), _scene);
     }

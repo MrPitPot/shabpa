@@ -78,8 +78,8 @@ function build() {
   const swallow = (up) => L.sprite(50, 30, '', `<path d="M2 ${up ? 4 : 24}Q14 ${up ? 10 : 18} 22 15L30 15Q36 ${up ? 10 : 18} 48 ${up ? 4 : 24}Q36 ${up ? 14 : 20} 30 18L22 18Q14 ${up ? 14 : 20} 2 ${up ? 4 : 24}Z" fill="#2a160a"/><path d="M22 15L14 9M22 18L12 22" stroke="#2a160a" stroke-width="2"/><circle cx="31" cy="16" r="3" fill="#2a160a"/>`);
   const sprites = { mote: L.softDot(14, '#ffe2a0', { core: .3 }), sun: L.softDot(500, '#fff2cc', { core: .2, coreOp: .5, mid: .2 }), swUp: swallow(true), swDown: swallow(false) };
   const layers = [
-    { sprite: 'sun', at: [[1880, 520]], size: 700, pulse: { lo: .9, hi: 1.1, dur: 8 }, twinkle: { lo: .5, hi: .9, dur: 6 } },
-    { sprite: 'mote', n: 40, x: [0, 1], y: [.2, .95], size: [5, 11], op: [.4, .9], move: { dx: [160, 320], dy: [-60, 20], dur: [18, 30] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]], twinkle: { lo: .3, hi: 1, dur: [2, 4] } },
+    { sprite: 'sun', at: [[1580, 790]], size: 1500, op: .46, squash: .43, rot: -22, sway: { x: 510, y: 35, dur: 15 }, twinkle: { lo: .42, hi: .86, dur: 11 } },
+    { sprite: 'mote', n: 15, x: [0, 1], y: [.35, .97], size: [5, 10], op: [.22, .58], move: { dx: [160, 320], dy: [-60, 20], dur: [18, 30] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]], twinkle: { lo: .3, hi: 1, dur: [2, 4] } },
     { sprite: ['swUp', 'swDown'], frames: { fps: 5 }, n: 3, x: [-.1, -.03], y: [.2, .4], size: [26, 36], op: .85, move: { dx: [2700, 2900], dy: [-200, 100], dur: [22, 34] }, sway: { x: 0, y: [20, 40], dur: [2, 3] } },
   ];
   return { key: 'persepolis', scene: 'Persepolis', W, H, ax: .5, ay: .8, plate, sprites, layers };

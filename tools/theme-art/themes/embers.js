@@ -69,7 +69,10 @@ function build() {
        <path d="M60 254C34 248 32 214 44 186C52 166 54 140 62 112C72 146 84 168 84 196C84 228 76 250 60 254Z" fill="url(#f2)"/></g>`),
     heat: L.softDot(400, '#ff7a2a', { core: .2, coreOp: .3, mid: .12 }),
   };
+  sprites.tongue = L.sprite(100, 210, L.lin('hot', [[0, '#ff762b', 0], [.4, '#fa5222', .73], [.79, '#ffa54a', .8], [1, '#fff0a1', .65]]) + L.blurF('edge', 2),
+    '<path d="M24 205C8 174 47 143 37 120C23 86 43 63 64 16C58 72 80 94 69 120C57 147 84 164 82 206Z" fill="url(#hot)" filter="url(#edge)"/>');
   const layers = [
+    { sprite: 'tongue', at: [[864, 978], [1190, 936], [1590, 978]], size: [77, 102], op: [.44, .68], origin: [.5, .99], move: { scaleXKeys: [[0, .89], [.32, 1.18], [.72, .92], [1, .89]], scaleYKeys: [[0, .94], [.43, 1.21], [.71, .76], [1, .94]], dur: [1.4, 2.4] }, wag: { deg: [4, 12], dur: [.8, 1.3] }, fps: 18 },
     // low flames licking up from the logs: they stretch and sway from their base
     { sprite: 'flame', at: [[560, 975], [760, 960], [980, 948], [1150, 940], [1330, 960], [1520, 955], [1720, 972], [1950, 1010], [2150, 1020], [380, 1030]], size: [60, 110], op: [.55, .85], origin: [.5, 1], pulse: { lo: .82, hi: 1.12, dur: [.5, .9] }, wag: { deg: [3, 7], dur: [.7, 1.3] }, twinkle: { lo: .6, hi: 1, dur: [.3, .6] } },
     { sprite: 'heat', n: 5, x: [.1, .9], y: [.85, .95], size: [300, 500], op: [.5, .8], twinkle: { lo: .4, hi: 1, dur: [2, 4] } },

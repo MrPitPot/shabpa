@@ -91,11 +91,12 @@ function build() {
   const winStars = []; for (let k = 0; k < 12; k++) winStars.push([Math.round(r(wx + 30, wx + ww - 30)), Math.round(r(wy + 60, wy + 330))]);
   const seedGlints = []; for (let k = 0; k < 8; k++) seedGlints.push([Math.round(ox + r(-70, 70)), Math.round(oy + r(-30, 30))]);
   const layers = [
-    { sprite: 'star', at: winStars, size: [14, 26], twinkle: { lo: .1, hi: 1, dur: [1.5, 3.5] } },
-    { sprite: 'flake', n: 30, x: [wx / W, (wx + ww) / W], y: [wy / H - .02, wy / H], size: [5, 10], op: [.6, .95], move: { dx: [-30, 30], dy: [wh - 40, wh - 20], dur: [8, 14] }, sway: { x: [8, 18], dur: [2, 4] }, fade: [[0, 0], [.1, 1], [.85, 1], [1, 0]] },
-    { sprite: 'halo', at: flames, size: [220, 280], twinkle: { lo: .6, hi: 1, dur: [.3, .6] } },
+    { sprite: 'star', at: winStars, size: [11, 20], op: .64 },
+    // Snow stays behind the window and is subordinate to the candles.
+    { sprite: 'flake', n: 12, x: [wx / W, (wx + ww) / W], y: [wy / H - .02, wy / H], size: [5, 10], op: [.25, .52], move: { dx: [-30, 30], dy: [wh - 40, wh - 20], dur: [8, 14] }, sway: { x: [8, 18], dur: [2, 4] }, fade: [[0, 0], [.1, 1], [.85, 1], [1, 0]] },
+    { sprite: 'halo', at: flames, size: [220, 280], twinkle: { lo: .52, hi: .85, dur: [1.05, 1.65] } },
     { sprite: 'flame', at: flames, size: [24, 30], origin: [.5, 1], pulse: { lo: .88, hi: 1.1, dur: [.35, .6] }, wag: { deg: [3, 6], dur: [.6, 1.1] } },
-    { sprite: 'glint', at: seedGlints, size: [10, 18], twinkle: { lo: 0, hi: 1, dur: [1.4, 3] } },
+    { sprite: 'glint', at: seedGlints, size: [10, 18], twinkle: { lo: .26, hi: .86, dur: [1.05, 1.65] }, phase: .12, phaseStep: .063 },
   ];
   return { key: 'yalda', scene: 'Yalda', W, H, ax: .5, ay: .8, plate, sprites, layers };
 }

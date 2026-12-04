@@ -78,15 +78,12 @@ function build() {
 
   const sprites = {
     star: L.sprite(40, 40, L.rad('s', [[0, '#ffffff', 1], [.15, '#fff3d6', .7], [1, '#fff3d6', 0]]), `<circle cx="20" cy="20" r="20" fill="url(#s)"/><path d="M20 2V38M2 20H38" stroke="#fff" stroke-width="1" opacity=".7"/>`),
-    meteor: L.sprite(320, 10, L.lin('m', [[0, '#fff3d6', 0], [.85, '#fff3d6', .7], [1, '#ffffff', 1]], 0, 0, 1, 0), `<path d="M0 5L312 3.2A2.2 2.2 0 0 1 312 6.8Z" fill="url(#m)"/><circle cx="314" cy="5" r="3" fill="#fff"/>`),
     sand: L.sprite(360, 60, L.rad('w', [[0, '#e8c08a', .35], [1, '#e8c08a', 0]]), `<ellipse cx="180" cy="30" rx="180" ry="30" fill="url(#w)"/>`),
   };
   const lay = [
-    { sprite: 'star', n: 36, x: [0, 1], y: [0, .55], size: [10, 26], op: [.5, 1], twinkle: { lo: .1, hi: 1, dur: [1.6, 4.5] } },
-    // a meteor now and then: crosses in a second (moving the way its head points), then waits
-    { sprite: 'meteor', n: 2, x: [.15, .6], y: [.05, .25], size: [200, 280], rot: 18, move: { dx: 620, dy: 201, dur: [9, 14], travel: .1 }, fade: [[0, 0], [.02, 1], [.08, .8], [.1, 0], [1, 0]], fps: 24 },
+    { sprite: 'star', n: 24, x: [0, 1], y: [.03, .46], size: [8, 17], op: [.26, .55], twinkle: { lo: .3, hi: .85, dur: [5, 10] } },
     // sand lifted off the crests, blowing to the left
-    { sprite: 'sand', n: 7, x: [.1, 1.05], y: [.62, .9], size: [260, 420], op: [.3, .6], move: { dx: [-700, -500], dy: [-30, 10], dur: [16, 24] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
+    { sprite: 'sand', n: 4, x: [.35, 1.05], y: [.68, .9], size: [280, 450], op: [.12, .24], move: { dx: [-700, -500], dy: [-30, 10], dur: [16, 24] }, fade: [[0, 0], [.2, 1], [.8, 1], [1, 0]] },
   ];
   return { key: 'dunes', scene: 'Dunes', W, H, ax: .5, ay: .8, plate, sprites, layers: lay };
 }

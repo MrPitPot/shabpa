@@ -92,9 +92,8 @@ function build() {
   const glints = [];
   for (let k = 0; k < 40; k++) { const i = r.int(0, 20), j = r.int(0, 10); glints.push([i * d + (r() < .5 ? d / 2 : 0), j * d + (r() < .5 ? d / 2 : 0)]); }
   const layers = [
-    { sprite: 'sheen', at: [[-400, 600]], size: 500, rot: 20, move: { dx: 3400, dy: 0, dur: 16, travel: .5, ease: 'out' }, fade: [[0, 0], [.05, 1], [.45, 1], [.5, 0], [1, 0]], phase: .2 },
-    { sprite: 'glint', at: glints, size: [18, 34], twinkle: { lo: 0, hi: 1, dur: [2, 5] } },
-    { sprite: 'rosette', at: [[2320, 80], [80, 1120]], size: 560, op: .55, spin: { deg: 360, dur: 160, either: false } },
+    { sprite: 'glint', at: glints, size: [18, 34], twinkle: { lo: .06, hi: .85, dur: 5.4 }, phase: .04, phaseStep: .087 },
+    { sprite: 'rosette', at: [[2320, 80], [80, 1120]], size: 560, op: .44 },
   ];
   return { key: 'tilework', scene: 'Tiles', W, H, ax: .5, ay: .5, plate, sprites, layers };
 }

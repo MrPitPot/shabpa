@@ -55,8 +55,9 @@ function build() {
   const layers = [
     { sprite: 'glow', at: shrooms, size: [110, 150], twinkle: { lo: .4, hi: 1, dur: [3, 5] } },
     // fireflies drift on loose loops (x and y swing at different speeds) and blink
-    { sprite: 'fly', n: 34, x: [.02, .98], y: [.25, .92], size: [34, 60], sway: { x: [40, 120], y: [30, 90], dur: [6, 11], dury: [4, 8] }, twinkle: { lo: 0, hi: 1, dur: [1.2, 2.8] }, move: { dx: [-60, 60], dy: [-120, -40], dur: [20, 30] }, fade: [[0, 0], [.15, 1], [.85, 1], [1, 0]] },
-    { sprite: 'fly', n: 16, x: [.1, .9], y: [.6, .95], size: [20, 32], op: [.6, .9], sway: { x: [20, 60], y: [15, 40], dur: [5, 9], dury: [3, 6] }, twinkle: { lo: 0, hi: 1, dur: [.9, 2] } },
+    { sprite: 'fly', at: [[610, 721], [1320, 751], [1790, 646]], size: [68, 84], path: { rx: [63, 135], ry: [35, 91], wob: .28, lobes: 3, dur: [9, 15], face: false }, twinkle: { lo: .08, hi: .95, dur: [.9, 2.4] } },
+    { sprite: 'fly', n: 16, x: [.02, .98], y: [.25, .92], size: [34, 60], sway: { x: [40, 120], y: [30, 90], dur: [6, 11], dury: [4, 8] }, twinkle: { lo: 0, hi: 1, dur: [1.2, 2.8] }, move: { dx: [-60, 60], dy: [-120, -40], dur: [20, 30] }, fade: [[0, 0], [.15, 1], [.85, 1], [1, 0]] },
+    { sprite: 'fly', n: 10, x: [.1, .9], y: [.6, .95], size: [20, 32], op: [.6, .9], sway: { x: [20, 60], y: [15, 40], dur: [5, 9], dury: [3, 6] }, twinkle: { lo: 0, hi: 1, dur: [.9, 2] } },
   ];
   return { key: 'fireflies', scene: 'Fireflies', W, H, ax: .5, ay: .8, plate, sprites, layers };
 }

@@ -64,17 +64,19 @@ function build() {
   const sprites = {
     sweep: L.sprite(340, 340, `<radialGradient id="x" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f2a33a" stop-opacity=".1"/><stop offset="1" stop-color="#f2a33a" stop-opacity=".5"/></radialGradient>`,
       `<path d="M170 170L340 170A170 170 0 0 0 290 50Z" fill="url(#x)" opacity=".9"/><path d="M170 170L340 170" stroke="#ffd27a" stroke-width="3"/>`),
-    tracer: L.sprite(160, 8, L.lin('t', [[0, '#ffb347', 0], [.8, '#ffd27a', .8], [1, '#fff6d0', 1]], 0, 0, 1, 0), `<rect width="160" height="4" y="2" rx="2" fill="url(#t)"/>`),
+    tracer: L.sprite(160, 24, L.lin('t', [[0, '#ffb347', 0], [.8, '#ffd27a', .8], [1, '#fff6d0', 1]], 0, 0, 1, 0), `<rect width="160" height="4" y="10" rx="2" fill="url(#t)"/>`),
     blip: L.sprite(40, 40, '', `<circle cx="20" cy="20" r="8" fill="#ffd27a"/><circle cx="20" cy="20" r="17" fill="none" stroke="#ffd27a" stroke-width="2" opacity=".6"/>`),
     mark: L.sprite(80, 80, '', `<path d="M4 24V4H24M56 4H76V24M76 56V76H56M24 76H4V56" stroke="#ffb347" stroke-width="4" fill="none"/><circle cx="40" cy="40" r="4" fill="#ffb347"/>`),
     flash: L.softDot(160, '#ffd27a', { core: .15, coreOp: .9, mid: .3 }),
   };
   const ang = -24, rad = ang * Math.PI / 180;
+  sprites.track = L.sprite(168, 126, '', '<path d="M5 33V5H33M135 5H163V33M163 93V121H135M33 121H5V93" stroke="#d4cb77" stroke-width="3" opacity=".8" fill="none"/><path d="M84 55V71M76 63H92" stroke="#d4cb77" stroke-width="2" opacity=".73"/>');
   const layers = [
+    { sprite: 'track', at: [[1150, 631]], size: 148, op: .68, move: { xKeys: [[0, -47], [.23, 4], [.51, 14], [.77, 61], [1, -47]], yKeys: [[0, 9], [.23, -18], [.51, -18], [.77, 12], [1, 9]], dur: 8.7 }, fade: [[0, 0], [.1, .84], [.58, .86], [.81, .5], [1, 0]], phase: .1 },
     { sprite: 'sweep', at: [[rx, ry]], size: 340, spin: { deg: 360, dur: 4 }, fps: 15 },
     { sprite: 'blip', at: [[rx + 60, ry - 80], [rx - 90, ry + 40], [rx + 20, ry + 110]], size: 30, twinkle: { lo: 0, hi: 1, dur: 2 }, phaseStep: .3, phase: 0 },
     // tracers: fly up and to the right, the bright head leading
-    { sprite: 'tracer', n: 7, x: [.05, .5], y: [.75, .9], size: [110, 170], rot: ang, move: { dx: Math.round(1500 * Math.cos(rad)), dy: Math.round(1500 * Math.sin(rad)), dur: [3, 6], travel: .25 }, fade: [[0, 0], [.02, 1], [.22, .8], [.25, 0], [1, 0]], fps: 24 },
+    { sprite: 'tracer', n: 5, x: [.05, .5], y: [.75, .9], size: [110, 170], rot: ang, move: { dx: Math.round(1500 * Math.cos(rad)), dy: Math.round(1500 * Math.sin(rad)), dur: [3, 6], travel: .25 }, fade: [[0, 0], [.02, 1], [.22, .8], [.25, 0], [1, 0]], fps: 24 },
     { sprite: 'flash', at: [[640, 880], [1400, 900], [2000, 890], [1100, 930]], size: [140, 220], fade: [[0, 0], [.03, 1], [.12, 0], [1, 0]], fadeDur: [4, 7] },
     { sprite: 'mark', at: [[1780, 940], [620, 300], [980, 820]], size: [60, 90], twinkle: { lo: .2, hi: 1, dur: [.8, 1.4] }, pulse: { lo: .92, hi: 1.08, dur: 1.2 } },
   ];

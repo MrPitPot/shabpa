@@ -15,17 +15,14 @@ public sealed partial class ThemeScene : Canvas
 {
     private readonly Scene _scene;
     private readonly DispatcherTimer _rebuild = new(DispatcherPriority.Background);
-    private readonly DispatcherTimer _idleWatch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+    private readonly DispatcherTimer _motionWatch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<(IAnimatable Target, DependencyProperty Property, ClockController Controller)> _animations = [];
     private bool _animateArt;
     private bool _playing;
+    private bool _motionAllowed = true;
     private bool _needsLayout = true;
 
-    /// <summary>After a minute without a key or a mouse move anywhere the backdrop stops moving (it is drawn once, as its still picture) and starts again at the next touch.
-    /// A backdrop nobody is touching is the most wasteful thing a weak graphics card can be asked to draw.</summary>
-    private static readonly TimeSpan IdleAfter = TimeSpan.FromSeconds(60);
-
-    private void CheckIdle()
+    private void CheckMotionPreferences()
     {
         if (!CanDraw) return;
         if (WantsAnimatedArt != _animateArt) QueueBuild();
@@ -34,6 +31,17 @@ public sealed partial class ThemeScene : Canvas
     private Random _rng = new(7);
 
     public Scene Kind => _scene;
+
+    internal bool MotionAllowed
+    {
+        get => _motionAllowed;
+        set
+        {
+            if (_motionAllowed == value) return;
+            _motionAllowed = value;
+            Refresh();
+        }
+    }
 
     /// <summary>True for the backdrop of the real window, where the sidebar, the page title and the footer put text straight on the painting: a veil keeps it readable.
     /// The small store preview shows the bare painting.</summary>
@@ -53,7 +61,7 @@ public sealed partial class ThemeScene : Canvas
             _needsLayout = true;
             QueueBuild(260);
         };
-        _idleWatch.Tick += (_, _) => CheckIdle();
+        _motionWatch.Tick += (_, _) => CheckMotionPreferences();
         IsVisibleChanged += (_, _) => Refresh();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -95,7 +103,7 @@ public sealed partial class ThemeScene : Canvas
     private int SceneFps => FpsFor(_scene);
 
     /// <summary>Fast things (rain, meteors, sparks) need a few more frames than slow ones (lanterns, snow, mist, ink) to look smooth.</summary>
-    internal static int FpsFor(Scene scene) => scene switch { Scene.Rain or Scene.Storm => 15, Scene.Matrix or Scene.Embers or Scene.Pixels or Scene.Invaders or Scene.Shards or Scene.Synth or Scene.Tactical => 12, _ => 10 };
+    internal static int FpsFor(Scene scene) => scene switch { Scene.Rain or Scene.Lanterns => 18, Scene.Storm => 15, Scene.Matrix or Scene.Embers or Scene.Pixels or Scene.Invaders or Scene.Shards or Scene.Synth or Scene.Tactical => 12, _ => 10 };
 
     private Window? _host;
 
@@ -141,13 +149,14 @@ public sealed partial class ThemeScene : Canvas
         }
         SetPlaying(ShouldAnimate);
         if (_needsLayout || WantsAnimatedArt != _animateArt) QueueBuild();
-        _idleWatch.Start();
+        if (MotionAllowed) _motionWatch.Start();
+        else _motionWatch.Stop();
     }
 
     private void Suspend()
     {
         _rebuild.Stop();
-        _idleWatch.Stop();
+        _motionWatch.Stop();
         // Keep the existing visuals and their current positions across hide and minimize.
         // Rebuilding them while the WPF window is restoring competes with its first layout and draw.
         SetPlaying(false);
@@ -163,8 +172,8 @@ public sealed partial class ThemeScene : Canvas
     }
 
     // Keep the existing clocks while the main window temporarily switches to software.
-    private static bool WantsAnimatedArt => Motion.Enabled && !Motion.ProcessSoftwareRendering;
-    private static bool ShouldAnimate => Motion.RichEnabled && UserIdle.Since() <= IdleAfter;
+    private bool WantsAnimatedArt => MotionAllowed && Motion.Enabled && !Motion.ProcessSoftwareRendering;
+    private bool ShouldAnimate => MotionAllowed && Motion.RichEnabled;
 
     private void Build()
     {

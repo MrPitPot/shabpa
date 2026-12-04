@@ -66,11 +66,13 @@ function build() {
     shot: L.sprite(10, 40, L.lin('s', [[0, '#ffffff'], [1, '#7dff8a', 0]], 0, 0, 0, 1), `<rect x="2" width="6" height="40" fill="url(#s)"/>`),
   };
   const march = { x: 220, dur: 7 };
+  sprites.bonus = L.sprite(90, 90, '', '<path d="M37 9H53V27H72V37H81V53H63V72H53V81H37V63H18V53H9V37H27V18H37Z" fill="#ffc657" shape-rendering="crispEdges"/><path d="M38 31H53V38H59V51H53V58H38V51H31V38H38Z" fill="#89365f" shape-rendering="crispEdges"/>');
   const layers = [
+    { sprite: 'bonus', at: [[1120, 330], [1480, 580]], size: 42, move: { dx: 0, dy: -74, dur: 8, travel: .31 }, fade: [[0, 0], [.1, 1], [.25, .8], [.31, 0], [1, 0]], phase: .38, phaseStep: .42 },
     { sprite: ['a1', 'a1b'], frames: { fps: 2 }, grid: { cols: 9, rows: 1, x: 620, y: 260, dx: 130, dy: 0 }, size: 84, sway: march, phase: 0 },
     { sprite: ['a2', 'a2b'], frames: { fps: 2 }, grid: { cols: 9, rows: 2, x: 620, y: 360, dx: 130, dy: 100 }, size: 84, sway: march, phase: 0 },
     { sprite: ['a3', 'a3b'], frames: { fps: 2 }, grid: { cols: 9, rows: 1, x: 620, y: 560, dx: 130, dy: 0 }, size: 84, sway: march, phase: 0 },
-    { sprite: 'ship', at: [[1200, 990]], size: 96, sway: { x: 700, dur: 9 }, phase: .3 },
+    { sprite: 'ship', at: [[1200, 990]], size: 96, sway: { x: 635, dur: 7.7 }, phase: .3 },
     { sprite: 'shot', n: 4, x: [.3, .7], y: [.78, .8], size: 9, move: { dx: 0, dy: -760, dur: [1.6, 2.4], travel: .5 }, fade: [[0, 1], [.48, 1], [.5, 0], [1, 0]], fps: 18 },
     { sprite: 'ufo', n: 1, x: [-.08, -.06], y: [.13, .13], size: 120, move: { dx: 2800, dy: 0, dur: 30, travel: .45 }, fade: [[0, 1], [.45, 1], [.46, 0], [1, 0]] },
   ];

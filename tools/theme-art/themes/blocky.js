@@ -72,12 +72,14 @@ function build() {
   const block = pix(['gggggggg', 'GgGGgGGg', 'dGddGddd', 'dddDdddd', 'dDdddddD', 'ddddDddd', 'dddddddd', 'DdddddDd'], { g: '#78d458', G: '#5cbf3f', d: '#7a5232', D: '#5a3e22' }, 6);
   const birdA = pix(['b...b', '.b.b.', '..b..'], { b: '#2a1f4a' }, 6);
   const birdB = pix(['.....', 'bb.bb', '..b..'], { b: '#2a1f4a' }, 6);
+  const mine = L.sprite(96, 96, '', '<g shape-rendering="crispEdges"><path d="M0 22L48 0L96 22L48 44Z" fill="#6fae5c"/><path d="M0 22L48 44V96L0 74Z" fill="#4a604d"/><path d="M48 44L96 22V74L48 96Z" fill="#2c473d"/><path d="M0 22L48 44V55L0 33ZM48 44L96 22V33L48 55Z" fill="#4c803a"/><path d="M16 48L29 54V65L16 59ZM61 68L76 61V72L61 79Z" fill="#afd779"/></g>');
   const layers = [
+    { sprite: 'mine', at: [[1030, 805], [1540, 825]], size: [90, 124], move: { yKeys: [[0, 25], [.24, 25], [.53, -78], [.71, -91], [.92, 24], [1, 25]], dur: 5.1 }, fade: [[0, 0], [.24, .24], [.38, .98], [.79, .98], [.92, 0], [1, 0]], phase: .15, phaseStep: .49 },
     { sprite: 'cloud', n: 6, x: [-.1, 1], y: [.08, .3], size: [180, 320], op: [.8, 1], move: { dx: [500, 800], dy: 0, dur: [60, 90] }, fade: [[0, 0], [.1, 1], [.9, 1], [1, 0]] },
     { sprite: ['birdA', 'birdB'], frames: { fps: 4 }, n: 4, x: [-.08, -.02], y: [.2, .4], size: [24, 36], move: { dx: [2600, 2800], dy: [-60, 60], dur: [40, 60] } },
     { sprite: 'block', n: 9, x: [.05, .95], y: [-.1, -.05], size: [28, 48], op: [.85, 1], move: { dx: 0, dy: [900, 1000], dur: [18, 30] }, fade: [[0, 0], [.08, 1], [.85, 1], [1, 0]], fps: 12 },
   ];
-  return { key: 'blocky', scene: 'Pixels', W, H, ax: .5, ay: .8, plate, sprites: { cloud, block, birdA, birdB }, layers };
+  return { key: 'blocky', scene: 'Pixels', W, H, ax: .5, ay: .8, plate, sprites: { cloud, block, birdA, birdB, mine }, layers };
 }
 build.key = 'blocky';
 module.exports = build;

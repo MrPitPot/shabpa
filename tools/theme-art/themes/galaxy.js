@@ -39,11 +39,14 @@ function build() {
   defs.push(L.rad('halo', [[0, '#c8a0ff', .35], [.4, '#8a5ac8', .12], [1, '#8a5ac8', 0]]));
   const sprites = {
     galaxy: L.sprite(S, S, defs.join(''), gx),
+    dustVeil: L.sprite(820, 300, L.cloudF('dust', { freq: .013, oct: 4, seed: 25, color: L.rgb01('#d6a5ff'), contrast: 2.3, bias: -.83, stretchX: 2.8 }) + L.rad('dustEdge', [[0, '#fff'], [.45, '#fff', .65], [1, '#fff', 0]]),
+      '<g style="isolation:isolate"><ellipse cx="410" cy="150" rx="410" ry="150" fill="url(#dustEdge)" filter="url(#dust)" opacity=".8"/></g>'),
     star: L.sprite(40, 40, L.rad('s', [[0, '#ffffff', 1], [.15, '#f3eeff', .7], [1, '#c9a0ff', 0]]), `<circle cx="20" cy="20" r="20" fill="url(#s)"/><path d="M20 2V38M2 20H38" stroke="#fff" stroke-width=".9" opacity=".7"/>`),
   };
   const layers = [
-    { sprite: 'galaxy', at: [[1300, 600]], size: 1500, tilt: { squash: .45, rot: -20 }, spin: { deg: -360, dur: 600 }, fps: 8 },
-    { sprite: 'star', n: 46, x: [0, 1], y: [0, 1], size: [10, 28], op: [.5, 1], twinkle: { lo: .1, hi: 1, dur: [1.5, 4.5] } },
+    { sprite: 'galaxy', at: [[1300, 600]], size: 1500, tilt: { squash: .45, rot: -20 }, spin: { deg: -360, dur: 150 }, fps: 14 },
+    { sprite: 'dustVeil', at: [[1050, 650], [1550, 430]], size: [460, 750], rot: -22, op: .22, sway: { x: 110, y: 25, dur: [23, 31] } },
+    { sprite: 'star', n: 22, x: [0, 1], y: [0, 1], size: [8, 21], op: [.37, .82], twinkle: { lo: .34, hi: .84, dur: [3, 9] }, sway: { x: [8, 27], y: [3, 12], dur: [24, 40] } },
   ];
   return { key: 'galaxy', scene: 'Galaxy', W, H, ax: .5, ay: .5, plate, sprites, layers };
 }

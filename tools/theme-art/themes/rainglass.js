@@ -66,9 +66,9 @@ function build() {
   };
   const layers = [
     // rain outside (behind the glass, soft)
-    { sprite: 'streak', n: 40, x: [0, 1], y: [-.15, -.05], size: [2, 3], op: [.15, .35], rot: 8, move: { dx: -170, dy: [1400, 1450], dur: [1.1, 1.6] } },
+    { sprite: 'streak', n: 20, x: [0, 1], y: [-.15, -.05], size: [2, 3], op: [.15, .32], rot: 5, move: { dx: -85, dy: [1400, 1450], dur: [2.4, 3.8] } },
     // drops running down the glass: they wait, then run, pause, run again
-    { sprite: 'drop', n: 12, x: [.03, .93], y: [-.05, .4], size: [14, 24], op: [.75, 1], move: { dx: [-20, 20], dy: [700, 1000], dur: [9, 15], ease: 'in' }, fade: [[0, 0], [.08, 1], [.85, 1], [1, 0]] },
+    { sprite: 'drop', n: 20, x: [.08, .94], y: [-.12, .34], size: [19, 34], op: [.75, 1], move: { dx: [-20, 20], dy: [700, 1000], dur: [9, 15], ease: 'in' }, fade: [[0, 0], [.08, 1], [.85, 1], [1, 0]] },
   ];
   return { key: 'rainglass', scene: 'Rain', W, H, ax: .5, ay: .5, plate, sprites, layers };
 }

@@ -60,8 +60,11 @@ function build() {
   const disc = L.sprite(640, 300, L.lin('gd', [[0, '#fff2b8'], [.5, '#f0c75e'], [1, '#b08020']], 0, 0, 0, 1) + L.rad('gl', [[0, '#ffe08a', .35], [1, '#ffe08a', 0]]),
     `<ellipse cx="320" cy="140" rx="320" ry="150" fill="url(#gl)"/><g transform="translate(320 120)">${wing}${tail}<circle r="44" fill="none" stroke="url(#gd)" stroke-width="9"/><circle r="28" fill="url(#gd)"/><circle r="14" fill="#fff6d0"/></g>`);
   const sprites = { disc, mote: L.softDot(14, '#ffe08a', { core: .3 }), torch: L.softDot(200, '#ffb347', { core: .2, coreOp: .6, mid: .25 }) };
+  sprites.goldEdge = L.sprite(120, 26, L.lin('glint', [[0, '#ffe59d', 0], [.48, '#fff4bd', .92], [1, '#ffe59d', 0]], 0, 0, 1, 0),
+    '<path d="M0 13Q60 8 120 13Q60 18 0 13Z" fill="url(#glint)"/>');
   const layers = [
-    { sprite: 'disc', at: [[1200, 290]], size: 560, op: .55, pulse: { lo: .96, hi: 1.04, dur: 6 }, twinkle: { lo: .55, hi: 1, dur: 6 } },
+    { sprite: 'goldEdge', at: [[1015, 302], [1145, 296], [1255, 296], [1375, 302]], size: 105, fade: [[0, .07], [.16, .6], [.42, .16], [1, .07]], fadeDur: 5.2, phase: .04, phaseStep: .13 },
+    { sprite: 'disc', at: [[1200, 290]], size: 560, op: .44, twinkle: { lo: .65, hi: .91, dur: 7 } },
     { sprite: 'torch', at: [[560, 870], [1840, 870]], size: 200, twinkle: { lo: .5, hi: 1, dur: [.3, .5] }, pulse: { lo: .9, hi: 1.08, dur: [.4, .7] } },
     { sprite: 'mote', n: 34, x: [.2, .8], y: [.85, 1], size: [5, 11], op: [.5, 1], move: { dx: [-80, 80], dy: [-700, -400], dur: [12, 20] }, fade: [[0, 0], [.2, 1], [1, 0]], sway: { x: [10, 30], dur: [3, 6] } },
   ];

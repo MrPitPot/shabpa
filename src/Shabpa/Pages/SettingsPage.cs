@@ -19,7 +19,9 @@ public sealed class SettingsPage : PageBase
     public override string PageSubtitle => L.T("زبان، ظاهر و رفتار برنامه.", "Language, look and behaviour.");
 
     // appearance
-    private readonly WrapPanel LanguageChips = new(), ThemePanel = new(), OwnedThemePanel = new(), GlassChips = new(), CountdownChips = new();
+    private readonly WrapPanel LanguageChips = new(), ThemePanel = new(), GlassChips = new(), CountdownChips = new();
+    private readonly OwnedThemeGallery _ownedThemes;
+    private readonly FrameworkElement _ownedThemeSection;
     private readonly Slider GlassLevelSlider;
     private readonly TextBlock GlassLevelText;
     private readonly FrameworkElement GlassLevelRow;
@@ -77,8 +79,11 @@ public sealed class SettingsPage : PageBase
         lookBody.Children.Add(Stacked(L.T("واحد سرعت اینترنت", "Internet speed unit"), speedBox));
         lookBody.Children.Add(Stacked(L.T("تم رنگی", "Colour theme"), ThemePanel));
         BuildThemes();
-        // the premium themes bought with feathers sit apart from the free ones, under their own heading
-        if (OwnedThemePanel.Children.Count > 0) lookBody.Children.Add(Stacked(L.T("تم‌های اختصاصی که خریدی", "Premium themes you own"), OwnedThemePanel));
+        _ownedThemes = new OwnedThemeGallery(Hub);
+        _ownedThemeSection = (FrameworkElement)Stacked(L.T("تم‌های اختصاصی که خریدی", "Premium themes you own"), _ownedThemes);
+        lookBody.Children.Add(_ownedThemeSection);
+        RefreshOwnedThemes();
+        While<Action>(h => Hub.Rewards.Changed += h, h => Hub.Rewards.Changed -= h, OnOwnedThemesChanged);
 
         var glassRow = K.SettingRow(L.T("شیشه‌ای (ویندوز ۱۱)", "Glass (Windows 11)"), GlassChips);
         glassRow.ToolTip = L.T("پس‌زمینه‌ی پنجره نیمه‌شفاف می‌شه و رنگ میز کار یا عکس پس‌زمینه کم‌رنگ از زیرش پیداست. در حالت «رم کمتر» خاموشه.", "The window background turns translucent and your wallpaper shows faintly through. Off in “Use less RAM” mode.");
@@ -395,8 +400,7 @@ public sealed class SettingsPage : PageBase
     /// <summary>One selectable swatch per theme, drawn in that theme's own colours.</summary>
     private void BuildThemes()
     {
-        var owned = PremiumTheme.All.Where(t => Hub.Rewards.OwnsTheme(t.Key)).Select(t => t.Palette).ToList();
-        foreach (var palette in Palette.All.Concat(owned))
+        foreach (var palette in Palette.All)
         {
             static Brush Paint(Palette p, string key)
             {
@@ -417,7 +421,7 @@ public sealed class SettingsPage : PageBase
             var key = palette.Key;
             var chip = new RadioButton
             {
-                Style = St("Chip"), GroupName = "themes", Content = content, Padding = new Thickness(9, 6, 14, 6),
+                Style = St("Chip"), GroupName = "themes", Content = content, Tag = key, Padding = new Thickness(9, 6, 14, 6),
                 Margin = new Thickness(0, 0, 8, 8), IsChecked = Ui.BaseTheme.Key == key,
             };
             chip.Checked += (_, _) =>
@@ -425,7 +429,7 @@ public sealed class SettingsPage : PageBase
                 if (Application.Current.MainWindow is MainWindow main) main.SwitchTheme(key, chip); // live, no restart
                 else { Hub.Settings.Theme = key; Apply(); }
             };
-            (owned.Contains(palette) ? OwnedThemePanel : ThemePanel).Children.Add(chip);
+            ThemePanel.Children.Add(chip);
         }
     }
 
@@ -437,8 +441,26 @@ public sealed class SettingsPage : PageBase
         (Application.Current as App)?.Restart(page: "settings");
     }
 
+    private void OnOwnedThemesChanged()
+    {
+        if (Dispatcher.CheckAccess()) RefreshOwnedThemes();
+        else Dispatcher.BeginInvoke(RefreshOwnedThemes);
+    }
+
+    private void RefreshOwnedThemes() =>
+        _ownedThemeSection.Visibility = _ownedThemes.Refresh() ? Visibility.Visible : Visibility.Collapsed;
+
+    internal void RefreshThemeSelection()
+    {
+        foreach (var chip in ThemePanel.Children.OfType<RadioButton>())
+            chip.IsChecked = Equals(chip.Tag, Ui.BaseTheme.Key);
+        _ownedThemes.RefreshSelection();
+    }
+
     public override void Refresh()
     {
+        RefreshOwnedThemes();
+        RefreshThemeSelection();
         // never a program on the window's thread: the logon task is asked in the background and the switch follows when it answers
         try
         {
@@ -585,6 +607,7 @@ public sealed class SettingsPage : PageBase
         Hub.Settings.GameLog = GameLogCheck.IsChecked == true;
         Hub.Telemetry.LogWhileGameAlive = Hub.Settings.GameLog;
         Hub.Settings.Animations = AnimCheck.IsChecked == true;
+        (Application.Current.MainWindow as MainWindow)?.RefreshThemeMotion();
         Hub.Settings.UiSounds = SoundCheck.IsChecked == true;
         Hub.Store.Save();
         if (Hub.Demo) return;

@@ -51,8 +51,11 @@ function build() {
   };
   // rain falls down and to the left; each streak leans the same way it moves
   const dx = -340, dy = 1400, lean = Math.atan2(-dx, dy) * 180 / Math.PI;
+  sprites.front = L.sprite(680, 190, L.cloudF('front', { freq: .014, oct: 4, seed: 39, color: L.rgb01('#94a3dd'), contrast: 2, bias: -.83, stretchX: 3 }) + L.rad('edge', [[0, '#fff'], [.45, '#fff', .75], [1, '#fff', 0]]),
+    '<ellipse cx="340" cy="95" rx="340" ry="95" fill="url(#edge)" filter="url(#front)"/>');
   const layers = [
-    { sprite: '#C8D4FF', rect: [2400, 1200], fade: [[0, 0], [.02, .35], [.04, .05], [.06, .28], [.12, 0], [1, 0]], fadeDur: 7, phase: .3 },
+    { sprite: 'front', at: [[830, 246], [1480, 345]], size: [680, 1020], op: [.19, .29], sway: { x: [165, 230], y: [12, 33], dur: [15, 23] } },
+    { sprite: '#C8D4FF', rect: [2400, 1200], fade: [[0, 0], [.025, .09], [.055, .055], [.12, 0], [1, 0]], fadeDur: 7, phase: .3 },
     { sprite: 'bolt', at: [[1440, 215]], size: 150, fade: [[0, 0], [.02, 1], [.04, .2], [.06, 1], [.12, 0], [1, 0]], fadeDur: 7, phase: .3 },
     { sprite: 'bolt', at: [[640, 260]], size: 140, flip: true, fade: [[0, 0], [.02, 1], [.05, 0], [1, 0]], fadeDur: 11, phase: .75 },
     { sprite: 'drop', n: 70, x: [0, 1.15], y: [-.15, -.08], size: [2.5, 4], op: [.3, .7], rot: lean, move: { dx, dy, dur: [.9, 1.3] }, fps: 15 },

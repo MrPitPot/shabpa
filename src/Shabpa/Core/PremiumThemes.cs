@@ -106,7 +106,7 @@ public sealed record PremiumTheme(string Key, string Fa, string En, string NoteF
         New("koi", "حوض ماهی قرمز", "Koi pond", "موج‌های حوض و ماهی‌های قرمز و زرین", "Pond ripples and red-gold fish", 1900, Scene.Ripples, false, """
             Bg=04141A Bg2=0B3A44 Side=031116 Side2=0A323C Panel=0F2F37 Panel2=1B3941 Panel3=27444B Line=3F595F Text=EAF7F5 Muted=A0AEAF Faint=829192 Accent=FF7A45 Accent1=FF6A33 Accent2=FFD27A AccentSoft=4A2C21 OnAccent=020A0D Gold=FFC764 GoldSoft=3A2F17 Green=6EE7B7 GreenSoft=0E3A2D Red=FF8A9A RedSoft=45182A RedLine=73283A Hero=633524 Hero2=454533 Thumb=415A61 Glow=FFFFFF Halo=FF6A33
             """),
-        New("matrix", "باران کد", "Code rain", "ستون‌های کدِ سبزِ باران‌گونه", "Falling columns of green code", 1500, Scene.Matrix, false, """
+        New("matrix", "ماتریکس", "Matrix", "رقم‌های سبز در حاشیهٔ یک زمینهٔ تیره", "Green digits falling at the edges of a dark scene", 1500, Scene.Matrix, false, """
             Bg=000A04 Bg2=02240F Side=000803 Side2=021F0D Panel=091F11 Panel2=152A1D Panel3=223529 Line=3A4C41 Text=E4FFEC Muted=9BB1A2 Faint=7D9184 Accent=3DFF7A Accent1=22E866 Accent2=00B85A AccentSoft=0A481F OnAccent=000502 Gold=FFC764 GoldSoft=3A2F17 Green=6EE7B7 GreenSoft=0E3A2D Red=FF8A9A RedSoft=45182A RedLine=73283A Hero=0D5E29 Hero2=004C25 Thumb=3D4D43 Glow=FFFFFF Halo=22E866
             """),
         New("bauhaus", "باهاوس", "Bauhaus", "شکل‌های هندسیِ رنگیِ شناور روی کاغذِ روشن", "Floating primary-colour shapes on pale paper", 1400, Scene.Shapes, true, """

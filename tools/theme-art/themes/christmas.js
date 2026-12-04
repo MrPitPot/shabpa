@@ -223,16 +223,18 @@ function build() {
   sprites.smoke = { w: 120, h: 120, svg: L.svg(120, 120, L.rad('m', [[0, '#c8d6d8', .55], [.6, '#c8d6d8', .2], [1, '#c8d6d8', 0]]), `<circle cx="60" cy="60" r="60" fill="url(#m)"/>`) };
   bulbCols.forEach((c, i) => { sprites['bulb' + i] = bulbGlow(c); });
 
+  sprites.candlelitPane = L.softDot(100, '#ffc981', { core: .17, coreOp: .46, mid: .21 });
   const layers = [
+    { sprite: 'candlelitPane', at: [[407, 963], [1854, 929]], size: 77, twinkle: { lo: .25, hi: .82, dur: [2.4, 4.7] } },
     { sprite: 'smoke', at: houses.flatMap((q) => [q, q, q]), size: [40, 60], op: [.5, .7], move: { dx: [30, 70], dy: [-220, -170], dur: [7, 10] }, fade: [[0, 0], [.15, .8], [1, 0]], grow: [.5, 2.2] },
-    { sprite: 'flake', n: 70, x: [0, 1], y: [-.05, 0], size: [4, 8], op: [.5, .9], move: { dx: [-40, 40], dy: [1240, 1260], dur: [16, 26] }, sway: { x: [14, 34], dur: [3.5, 6] } },
+    { sprite: 'flake', n: 44, x: [0, 1], y: [-.05, 0], size: [4, 8], op: [.5, .9], move: { dx: [-40, 40], dy: [1240, 1260], dur: [16, 26] }, sway: { x: [14, 34], dur: [3.5, 6] } },
   ];
   bulbCols.forEach((c, ci) => {
     const at = bulbs.filter((q) => q.c === c).map((q) => [Math.round(q.x), Math.round(q.y)]);
     layers.push({ sprite: 'bulb' + ci, at, size: [46, 56], op: 1, twinkle: { lo: .15, hi: 1, dur: 1.4 }, phase: ci / bulbCols.length, phaseStep: .37 });
   });
   layers.push({ sprite: 'starglow', at: [[cx, apex - 30]], size: 260, pulse: { lo: .85, hi: 1.12, dur: 3 }, twinkle: { lo: .6, hi: 1, dur: 2.2 } });
-  layers.push({ sprite: 'bokeh', n: 14, x: [0, 1], y: [-.05, 0], size: [22, 40], op: [.25, .5], move: { dx: [-60, 60], dy: [1260, 1300], dur: [9, 14] }, sway: { x: [20, 40], dur: [4, 7] } });
+  layers.push({ sprite: 'bokeh', n: 9, x: [0, 1], y: [-.05, 0], size: [22, 40], op: [.25, .5], move: { dx: [-60, 60], dy: [1260, 1300], dur: [9, 14] }, sway: { x: [20, 40], dur: [4, 7] } });
   return { key: 'christmas', scene: 'Christmas', W, H, ax: .5, ay: 1, plate, sprites, layers };
 }
 build.key = 'christmas';

@@ -62,7 +62,10 @@ function build() {
   const petal = (seed, col) => L.sprite(40, 30, L.lin('p', [[0, '#ffffff'], [.6, col], [1, '#f07aa0']], 0, 0, 1, 1), `<path d="M4 15C8 2 26 0 36 10L32 15L36 20C26 30 8 28 4 15Z" fill="url(#p)"/><path d="M6 15Q20 14 32 15" stroke="#f07aa0" stroke-opacity=".4" stroke-width="1" fill="none"/>`);
   const sprites = { p1: petal(1, '#ffd0e0'), p2: petal(2, '#ffe6ee'), p3: petal(3, '#ffb7c9'), bloom: L.sprite(60, 60, c.defs.filter((d) => d.includes('id="pt')).join(''), flower(30, 30, 1.2, 0)) };
   const fall = { dx: [300, 700], dy: [1250, 1350], dur: [16, 26] };
+  sprites.doubleBloom = L.sprite(72, 72, L.rad('petal', [[0, '#ae426b'], [.55, '#f291aa'], [1, '#ffe2ef']]),
+    '<g fill="url(#petal)" stroke="#ffb5ce" stroke-width=".6"><path d="M36 35Q16 35 17 20Q25 12 35 24Q35 7 47 9Q56 16 47 31Q69 23 69 36Q66 49 48 44Q56 58 47 64Q34 68 34 47Q19 63 12 50Q10 41 36 35Z"/><circle cx="36" cy="37" r="6" fill="#ecbd6c"/></g>');
   const layers = [
+    { sprite: 'doubleBloom', at: [[814, 130], [1490, 230], [1850, 54]], size: [29, 46], move: { xKeys: [[0, 0], [.35, -72], [.56, 90], [1, 295]], yKeys: [[0, 0], [.36, 124], [.62, 256], [1, 862]], dur: [12, 19] }, fade: [[0, 0], [.1, 1], [.89, .9], [1, 0]], spin: { deg: [22, 38], dur: [3, 5], back: true } },
     { sprite: 'p1', n: 14, x: [-.15, .9], y: [-.1, -.02], size: [16, 26], op: [.75, 1], rot: [0, 360], move: fall, sway: { x: [30, 70], y: [6, 16], dur: [3, 5], dury: [2, 3.5] }, spin: { deg: [200, 400], dur: [5, 9], either: true } },
     { sprite: 'p2', n: 12, x: [-.15, .9], y: [-.1, -.02], size: [14, 22], op: [.7, 1], rot: [0, 360], move: fall, sway: { x: [30, 70], dur: [3, 5] }, spin: { deg: [200, 400], dur: [4, 8], either: true } },
     { sprite: 'p3', n: 10, x: [-.15, .9], y: [-.1, -.02], size: [18, 30], op: [.75, 1], rot: [0, 360], move: { dx: [400, 800], dy: [1300, 1400], dur: [11, 16] }, sway: { x: [40, 90], dur: [3, 5] }, spin: { deg: [300, 500], dur: [3, 6], either: true } },

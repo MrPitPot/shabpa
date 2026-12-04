@@ -42,18 +42,21 @@ function build() {
   const fish = (col, belly, stripe) => L.sprite(120, 60, L.lin('fb', [[0, col], [.6, col], [1, belly]], 0, 0, 0, 1),
     `<path d="M14 30C30 8 74 6 100 24Q112 30 100 36C74 54 30 52 14 30Z" fill="url(#fb)"/><path d="M18 30L2 12Q8 30 2 48Z" fill="${col}"/><path d="M58 12Q66 2 78 12Z" fill="${col}" opacity=".9"/>${stripe ? `<path d="M50 12Q56 30 50 48M70 12Q76 30 70 48" stroke="${stripe}" stroke-width="5" opacity=".8" fill="none"/>` : ''}<circle cx="92" cy="27" r="3" fill="#02080c"/><circle cx="93" cy="26" r="1" fill="#fff"/>`);
   const sprites = {
+    caustic: L.sprite(240, 460, L.lin('beam', [[0, '#b8fbff', .64], [.42, '#83d9ff', .26], [1, '#83d9ff', 0]]) + L.blurF('soft', 5),
+      '<path d="M95 0H107Q118 95 161 188T221 460H119Q147 303 123 206T95 0Z" fill="url(#beam)" filter="url(#soft)"/>'),
     yellow: fish('#ffd25e', '#fff0b0', '#2a3a5a'), blue: fish('#4fd1e8', '#d8faff', null), shadow: fish('#03222e', '#063a50', null),
     bubble: L.sprite(30, 30, L.rad('bb', [[0, '#ffffff', .05], [.8, '#c8f4ff', .25], [1, '#ffffff', .8]]), `<circle cx="15" cy="15" r="14" fill="url(#bb)"/><circle cx="10" cy="10" r="3" fill="#fff" opacity=".9"/>`),
     jelly: L.sprite(120, 220, L.rad('jb', [[0, '#ffd0f4', .7], [.7, '#c88ae8', .45], [1, '#c88ae8', .1]], .5, .3, .7) + L.blurF('jg', 6, 40),
       `<ellipse cx="60" cy="50" rx="56" ry="40" fill="#e0a0ff" opacity=".25" filter="url(#jg)"/><path d="M6 60Q6 10 60 8Q114 10 114 60Q100 54 86 62Q74 54 60 62Q46 54 34 62Q20 54 6 60Z" fill="url(#jb)"/>${[20, 38, 56, 72, 90].map((x, i) => `<path d="M${x} 60q${i % 2 ? 10 : -10} 40 0 80t0 70" stroke="#f0c0ff" stroke-opacity=".5" stroke-width="2" fill="none"/>`).join('')}`),
   };
   const layers = [
+    { sprite: 'caustic', at: [[1040, 360], [1270, 325], [1450, 400]], size: [155, 236], origin: [.44, .13], op: [.35, .6], spin: { deg: [4, 8], dur: [7, 13], back: true }, twinkle: { lo: .35, hi: 1, dur: [5, 9] } },
     { sprite: 'shadow', n: 3, x: [-.25, -.1], y: [.35, .7], size: [260, 420], op: [.5, .8], move: { dx: [2900, 3100], dy: [-60, 60], dur: [40, 60] }, wag: { deg: 3, dur: 1.6 } },
     { sprite: 'jelly', n: 2, x: [.6, .85], y: [.8, 1], size: [90, 140], op: [.7, .9], move: { dx: [-60, 60], dy: [-1100, -1000], dur: [70, 90] }, pulse: { lo: .92, hi: 1.06, dur: 2.2 }, origin: [.5, .2] },
     // a school swimming left: flipped so they face where they go
     { sprite: 'blue', n: 14, x: [1.05, 1.25], y: [.3, .45], size: [40, 64], flip: true, move: { dx: [-3100, -2900], dy: [-40, 40], dur: [26, 30] }, sway: { y: [8, 20], x: 0, dur: [2, 3] }, wag: { deg: 5, dur: .6 }, phase: .3, phaseStep: .015 },
     { sprite: 'yellow', n: 4, x: [-.15, -.05], y: [.55, .8], size: [80, 120], move: { dx: [2800, 3000], dy: [-80, 80], dur: [32, 46] }, sway: { y: [10, 24], x: 0, dur: [3, 4] }, wag: { deg: 6, dur: .7 } },
-    { sprite: 'bubble', n: 26, x: [.05, .95], y: [1, 1.05], size: [8, 22], op: [.6, 1], move: { dx: [-40, 40], dy: [-1300, -1200], dur: [9, 16] }, sway: { x: [8, 20], dur: [1, 2] } },
+    { sprite: 'bubble', n: 15, x: [.05, .95], y: [1, 1.05], size: [8, 22], op: [.6, 1], move: { dx: [-40, 40], dy: [-1300, -1200], dur: [9, 16] }, sway: { x: [8, 20], dur: [1, 2] } },
   ];
   return { key: 'deep', scene: 'Deep', W, H, ax: .5, ay: .5, plate, sprites, layers };
 }

@@ -41,9 +41,12 @@ function build() {
   };
   // all meteors fly the same way (down and to the right, 18 degrees), head first
   const ang = 18, rad = ang * Math.PI / 180;
+  sprites.afterglow = L.sprite(250, 42, L.lin('trail', [[0, '#8a8be9', 0], [.63, '#87cafe', .28], [1, '#d6f6ff', .74]], 0, 0, 1, 0) + L.blurF('soft', 2),
+    '<path d="M2 21C102 20 164 25 248 14Q165 29 2 21Z" fill="url(#trail)" filter="url(#soft)"/>');
   const layers = [
-    { sprite: 'star', n: 40, x: [0, 1], y: [0, .65], size: [10, 24], op: [.5, 1], twinkle: { lo: .1, hi: 1, dur: [1.5, 4.5] } },
-    { sprite: 'meteor', n: 6, x: [.05, .7], y: [.03, .35], size: [240, 420], rot: ang, move: { dx: Math.round(900 * Math.cos(rad)), dy: Math.round(900 * Math.sin(rad)), dur: [5, 9], travel: .14 }, fade: [[0, 0], [.02, 1], [.1, .9], [.14, 0], [1, 0]], fps: 24 },
+    { sprite: 'afterglow', at: [[910, 295], [1440, 460]], size: [340, 475], rot: ang, op: [.53, .78], move: { dx: Math.round(500 * Math.cos(rad)), dy: Math.round(500 * Math.sin(rad)), dur: [9, 13], travel: .21 }, grow: [.44, 1.27], fade: [[0, 0], [.051, .64], [.16, .84], [.25, .31], [.33, 0], [1, 0]] },
+    { sprite: 'star', n: 23, x: [0, 1], y: [0, .65], size: [10, 24], op: [.5, 1], twinkle: { lo: .1, hi: 1, dur: [1.5, 4.5] } },
+    { sprite: 'meteor', n: 4, x: [.05, .7], y: [.03, .35], size: [240, 420], rot: ang, move: { dx: Math.round(900 * Math.cos(rad)), dy: Math.round(900 * Math.sin(rad)), dur: [7, 12], travel: .19, ease: 'in' }, fade: [[0, 0], [.026, 1], [.1, .91], [.18, 0], [1, 0]], fps: 24 },
   ];
   return { key: 'meteors', scene: 'Meteors', W, H, ax: .5, ay: .7, plate, sprites, layers };
 }

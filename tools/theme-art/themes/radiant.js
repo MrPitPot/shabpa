@@ -45,7 +45,10 @@ function build() {
   const shard = (col) => L.sprite(600, 80, L.lin('s', [[0, col, 0], [.7, col, .6], [1, col, .95]], 0, 0, 1, 0), `<path d="M0 30L560 0L600 40L40 80Z" fill="url(#s)"/><path d="M200 19L560 0" stroke="#ffffff" stroke-opacity=".9" stroke-width="3"/>`);
   const sprites = { red: shard('#ff4655'), teal: shard('#3de0c0'), glint: L.sprite(200, 12, L.lin('g', [[0, '#ffffff', 0], [.5, '#ffffff', 1], [1, '#ffffff', 0]], 0, 0, 1, 0), `<rect width="200" height="3" y="4.5" fill="url(#g)"/>`) };
   const dir = -28 * Math.PI / 180;
+  sprites.edge = L.sprite(230, 48, L.lin('charge', [[0, '#6dfff0', 0], [.78, '#56f9e1', .9], [1, '#e1fffa', 1]], 0, 0, 1, 0),
+    '<path d="M0 26L199 16L230 25L201 30Z" fill="url(#charge)"/><path d="M158 35L215 31L197 39Z" fill="#acf9ea" opacity=".5"/>');
   const layers = [
+    { sprite: 'edge', at: [[760, 756], [1470, 659]], size: [200, 320], rot: -28, move: { dx: 450, dy: -236, dur: 5.4, travel: .32, ease: 'out' }, fade: [[0, 0], [.04, .81], [.24, .7], [.32, 0], [1, 0]], phase: .23, phaseStep: .47, fps: 20 },
     // shards slide along the slash direction, pointing the way they go
     { sprite: 'red', n: 4, x: [.1, .8], y: [.2, .9], size: [380, 620], rot: -28, move: { dx: Math.round(500 * Math.cos(dir)), dy: Math.round(500 * Math.sin(dir)), dur: [4, 7], travel: .35, ease: 'out' }, fade: [[0, 0], [.08, .9], [.3, .5], [.38, 0], [1, 0]], fps: 18 },
     { sprite: 'teal', n: 3, x: [0, .7], y: [.3, 1], size: [320, 520], rot: -28, move: { dx: Math.round(420 * Math.cos(dir)), dy: Math.round(420 * Math.sin(dir)), dur: [5, 8], travel: .35, ease: 'out' }, fade: [[0, 0], [.08, .8], [.3, .4], [.38, 0], [1, 0]], fps: 18 },

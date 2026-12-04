@@ -62,7 +62,7 @@ function build() {
 
   // ---- sprites -----------------------------------------------------------------------------------------------
   // A koi from above, nose to the right. Body is a smooth outline, with fins, a flowing tail, scale texture and patches.
-  const koi = (seed, base, patches, patchCol, extraDark) => {
+  const koi = (seed, base, patches, patchCol, extraDark, tailBend = 0) => {
     const R = L.rng(seed), d = [];
     const FW = 260, FH = 120, cy = 60;
     // outline: from nose (x=238) round the back to the tail root (x=62)
@@ -73,11 +73,14 @@ function build() {
     let s = '';
     // shadow on the floor (offset, soft) so the fish floats above the pebbles
     s += `<g transform="translate(10 16)" opacity=".45" filter="url(#ksh)"><path d="${body}" fill="#000"/><path d="M62 ${cy}C40 ${cy - 30} 18 ${cy - 34} 4 ${cy - 26}C16 ${cy - 8} 16 ${cy + 8} 4 ${cy + 26}C18 ${cy + 34} 40 ${cy + 30} 62 ${cy}Z" fill="#000"/></g>`;
+    // A shear anchored at the tail root bends the fin and its rays together.
+    s += `<g transform="matrix(1 ${tailBend} 0 1 0 ${-64 * tailBend})">`;
     // tail: two translucent lobes with fin rays
     const tail = `M64 ${cy}C44 ${cy - 26} 22 ${cy - 40} 4 ${cy - 34}C14 ${cy - 16} 20 ${cy - 4} 14 ${cy}C20 ${cy + 4} 14 ${cy + 16} 4 ${cy + 34}C22 ${cy + 40} 44 ${cy + 26} 64 ${cy}Z`;
     s += `<path d="${tail}" fill="${base}" opacity=".72"/>`;
     for (let k = -5; k <= 5; k++) s += `<path d="M62 ${cy}Q36 ${f(cy + k * 4)} ${f(10 + Math.abs(k) * .6)} ${f(cy + k * 6.4)}" stroke="#fff" stroke-opacity=".28" stroke-width=".9" fill="none"/>`;
     if (patchCol) s += `<path d="M64 ${cy}C46 ${cy - 18} 30 ${cy - 26} 16 ${cy - 26}C26 ${cy - 10} 28 ${cy} 26 ${cy}Z" fill="${patchCol}" opacity=".55"/>`;
+    s += '</g>';
     // pectoral fins, pelvic fins and the dorsal fin
     for (const sd of [-1, 1]) {
       s += `<path d="M196 ${cy + sd * 20}C184 ${cy + sd * 44} 166 ${cy + sd * 54} 150 ${cy + sd * 52}C160 ${cy + sd * 40} 170 ${cy + sd * 28} 182 ${cy + sd * 20}Z" fill="${base}" opacity=".7"/>`;
@@ -105,13 +108,20 @@ function build() {
     d.push(L.lin('kspine', [[0, '#000', .35], [.3, '#000', 0], [.5, '#fff', .22], [.7, '#000', 0], [1, '#000', .4]]));
     return { w: FW, h: FH, svg: L.svg(FW, FH, d.join(''), s) };
   };
-  const sprites = {
-    kohaku: koi(1, '#f6efe4', [[200, -6, 26, 18], [150, 6, 22, 20], [102, -4, 18, 12]], '#e2381f', false),
-    yamabuki: koi(2, '#ffb52e', [[190, 0, 30, 14]], '#ffd77a', false),
-    showa: koi(3, '#1c1a1a', [[196, -2, 22, 18], [140, 8, 26, 16], [96, -6, 14, 10]], '#e8481f', false),
-    sanke: koi(4, '#f6efe4', [[190, 4, 20, 14], [130, -6, 24, 14]], '#ef5a26', true),
-    orange: koi(5, '#ff6a2a', [[160, 0, 30, 10]], '#ffa15a', false),
+  const fish = {
+    kohaku: [1, '#f6efe4', [[200, -6, 26, 18], [150, 6, 22, 20], [102, -4, 18, 12]], '#e2381f', false],
+    yamabuki: [2, '#ffb52e', [[190, 0, 30, 14]], '#ffd77a', false],
+    showa: [3, '#1c1a1a', [[196, -2, 22, 18], [140, 8, 26, 16], [96, -6, 14, 10]], '#e8481f', false],
+    sanke: [4, '#f6efe4', [[190, 4, 20, 14], [130, -6, 24, 14]], '#ef5a26', true],
+    orange: [5, '#ff6a2a', [[160, 0, 30, 10]], '#ffa15a', false],
   };
+  const sprites = {};
+  const tailFrames = [.08, .24, .33, .24, .08, -.12, -.3, -.36, -.3, -.12];
+  const fishFrames = (name) => tailFrames.map((bend, i) => {
+    const frame = name + i;
+    sprites[frame] ??= koi(...fish[name], bend);
+    return frame;
+  });
   // lily pads and lotus flowers (they float above the fish)
   const pad = (seed, size, flower) => {
     const R = L.rng(seed), d = [], S = size, c = S / 2;
@@ -143,14 +153,14 @@ function build() {
   sprites.petal = { w: 30, h: 22, svg: L.svg(30, 22, L.lin('pt', [[0, '#ffe6ef'], [1, '#ff9cc0']], 0, 0, 1, 1), `<path d="M2 11C8 0 22 0 28 9L24 11L28 13C22 22 8 22 2 11Z" fill="url(#pt)"/>`) };
 
   const layers = [
-    // koi: each on its own wobbly loop, facing the way it swims, with a slow sway of the body
-    { sprite: 'kohaku', n: 1, size: 250, path: { cx: 1150, cy: 560, rx: 640, ry: 300, dur: 46, dir: 1, wob: .12, lobes: 3 }, wag: { deg: 5, dur: .9 }, phase: .1 },
-    { sprite: 'yamabuki', n: 1, size: 220, path: { cx: 1300, cy: 640, rx: 520, ry: 250, dur: 38, dir: -1, wob: .16, lobes: 2 }, wag: { deg: 6, dur: .8 }, phase: .55 },
-    { sprite: 'showa', n: 1, size: 240, path: { cx: 1050, cy: 600, rx: 780, ry: 360, dur: 58, dir: 1, wob: .1, lobes: 4 }, wag: { deg: 5, dur: 1 }, phase: .7 },
-    { sprite: 'sanke', n: 1, size: 200, path: { cx: 1250, cy: 520, rx: 420, ry: 210, dur: 34, dir: 1, wob: .2, lobes: 3 }, wag: { deg: 6, dur: .75 }, phase: .3 },
-    { sprite: 'orange', n: 1, size: 180, path: { cx: 1200, cy: 600, rx: 900, ry: 420, dur: 64, dir: -1, wob: .12, lobes: 5 }, wag: { deg: 7, dur: .7 }, phase: .9 },
+    // koi: each on its own wobbly loop, facing the way it swims, with independently flexing tails
+    { sprite: fishFrames('kohaku'), frames: { fps: 12 }, fps: 24, n: 1, size: 250, path: { cx: 1150, cy: 560, rx: 640, ry: 300, dur: 46, dir: 1, wob: .12, lobes: 3 }, wag: { deg: 5, dur: .9 }, phase: .1 },
+    { sprite: fishFrames('yamabuki'), frames: { fps: 13 }, fps: 24, n: 1, size: 220, path: { cx: 1300, cy: 640, rx: 520, ry: 250, dur: 38, dir: -1, wob: .16, lobes: 2 }, wag: { deg: 6, dur: .8 }, phase: .55 },
+    { sprite: fishFrames('showa'), frames: { fps: 11 }, fps: 24, n: 1, size: 240, path: { cx: 1050, cy: 600, rx: 780, ry: 360, dur: 58, dir: 1, wob: .1, lobes: 4 }, wag: { deg: 5, dur: 1 }, phase: .7 },
+    { sprite: fishFrames('sanke'), frames: { fps: 14 }, fps: 24, n: 1, size: 200, path: { cx: 1250, cy: 520, rx: 420, ry: 210, dur: 34, dir: 1, wob: .2, lobes: 3 }, wag: { deg: 6, dur: .75 }, phase: .3 },
+    { sprite: fishFrames('orange'), frames: { fps: 15 }, fps: 24, n: 1, size: 180, path: { cx: 1200, cy: 600, rx: 900, ry: 420, dur: 64, dir: -1, wob: .12, lobes: 5 }, wag: { deg: 7, dur: .7 }, phase: .9 },
     // ripples opening on the surface
-    { sprite: 'ring', n: 7, x: [.1, .9], y: [.1, .9], size: 260, op: .7, rot: 0, move: { dx: 0, dy: 0, dur: [6, 9] }, fade: [[0, 0], [.08, .9], [1, 0]], grow: [.1, 1.3], squash: .55 },
+    { sprite: 'ring', n: 7, x: [.1, .9], y: [.1, .9], size: 300, op: .5, rot: 0, move: { dx: 0, dy: 0, dur: [6, 9] }, fade: [[0, 0], [.08, .9], [1, 0]], grow: [.1, 1.3], squash: .55 },
     // sun glints
     { sprite: 'glint', n: 10, x: [.05, .95], y: [.05, .95], size: [60, 110], op: [.3, .6], twinkle: { lo: 0, hi: 1, dur: [2, 4] }, sway: { x: [20, 40], dur: [6, 9] } },
     // lily pads float above the fish
