@@ -1,10 +1,15 @@
 {
   "schema": 1,
-  "version": "3.20.5",
+  "version": "3.20.4",
   "minAppVersion": "0.0.0",
-  "published": "2026-12-04T23:42:07Z",
-  "sha256": "328b51cad169f87618435318425736f69ce0660b90cbbbd93ce621304b71b76a",
-  "size": 36558848,
-  "urls": ["https://github.com/MrPitPot/shabpa/releases/download/v3.20.5/ShabpaSetup.exe"],
-  "notes": { "fa": "# \u062a\u063a\u06cc\u06cc\u0631\u0627\u062a \u0627\u06cc\u0646 \u0646\u0633\u062e\u0647\n\n- \u0627\u0641\u0632\u0648\u062f\u0646 \u06af\u0627\u0644\u0631\u06cc \u062a\u0635\u0648\u06cc\u0631\u06cc \u062a\u0645\u200c\u0647\u0627\u06cc \u062e\u0631\u06cc\u062f\u0627\u0631\u06cc\u200c\u0634\u062f\u0647 \u0628\u0627 \u0627\u0645\u06a9\u0627\u0646 \u067e\u06cc\u0634\u200c\u0646\u0645\u0627\u06cc\u0634 \u0648 \u0627\u0639\u0645\u0627\u0644 \u0645\u0633\u062a\u0642\u06cc\u0645 \u062a\u0645.\n- \u0628\u0647\u0628\u0648\u062f \u0638\u0627\u0647\u0631 \u0648 \u062d\u0631\u06a9\u062a \u06f2\u06f5 \u062a\u0645.\n- \u0631\u0641\u0639 \u0645\u0634\u06a9\u0644 \u062e\u0637\u200c\u0647\u0627\u06cc \u06a9\u0646\u0627\u0631 \u0645\u0627\u0647\u06cc\u200c\u0647\u0627 \u062f\u0631 \u062a\u0645 \u062d\u0648\u0636 \u0645\u0627\u0647\u06cc.\n- \u0628\u0647\u0628\u0648\u062f \u062a\u0645 \u0645\u0627\u062a\u0631\u06cc\u06a9\u0633 \u0628\u0627 \u0628\u0627\u0631\u0634 \u0631\u0642\u0645\u200c\u0647\u0627\u06cc \u0644\u0627\u062a\u06cc\u0646.", "en": "# What's changed\n\n- Added a visual gallery for owned themes with previews and direct theme selection.\n- Improved the artwork and motion of 25 themes.\n- Fixed stray lines around the fish in Koi Pond.\n- Updated Matrix rain to use Latin digits." }
+  "published": "2026-12-03T10:15:39Z",
+  "sha256": "85937e734ec08584a2eaef0123e0b3e4ca993715bbc97459ff9c5366dbd67097",
+  "size": 34214912,
+  "urls": [
+    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.4/ShabpaSetup.exe"
+  ],
+  "notes": {
+    "fa": "# 🌙 شب‌پا ۳.۲۰.۴\n\n- 🎮 **اورلی بازی** — «جزئیات ظاهر» درست زیر «رنگ و تم» قرار گرفت. تنظیمات رنگ هشدار، نام قطعه‌ها، سایهٔ متن و گوشه‌های گرد کنار سایر گزینه‌های ظاهر در دسترس‌اند. چیدمان داده‌ها و جای‌گذاری روی صفحه هم جمع‌وجورتر شده‌اند.\n- 🏠 **خانه** — زمان‌بندی و شمارش معکوس، صف اجرا، خلاصهٔ آب‌وهوا و وضعیت سیستم در داشبورد تازه کنار هم قرار گرفتند.\n- 🌦 **آب‌وهوا** — وضعیت فعلی، پیش‌بینی ساعتی و روزانه و جزئیات هوا چیدمان تازه‌ای دارند. پس‌زمینهٔ متحرک کارت اصلی با وضعیت هوا تغییر می‌کند.\n- 🎨 **بازطراحی تب‌ها** — از کنترل سیستم، نور شب و زمان بازی تا دی‌ان‌اس، دانلود، نورپردازی، فایل و پشتیبان، کارها و تنظیمات، بخش‌ها با کارت‌ها و آیکون‌های تازه مرتب شدند.\n- ❤️ **حمایت مالی** — دکمهٔ حمایت کنار انتخاب زبان قرار گرفت و صفحهٔ حمایت از طریق ریمیت بازطراحی شد.\n\nبرای دریافت نسخه، به بخش «به‌روزرسانی» در برنامه یا [وب‌سایت شب‌پا](https://shabpa.ir/#download) سر بزنید.",
+    "en": "# Shabpa 3.20.4\n\n- **Game overlay** — Appearance details now sit directly below Colours, alongside the live preview. The readings and screen-zone editor use a more compact layout.\n- **Home** — The redesigned dashboard brings the countdown, scheduled actions, weather summary and system readings together.\n- **Weather** — Current conditions, hourly and daily forecasts, and weather details have a new layout. The main card animates to match current conditions.\n- **Redesigned tabs** — Updated cards and icons across system controls, gaming, DNS, downloads, lighting, files and backup, tasks, settings and other pages.\n- **Support Shabpa** — The support button is now beside the language selector and opens a redesigned Remit donation page.\n\nCheck for updates in Shabpa or download the installer from [shabpa.ir](https://shabpa.ir/#download)."
+  }
 }
