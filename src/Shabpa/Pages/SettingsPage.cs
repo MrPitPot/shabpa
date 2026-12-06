@@ -164,8 +164,8 @@ public sealed class SettingsPage : PageBase
             L.T("عدد وات بالای کارت پایین منوی کناری. خاموشش کنی، «مصرف برق» توی کنترل سیستم هنوز هست.", "The watt number at the top of the card under the side menu. Turn it off and the Energy tab in System control is still there.")));
         SideWattsCheck.Click += (_, _) => { Hub.Settings.ShowSideWatts = SideWattsCheck.IsChecked == true; Hub.Store.Save(); };
         behaviourBody.Children.Add(SwitchRow(BidarLifeCheck, L.T("زندگی و پرواز جغد", "Idle life & flights"),
-            L.T("جغد خودش نفس می‌کشه، پلک می‌زنه، اطراف رو نگاه می‌کنه، چرت می‌زنه، به اتفاق‌های برنامه واکنش نشون می‌ده و گاهی به یه گوشه‌ی خالی دیگه پرواز می‌کنه. وسط بازی، تایپ یا وقتی پنجره پنهونه ساکت می‌مونه؛ با «رم کمتر» یا خاموش بودن انیمیشن‌ها کاملاً ثابته.",
-                "The owl breathes, blinks, looks around, dozes, reacts to what happens in the app and now and then flies to another free corner. He stays still while you type, during a game or when the window is hidden, and is fully static with “use less RAM” or animations off.")));
+            L.T("جغد خودش نفس می‌کشه، پلک می‌زنه، اطراف رو نگاه می‌کنه، چرت می‌زنه، به اتفاق‌های برنامه واکنش نشون می‌ده، پایین صفحه قدم می‌زنه و گاهی به یه گوشه‌ی خالی دیگه پرواز می‌کنه؛ وقتی بعد از یه مدت برمی‌گردی بهت سلام می‌کنه. وسط بازی، تایپ یا وقتی پنجره پنهونه ساکت می‌مونه؛ با «رم کمتر» یا خاموش بودن انیمیشن‌ها کاملاً ثابته.",
+                "The owl breathes, blinks, looks around, dozes, reacts to what happens in the app, strolls along the bottom of the page and now and then flies to another free corner; when you come back after a break he waves hello. He stays still while you type, during a game or when the window is hidden, and is fully static with “use less RAM” or animations off.")));
         BidarLifeCheck.Click += (_, _) => Hub.SetBidarIdleLife(BidarLifeCheck.IsChecked == true);
         AssistantKeyBox.Changed += v =>
         {
