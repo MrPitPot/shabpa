@@ -232,6 +232,11 @@ a patch release only fixes bugs, a minor release adds a tested batch of features
 - **Bidar says hello when you come back** - after ten quiet minutes or more, returning to the window gets a wave (at most once every ten minutes).
 - **Telegram:** the app understands a new `text` bot command with the same parser, so free text sent to the bot can be routed to it once the bot server forwards it.
 
+### Fixed
+- **Overlay over full-screen games:** games guarded by an anti-cheat (Valorant with Vanguard, CS2 with FACEIT) hide their library list, so they were not recognised as games on PCs where the card is not very busy, and "only while gaming" never showed the overlay. Their file is now read with the smallest right Windows offers, and a game from a game folder counts even when its libraries cannot be read.
+- **Overlay:** it takes the top spot back the moment a game comes to the front (started or alt-tabbed into), instead of on the next one-second tick, and follows the game to its monitor at once.
+- **Overlay:** when a game runs in true exclusive full screen with "fullscreen optimizations" turned off (the compatibility check box, or an "optimizer" tool's GameDVR switch), no window can be drawn over it. Shabpa now says so once, explains it on the gaming page, and can turn the optimizations back on for that game with one click (current user, takes effect on the next start). The diagnostics report shows the full-screen state too.
+
 ## [3.11.5] - 2026-10-24
 
 ### Fixed
