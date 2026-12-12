@@ -4,117 +4,60 @@
 
 # Shabpa
 
-**A night watch for your Windows PC** - scheduled power control, gaming overlay, network tools, daily tasks, backups and system health in one light app.
+**Schedule what your PC does after hours. See what it does while you play.**
 
-[![Latest Release](https://img.shields.io/github/v/release/MrPitPot/shabpa?label=Latest%20Release)](https://github.com/MrPitPot/shabpa/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4)
-![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+[![Latest release](https://img.shields.io/github/v/release/MrPitPot/shabpa?label=Latest%20release)](https://github.com/MrPitPot/shabpa/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 
-[**Download**](https://github.com/MrPitPot/shabpa/releases/latest/download/ShabpaSetup.exe) &nbsp;·&nbsp; [Website](https://shabpa.ir) &nbsp;·&nbsp; [فارسی](README.fa.md) &nbsp;·&nbsp; [Changelog](CHANGELOG.md) &nbsp;·&nbsp; [Telegram](https://t.me/ShabPa_App)
+[**Download for Windows**](https://github.com/MrPitPot/shabpa/releases/latest/download/ShabpaSetup.exe) · [**فارسی**](README.fa.md) · [Website](https://shabpa.ir/en/) · [Release notes](https://github.com/MrPitPot/shabpa/releases)
 
-Code: [GitHub](https://github.com/MrPitPot/shabpa) ([releases](https://github.com/MrPitPot/shabpa/releases) and [issues](https://github.com/MrPitPot/shabpa/issues))
+<img src="docs/screenshots/v3.20.4/en/home.png" width="900" alt="Shabpa 3.20.4: English Home dashboard">
 
-<img src="docs/screenshots/home.png" width="780" alt="Shabpa home screen">
+<sub>Public Windows release 3.20.4 · English interface · Demo data</sub>
 
 </div>
 
-Shabpa started as a shutdown timer and grew into an everyday Windows assistant. It runs in the tray, keeps
-your data on your PC, and speaks Persian and English with 21 colour themes.
+Shabpa is a free, open-source app for Windows 10 and 11. It sits in the system tray and brings game monitoring, scheduled downloads, conditional shutdown, backups and PC maintenance together.
 
-## Why Shabpa
+## What you can do
 
-- **One light app instead of five.** Shutdown timer, game overlay, per-app network limits, to-do and focus timer, backup and a health check, in the tray.
-- **Private by design.** No account is needed, no telemetry, no ads. Everything stays in `%AppData%\Shabpa`. An optional cloud save (log in with Telegram) can keep your feathers and medals through a Windows reinstall; it is off unless you turn it on.
-- **Safe by default.** Every schedule or clean-up shows its exact effect first; files only go to the Recycle Bin.
-- **Free and open source (MIT).** Read the code, build it yourself, or send a pull request.
-- **Persian and English**, with 21 themes.
+| Use it to… | How it works |
+| --- | --- |
+| **Run queued game downloads later** | Queue the download in a supported launcher first. Shabpa opens the selected launcher at your chosen time. It can optionally request a shutdown once traffic has stayed below your configured threshold. |
+| **Shut down after a job** | Schedule sleep, hibernate, restart or shutdown, or set a rule based on activity such as sustained low network traffic or a program closing. Review the action and cancel it from the countdown. |
+| **See what's happening while you play** | Configure the in-game overlay, track playtime and review per-session hardware usage and temperature where available. The overlay does not inject code into the game; visibility depends on the game and display mode. |
+| **Keep background traffic in check** | See network use per app and limit or block selected apps while you play. Live ping measures the selected destination; it is not necessarily your game server's latency. |
+| **Keep your folders and PC in order** | Schedule verified folder backups, review large files and temporary files, and update supported installed apps together through Windows Package Manager (winget). |
+| **Clean up mic audio and control your PC remotely** | Try live mic noise suppression with RNNoise. Link [the Shabpa Telegram bot](https://t.me/ShabPa_Bot) with a one-time code if you want remote control. |
+| **Make Shabpa yours** | Switch between Persian and English, customize the overlay and theme, or use reminders, the focus timer, night light, weather and profiles. |
 
-## Features
-
-| Area | What you get |
-|---|---|
-| **Power** | Sleep, hibernate, shut down and restart now, later or on a schedule, or when a download ends, the PC is idle or a program closes - always with a cancellable countdown. Wake timers. Sleep and wake history. |
-| **Tasks & focus** | To-do list with deadlines, reminders and categories; focus and break timer; weekly report. |
-| **Files & backup** | Disk space analysis, duplicate finder, temp and cache clean-up, scheduled folder backup with verification and a restore that never overwrites. Deleted files go to the Recycle Bin. |
-| **Health & security** | Disk, update and service checks, recent event-log errors in plain language, firewall/Defender/UAC status, startup-program watch, program and driver update checks, redacted report. |
-| **Profiles** | One-click profiles (study, work, rest, night) with time or game triggers, run history and undo. |
-| **Gaming** | In-game overlay (FPS, 1 % low, GPU, CPU, RAM, ping) in six layouts, per-game profiles, game reports, game mode. Nothing is injected into games. |
-| **Network** | Live ping, per-app traffic, per-app speed caps or blocking, automatic in-game protection, usage history and a monthly allowance, DNS switcher. |
-| **Night light & rest** | Night light with editable Kelvin presets, screen dimmer below the monitor's minimum, break reminders, sleep mode, microphone level and noise test. |
-| **Weather** | City search, hourly and 8-day forecast, animated sky. |
-| **Remote** | Control from Telegram through `@ShabPa_Bot` with a one-time code. |
+## Screenshots
 
 <p>
-<img src="docs/screenshots/tasks.png" width="49%" alt="Weekly report">
-<img src="docs/screenshots/profiles.png" width="49%" alt="Profiles">
-<img src="docs/screenshots/overlay.png" width="49%" alt="Game overlay settings">
-<img src="docs/screenshots/ping.png" width="49%" alt="Ping stability">
-<img src="docs/screenshots/theme-forest.png" width="49%" alt="Forest green theme">
-<img src="docs/screenshots/theme-neon.png" width="49%" alt="Neon green theme">
-<img src="docs/screenshots/weather.png" width="49%" alt="Weather">
-<img src="docs/screenshots/english-light.png" width="49%" alt="English interface, light theme">
+<img src="docs/screenshots/v3.20.4/en/downloads.png" width="49%" alt="English scheduled downloads page">
+<img src="docs/screenshots/v3.20.4/en/overlay.png" width="49%" alt="English game overlay customization">
 </p>
 
-## Install
+## Install and verify
 
-Download `ShabpaSetup.exe` from the [latest release](https://github.com/MrPitPot/shabpa/releases/latest)
-and run it
-(Windows 10 or 11, 64-bit). If .NET 10 is missing, the installer fetches Microsoft's official runtime. The SHA-256 of
-every installer is published next to it.
+Download `ShabpaSetup.exe` from the [latest release](https://github.com/MrPitPot/shabpa/releases/latest). Use 64-bit Windows 10 or 11. The installer can fetch Microsoft's .NET 10 Desktop Runtime if it is missing.
 
-**Is it safe?** The installer is built from this public source with [`build-installer.sh`](build-installer.sh), its SHA-256
-is published with every release, and the 3.11.4 installer scanned clean on
-[VirusTotal (0/70)](https://www.virustotal.com/gui/file/b2a2da198cda8464232a4dcfd2b0a9947934740b8ee6f73a27854b77793c6f3c).
-To check a download yourself, run `Get-FileHash ShabpaSetup.exe` in PowerShell and compare it with the `.sha256` file.
+To check the download, run `Get-FileHash .\ShabpaSetup.exe -Algorithm SHA256` in PowerShell and compare the result with the checksum provided for that release. The 3.20.4 installer is not Authenticode-signed, so Windows may show a publisher or SmartScreen warning. See the [code-signing policy](CODE_SIGNING_POLICY.md). Per-app network limits use the bundled [WinDivert](https://github.com/basil00/WinDivert) driver.
 
-The binaries are not code-signed yet (a free SignPath Foundation application was not accepted), so SmartScreen may warn:
-choose **More info -> Run anyway**. See the [code signing policy](CODE_SIGNING_POLICY.md). Some antivirus products flag the
-bundled [WinDivert](https://github.com/basil00/WinDivert) driver (used for per-app speed limits) as a network tool.
-All source is here to read and build.
+## Privacy and updates
 
-## Privacy and safety
+Core PC tools don't require an account and save their settings locally in `%AppData%\Shabpa`. Features such as update checks, weather, Telegram, support, and optional cloud save or rating can contact online services. Remote control is opt-in. Mic noise filtering runs locally. See the [security notes](SECURITY.md) and [signed update documentation](docs/UPDATES.md).
 
-- Everything is stored locally in `%AppData%\Shabpa`. There is no telemetry and no account is needed. If you choose the optional cloud save, only your feathers, medals and counters are sent (no name, no file paths, no usage details); you can log out or delete it from the server at any time. See `server/account-worker`.
-- Only things you switch on use the internet: the update check (Codeberg, GitLab, shabpa.ir; every update is signature-checked, see [docs/UPDATES.md](docs/UPDATES.md)), weather (Open-Meteo), the Telegram link,
-  support tickets, a gift code typed to Boofi (only a hash of the code is sent) and sending a star rating. The rating is a separate yes/no question that defaults to no; if you say yes, only the number of stars, the app version, the language and a random install id are sent to shabpa.ir (the site keeps a hash of that id, never an address), and you can change your vote later.
-- Telegram control is opt-in. The app asks for a one-time code; it never sees a Telegram token.
-- Every schedule, deletion, lock or clean-up shows its exact effect and asks first. Your files are removed only
-  through the Recycle Bin, after a preview, and only from the folder you scanned; clean-up touches temporary and cache
-  folders only.
-- Commands that arrive late (the PC was off or asleep) are dropped, never run by surprise.
-
-Details are in [SECURITY.md](SECURITY.md).
-
-## Build from source
+## Build and contribute
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Git Bash.
 
 ```bash
-dotnet test Shabpa.slnx        # run the test suite
-bash build-installer.sh        # produce installer/ShabpaSetup.exe
+dotnet test Shabpa.slnx
+bash build-installer.sh
 ```
 
-| Path | Contents |
-|---|---|
-| `src/Shabpa` | The app (WPF, .NET 10). Logic in `Core/`, screens in `Pages/` |
-| `src/Setup` | The installer |
-| `tools/Packer` | Packs the app files for the installer |
-| `tests` | Automated tests |
-| `server` | Optional Cloudflare Workers (support tickets, cloud save) |
-| `docs` | Screenshots, update mirrors, developer notes |
-| `release-notes` | Patch notes of each version (fa + en) |
+The WPF app is in `src/Shabpa`; installer code is in `src/Setup`. For bugs and ideas, open an [issue](https://github.com/MrPitPot/shabpa/issues). See [CONTRIBUTING.md](CONTRIBUTING.md), the [changelog](CHANGELOG.md) and the [Telegram channel](https://t.me/ShabPa_App).
 
-Useful switches: `--dry-run` simulates power commands, `--demo` uses sample data, `--screenshots <folder>` captures every screen.
-
-## Contributing
-
-Bug reports and ideas are welcome through [issues](https://github.com/MrPitPot/shabpa/issues); see
-[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-
-## License
-
-MIT - see [LICENSE](LICENSE). Bundled third-party components keep their own licenses, listed in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-Made by [Mr.PitPot](https://codeberg.org/MrPitPot).
+[MIT license](LICENSE). Bundled components retain their [own licenses](THIRD-PARTY-NOTICES.md). Made by [MrPitPot](https://github.com/MrPitPot).
