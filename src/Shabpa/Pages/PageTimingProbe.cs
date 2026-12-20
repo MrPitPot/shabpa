@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -51,3 +52,5 @@ internal static class PageTimingProbe
         Application.Current.Shutdown(0);
     }
 }
+
+#endif

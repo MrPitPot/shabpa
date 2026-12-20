@@ -171,7 +171,7 @@ public static class OverlayRenderer
     /// It sits in a slot of fixed width (right-aligned), so a changing value never changes the size of the overlay.</summary>
     private static TextBlock Reading(MetricView m, double size, Color color, FontFamily font, bool shadow, bool left = false, bool compact = false)
     {
-        var block = Text(m.HasValue ? m.Value : "—", size, color, font, FontWeights.Bold, shadow);
+        var block = Text(m.Value, size, color, font, FontWeights.Bold, shadow);
         if (m.HasValue)
         {
             var unit = UnitText(m);
@@ -213,7 +213,7 @@ public static class OverlayRenderer
 
     internal static string UnitText(string unit) => unit.Length == 0 ? "" : unit is "%" or "°C" ? unit : " " + unit;
 
-    private static string Display(MetricView m) => m.Unit.Length > 0 && m.HasValue && !m.Unit.StartsWith('/') ? $"{m.Value}{(m.Unit is "%" or "°C" ? m.Unit : " " + m.Unit)}" : m.HasValue ? $"{m.Value} {m.Unit}".Trim() : "—";
+    private static string Display(MetricView m) => m.Unit.Length > 0 && m.HasValue && !m.Unit.StartsWith('/') ? $"{m.Value}{(m.Unit is "%" or "°C" ? m.Unit : " " + m.Unit)}" : m.HasValue ? $"{m.Value} {m.Unit}".Trim() : m.Value;
 
     // ---- card: label on one side, value on the other -------------------------------------------
 
@@ -442,7 +442,7 @@ public static class OverlayRenderer
             Stroke = Brush(ValueColor(o, c, m)), StrokeThickness = RingStroke, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Data = fraction >= 0.995 ? new EllipseGeometry(new Point(RingSize / 2, RingSize / 2), r, r) : Arc(RingSize, r, fraction),
         });
-        var value = m.HasValue ? m.Value : "—";
+        var value = m.Value;
         var number = Text(value, FitInCircle(value, font, FontWeights.Bold, free), c.Text, font, FontWeights.Bold, Sh(o));
         number.HorizontalAlignment = HorizontalAlignment.Center;
         number.TextAlignment = TextAlignment.Center;
@@ -661,6 +661,7 @@ public sealed class OverlayWindow : Window
     public void Evaluate() => Evaluate(fromTimer: false);
 
     private TelemetrySample? _pendingSample, _lastDrawn;
+    private double? _shownPing;
     private bool _renderQueued;
 
     /// <param name="fromTimer">The once-a-second check: the overlay is only drawn again if there is a sample it has not drawn yet
@@ -707,7 +708,7 @@ public sealed class OverlayWindow : Window
             BeginAnimation(OpacityProperty, fade);
             foreach (var block in _blocks.Values) block.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.HoldEnd });
         }
-        else if (want && !(fromTimer && ReferenceEquals(_hub.Telemetry.Latest, _lastDrawn)))
+        else if (want && !(fromTimer && ReferenceEquals(_hub.Telemetry.Latest, _lastDrawn) && _shownPing == _hub.Ping.Latest))
         {
             Render(_hub.Telemetry.Latest);
         }
@@ -748,7 +749,7 @@ public sealed class OverlayWindow : Window
         if (on == _demand) return;
         _demand = on;
         if (on) _hub.Telemetry.Acquire();
-        else _hub.Telemetry.Release();
+        else { _hub.Ping.OverlayDemand(false); _hub.Telemetry.Release(); }
     }
 
     private void Render(TelemetrySample sample)
@@ -760,7 +761,9 @@ public sealed class OverlayWindow : Window
         _lastDrawn = sample;
         _game = sample.InGame ? sample.Game : "";
         var o = _hub.Settings.Overlay.WithProfile(_game);
-        var view = _hub.Demo ? OverlayMetrics.Demo(DateTime.Now) : sample;
+        _hub.Ping.OverlayDemand(!_hub.Demo && _demand && o.Items.Contains("ping"));
+        _shownPing = _hub.Ping.Latest;
+        var view = (_hub.Demo ? OverlayMetrics.Demo(DateTime.Now) : sample) with { PingMs = _shownPing };
         var metrics = OverlayMetrics.Build(view, o.Items);
         if (metrics.Count == 0) metrics = OverlayMetrics.Build(view, ["fps", "gpu", "cpu"]);
         // A reading that is empty only because Shabpa is not running as administrator says so, instead of a bare dash.
@@ -1130,7 +1133,10 @@ internal static class OverlayWin
                 var scale = 1.0;
                 try { if (GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 && dpi > 0) scale = dpi / 96.0; }
                 catch (Exception) { /* shcore missing: treat as 96 dpi */ }
-                return new MonitorInfo(new PxBox(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top), scale);
+                return new MonitorInfo(new PxBox(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top), scale)
+                {
+                    Work = new PxBox(info.Work.Left, info.Work.Top, info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top)
+                };
             }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { /* below */ }
@@ -1139,4 +1145,7 @@ internal static class OverlayWin
 }
 
 /// <summary>A monitor's rectangle in physical pixels and its scale.</summary>
-internal readonly record struct MonitorInfo(PxBox Bounds, double Scale);
+internal readonly record struct MonitorInfo(PxBox Bounds, double Scale)
+{
+    internal PxBox Work { get; init; } = Bounds;
+}

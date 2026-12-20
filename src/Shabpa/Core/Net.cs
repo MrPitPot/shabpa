@@ -4,6 +4,16 @@ using System.Security.Principal;
 
 namespace Shabpa.Core;
 
+internal sealed class LatestSample<T> where T : class
+{
+    private T? _pending;
+
+    // Null -> value schedules the only consumer. An update before Take replaces
+    // its payload, and an update after Take gets its own dispatcher turn.
+    internal bool Offer(T value) => Interlocked.Exchange(ref _pending, value) == null;
+    internal T? Take() => Interlocked.Exchange(ref _pending, null);
+}
+
 public static class Elevation
 {
     private static readonly bool Real = Check();
@@ -374,10 +384,60 @@ public sealed class PingMeter : IDisposable
     private readonly ManualResetEventSlim _stop = new(false);
     private Thread? _thread;
     private string _current = "";
+    private long _generation;
+    private long _received;
+    private volatile bool _page, _overlay;
+    internal Func<long> Clock { get; init; } = () => Environment.TickCount64;
+
+    private void SyncHost()
+    {
+        var host = _host().Trim();
+        if (host == _current) return;
+        _current = host;
+        _generation++;
+        _samples.Clear();
+    }
+
+    public double? Latest
+    {
+        get
+        {
+            lock (_gate)
+            {
+                SyncHost();
+                return Clock() - _received is >= 0 and < 4000 ? _samples.LastOrDefault() : null;
+            }
+        }
+    }
+
+    public void OverlayDemand(bool on)
+    {
+        _overlay = on;
+        if (on) EnsureStarted();
+    }
+
+    internal (string Host, long Generation) BeginProbe()
+    {
+        lock (_gate) { SyncHost(); return (_current, _generation); }
+    }
+
+    internal void Record(long generation, double? ms)
+    {
+        lock (_gate)
+        {
+            SyncHost();
+            if (_current.Length == 0 || _generation != generation) return;
+            _received = Clock();
+            _samples.Add(ms is >= 0 and <= 1500 ? ms : null);
+            if (_samples.Count > Keep) _samples.RemoveAt(0);
+        }
+    }
 
     public PingMeter(Func<string> host) => _host = host;
 
-    public void Start()
+    public void Start() { _page = true; EnsureStarted(); }
+
+    private void EnsureStarted()
     {
         if (_thread is not null) return;
         _thread = new Thread(Loop) { IsBackground = true, Name = "ping" };
@@ -386,7 +446,7 @@ public sealed class PingMeter : IDisposable
 
     public IReadOnlyList<double?> Samples
     {
-        get { lock (_gate) return [.. _samples]; }
+        get { lock (_gate) { SyncHost(); return [.. _samples]; } }
     }
 
     private void Loop()
@@ -394,27 +454,19 @@ public sealed class PingMeter : IDisposable
         using var ping = new Ping();
         do
         {
-            var host = _host().Trim();
-            if (host != _current)
-            {
-                _current = host;
-                lock (_gate) _samples.Clear();
-            }
+            if (!_page && !_overlay) continue;
+            var (host, generation) = BeginProbe();
             if (host.Length == 0) continue;
 
             double? ms = null;
             try
             {
                 var reply = ping.Send(host, 1500);
-                if (reply.Status == IPStatus.Success) ms = Math.Max(1, reply.RoundtripTime);
+                if (reply.Status == IPStatus.Success) ms = reply.RoundtripTime;
             }
             catch { /* no route, DNS failure: counts as loss */ }
 
-            lock (_gate)
-            {
-                _samples.Add(ms);
-                if (_samples.Count > Keep) _samples.RemoveAt(0);
-            }
+            Record(generation, ms);
         } while (!_stop.Wait(2000));
     }
 

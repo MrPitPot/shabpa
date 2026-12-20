@@ -5,7 +5,7 @@ public enum BidarMood
 {
     Idle, Think, Happy, Confused, Worried, Surprised, Wink, Love, Dizzy, Sleepy,
     // poses from the poses sheet (a prop beside the head and/or a wing gesture)
-    Search, Point, HatTip, Hello, Telegram, Schedule, Power, Download, Ping, Comfort, Guard, Peek, Shrug, Error, Celebrate, Alert, Stretch, Yawn, Fly,
+    Search, Point, HatTip, Hello, Telegram, Schedule, Power, Download, Ping, Comfort, Guard, Peek, Shrug, Error, Celebrate, Alert, Stretch, Yawn, Fly, Angry,
 }
 
 /// <summary>The shape of the eyes: round, a closed line, a happy arc, hearts, spirals.</summary>
@@ -46,6 +46,7 @@ public static class BidarPoses
         BidarMood.Alert => new(BidarEyes.Wide, false, 0.6, 112, 112, 0, 1.07, 0.3, 0, "clock"),
         BidarMood.Stretch => new(BidarEyes.Arc, false, 0.2, 140, 140, 0, 1.08, 0.5, 0, null),
         BidarMood.Yawn => new(BidarEyes.Closed, false, 1, 50, 50, -3, 1.04, 0.4, 1, null),
+        BidarMood.Angry => new(BidarEyes.Open, false, 0.45, 8, 8, -7, 1.04, 0, 0.62, "mad"),
         BidarMood.Fly => new(BidarEyes.Open, false, 0.1, 90, 90, 0, 1, 0.45, 0, null),
         _ => new(BidarEyes.Open, false, 0, 14, 14, 0, 1, 0.45, 0, null),
     };

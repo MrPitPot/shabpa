@@ -25,8 +25,15 @@ public partial class MainWindow
         if (Math.Abs(size.Width - ActualWidth * dpi.DpiScaleX) > 24 * dpi.DpiScaleX ||
             Math.Abs(size.Height - ActualHeight * dpi.DpiScaleY) > 24 * dpi.DpiScaleY) return;
 
-        if (!SetRenderCompatibility(true)) return;
-        Log.Write($"main window rendering: repeated D3D9 swap-chain creation at {size.Width}x{size.Height}; software recovery");
+        RecoverSwapChain(size);
+    }
+
+    internal bool AutomaticRainRecovery { get; private set; }
+
+    internal void RecoverSwapChain((int Width, int Height) size)
+    {
+        if (Motion.SoftwareRendering || !SetRenderCompatibility(true, automatic: true)) return;
+        Log.Diagnostic($"main window rendering: repeated D3D9 swap-chain creation at {size.Width}x{size.Height}; software recovery");
         if (_hardwareRetried) return;
 
         _hardwareRetried = true;
@@ -40,7 +47,7 @@ public partial class MainWindow
     {
         _renderRetry?.Stop();
         if (SetRenderCompatibility(false))
-            Log.Write("main window rendering: retried hardware after software recovery");
+            Log.Diagnostic("main window rendering: retried hardware after software recovery");
     }
 
     internal void ToggleRenderCompatibility()
@@ -49,18 +56,20 @@ public partial class MainWindow
         var software = !Hub.I.MainWindowSoftwareRendering;
         if (!SetRenderCompatibility(software)) return;
         if (!software) _hardwareRetried = false;
-        Log.Write($"main window rendering: manually set to {(software ? "software" : "hardware")}");
+        Log.Diagnostic($"main window rendering: manually set to {(software ? "software" : "hardware")}");
         ShowToast(L.T("حالت سازگاری تصویر", "Display compatibility"),
             software ? L.T("رسم پنجره با پردازنده فعال شد.", "The window is using software rendering.")
                      : L.T("رسم پنجره با کارت گرافیک دوباره فعال شد.", "Hardware rendering was re-enabled for the window."));
     }
 
-    private bool SetRenderCompatibility(bool software)
+    private bool SetRenderCompatibility(bool software, bool automatic = false)
     {
         if (Motion.ProcessSoftwareRendering ||
             PresentationSource.FromVisual(this) is not HwndSource { CompositionTarget: { } target }) return false;
 
         target.RenderMode = software ? RenderMode.SoftwareOnly : RenderMode.Default;
+        TrayTrace.Signal(software ? "window-software" : "window-default");
+        AutomaticRainRecovery = software && automatic && _hardwareRetried;
         Hub.I.MainWindowSoftwareRendering = software;
         _renderCheckSince = Environment.TickCount64;
         _scene?.RefreshRenderingMode();

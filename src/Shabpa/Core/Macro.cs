@@ -27,6 +27,12 @@ public sealed class LauncherMacro
 {
     public string LauncherKey { get; set; } = "";
     /// <summary>The window the clicks happened in: its program and window class, so it is found again later.</summary>
+    public Guid LessonId { get; set; }
+    public string SteamClient { get; set; } = "";
+    internal bool MatchesSteam(string path, Guid id) => LauncherKey == "steam" && id != Guid.Empty && id == LessonId
+        && DownloadPlan.SteamPath(path) && string.Equals(path, SteamClient, StringComparison.OrdinalIgnoreCase)
+        && Steps.Count is > 0 and <= MacroMath.MaxSteps && !string.IsNullOrEmpty(WindowClass)
+        && WindowProcess is "steam" or "steamwebhelper";
     public string WindowProcess { get; set; } = "";
     public string WindowClass { get; set; } = "";
     public int Width { get; set; }
@@ -208,10 +214,10 @@ public sealed class MacroRecorder : IDisposable
     public int Count => _macro.Steps.Count;
     public bool Running => _hook != IntPtr.Zero;
 
-    public MacroRecorder(string launcherKey)
+    public MacroRecorder(string launcherKey, string client = "")
     {
         _key = launcherKey;
-        _macro = new LauncherMacro { LauncherKey = launcherKey };
+        _macro = new LauncherMacro { LauncherKey = launcherKey, SteamClient = client };
         _proc = Hook;
     }
 
@@ -254,6 +260,14 @@ public sealed class MacroRecorder : IDisposable
         var root = MacroNative.GetAncestor(under, 2); // GA_ROOT
         if (root == IntPtr.Zero) root = under;
         var (pid, name) = MacroNative.ProcessOf(root);
+        if (DownloadPlan.IsSteam(_key, null) &&
+            !string.Equals(name, "steam", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(name, "steamwebhelper", StringComparison.OrdinalIgnoreCase)) return;
+        if (_key == "steam")
+        {
+            if (!SteamTarget.Recordable(_window, root, data.Flags, SteamTarget.IsMain(root, pid, _macro.SteamClient))) return;
+            if (_macro.LessonId == Guid.Empty) _macro.LessonId = Guid.NewGuid();
+        }
         if (!MacroMath.Accept(pid, _ownPid, name, _reference)) return;
 
         if (_window == IntPtr.Zero || !MacroNative.IsWindow(_window))
@@ -316,6 +330,7 @@ public static class MacroPlayer
     private static (IntPtr hwnd, int pid)? FindWindow(LauncherMacro macro)
     {
         (IntPtr hwnd, int pid, long area)? best = null;
+        bool ambiguous = false;
         MacroNative.EnumWindows((h, _) =>
         {
             if (!MacroNative.IsWindowVisible(h) || !MacroNative.GetWindowRect(h, out var r)) return true;
@@ -325,10 +340,15 @@ public static class MacroPlayer
             var (pid, name) = MacroNative.ProcessOf(h);
             if (!string.Equals(name, macro.WindowProcess, StringComparison.OrdinalIgnoreCase)) return true;
             if (macro.WindowClass.Length > 0 && MacroNative.ClassOf(h) != macro.WindowClass) return true;
+            if (macro.LauncherKey == "steam")
+            {
+                if (!SteamTarget.IsMain(h, pid, macro.SteamClient)) return true;
+                if (best != null) ambiguous = true;
+            }
             if (best is null || area > best.Value.area) best = (h, pid, area);
             return true;
         }, IntPtr.Zero);
-        return best is { } b ? (b.hwnd, b.pid) : null;
+        return !ambiguous && best is { } b ? (b.hwnd, b.pid) : null;
     }
 
     private static bool EscPressed() => (MacroNative.GetAsyncKeyState(0x1B) & 0x8000) != 0;
@@ -346,6 +366,8 @@ public static class MacroPlayer
 
     public static MacroOutcome Run(LauncherMacro macro, Action<int, int>? progress = null, int waitForWindowSeconds = 90, CancellationToken ct = default)
     {
+        bool steam = macro.LauncherKey == "steam";
+        if (steam && !macro.MatchesSteam(macro.SteamClient, macro.LessonId)) return MacroOutcome.Empty;
         if (macro.Steps.Count == 0) return MacroOutcome.Empty;
         if (MacroNative.ScreenLocked()) return MacroOutcome.ScreenLocked;
 
@@ -354,6 +376,7 @@ public static class MacroPlayer
         {
             found = FindWindow(macro);
             if (found is not null) break;
+            if (steam) { if (!Wait(500, ct)) return MacroOutcome.Interrupted; continue; }
             Thread.Sleep(500);
         }
         if (found is not { } window) return MacroOutcome.NoWindow;
@@ -362,10 +385,12 @@ public static class MacroPlayer
         // The window needs a moment to draw its pages before the first click.
         if (!Wait(Math.Clamp(macro.Steps[0].WaitMs, 2500, 10000), ct)) return MacroOutcome.Interrupted;
         if (MacroNative.ScreenLocked()) return MacroOutcome.ScreenLocked;
+        if (steam && (ct.IsCancellationRequested || EscPressed() || FindWindow(macro) != window)) return MacroOutcome.Interrupted;
         MacroNative.Foreground(window.hwnd);
         FitWindow(window.hwnd, macro);
 
         MacroNative.Pt? placed = null;
+        if (steam && MacroNative.GetCursorPos(out var original)) placed = original;
         for (var i = 0; i < macro.Steps.Count; i++)
         {
             var step = macro.Steps[i];
@@ -375,12 +400,20 @@ public static class MacroPlayer
             // somebody moved the mouse since the last click: it is theirs again
             if (placed is { } p && MacroNative.GetCursorPos(out var now) && Math.Abs(now.X - p.X) + Math.Abs(now.Y - p.Y) > 60) return MacroOutcome.Interrupted;
 
-            MacroNative.Foreground(window.hwnd);
+            if (!steam) MacroNative.Foreground(window.hwnd);
             if (!MacroNative.GetWindowRect(window.hwnd, out var rect)) return MacroOutcome.LostWindow;
             var dpi = (int)Math.Max(96, MacroNative.GetDpiForWindow(window.hwnd));
             var (x, y) = MacroMath.Resolve(step, macro, rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top, dpi);
             progress?.Invoke(i + 1, macro.Steps.Count);
 
+            if (steam)
+            {
+                if (FindWindow(macro) != window || dpi != macro.Dpi || rect.Right - rect.Left != macro.Width || rect.Bottom - rect.Top != macro.Height)
+                    return MacroOutcome.LostWindow;
+                if (!SteamTarget.Send(window.hwnd, window.pid, x, y, step, () => ct.IsCancellationRequested || EscPressed() || MacroNative.ScreenLocked()))
+                    return MacroOutcome.Interrupted;
+                continue;
+            }
             // the point must belong to the launcher (a message box or another program on top would take the click)
             var ok = false;
             for (var tries = 0; tries < 6 && !ok; tries++)

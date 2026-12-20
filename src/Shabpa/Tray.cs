@@ -25,8 +25,14 @@ public sealed class Tray : IDisposable
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _icon.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) show(); };
+        _icon.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) OpenFromIcon(show); };
         _icon.BalloonTipClicked += (_, _) => { show(); Hub.I.OpenNoticeTarget(); };
+    }
+
+    internal static void OpenFromIcon(Action show, bool probe = false)
+    {
+        TrayTrace.Icon(probe);
+        show();
     }
 
     /// <summary>The themed menu (also built on its own by the screenshot aid, without a notification-area icon).</summary>

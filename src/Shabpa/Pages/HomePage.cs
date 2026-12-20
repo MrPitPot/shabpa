@@ -526,7 +526,7 @@ public sealed partial class HomePage : PageBase
 
     public override void OnTick(SensorSnapshot s)
     {
-        _live.Set(s.TotalWatts > 0 ? L.T($"زنده · ⁦{s.TotalWatts:0} W⁩", $"Live · {s.TotalWatts:0} W") : L.T("زنده", "Live"), "Green", "ecg");
+        _live.Set(L.T("زنده", "Live"), "Green", "ecg");
         ShowLive(false);
         if (_ruleBar is not null)
         {
@@ -633,7 +633,11 @@ public sealed partial class HomePage : PageBase
         if (_seconds % 30 == 0) UpdateWeather(now);
         UpdateTitles(now);
         ShowLive(_seconds % 3 == 0);
-        foreach (var (label, due) in _countdowns) label.Text = Fa.Countdown(due - now);
+        foreach (var (label, due) in _countdowns)
+        {
+            var next = Fa.Countdown(due - now);
+            if (label.Text != next) label.Text = next;
+        }
         TickHero(now);
     }
 

@@ -19,8 +19,10 @@ public sealed class BoardSensors : IDisposable
     /// <summary>Why nothing is available: empty while it works or has not been tried.</summary>
     public string Problem { get; private set; } = "";
 
+    internal (double Watts, string Sensor)? CpuPackage { get; private set; }
     public Reading Read()
     {
+        CpuPackage = null;
         if (_failed) return default;
         try
         {
@@ -43,6 +45,12 @@ public sealed class BoardSensors : IDisposable
                 Visit(hardware, extra, ref coreMax, ref package, ref rpm, ref percent);
             temp = package ?? coreMax;
             var gpu = ReadGpu(_computer);
+            // Reuse the CPU update above. Never add package, socket and cores.
+            var packages = _computer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu)
+                .SelectMany(h => h.Sensors).Where(s => s.SensorType == SensorType.Power &&
+                    s.Name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase) && s.Value is >= 0 and < 1000).Take(2).ToArray();
+            if (packages.Length == 1 && packages[0].Value is { } watts)
+                CpuPackage = (watts, packages[0].Identifier.ToString());
             if (temp is null && rpm is null && percent is null && gpu is null)
             {
                 Problem = "nodata";
@@ -63,9 +71,10 @@ public sealed class BoardSensors : IDisposable
     /// <summary>Whatever the main graphics card (any vendor) reports; the discrete card wins over integrated graphics.</summary>
     private static GpuReading? ReadGpu(Computer computer)
     {
-        var card = computer.Hardware
+        var cards = computer.Hardware
             .Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
-            .OrderBy(h => h.HardwareType == HardwareType.GpuIntel ? 1 : 0).FirstOrDefault();
+            .OrderBy(h => h.HardwareType == HardwareType.GpuIntel ? 1 : 0).ToArray();
+        var card = cards.FirstOrDefault();
         if (card is null) return null;
         card.Update();
 
@@ -78,6 +87,17 @@ public sealed class BoardSensors : IDisposable
         }
 
         var memory = Pick(SensorType.Temperature, "Memory Junction", "Memory");
+        // A generic "Total", "Core" or "Package" is not evidence of total board power.
+        LhmPower? power = null;
+        // AMD's GPU Package can represent several different PMLog channels in LHM 0.9.6.
+        foreach (var label in new[] { "Total Board Power", "GPU Board Power", "GPU Package", "GPU Core", "Package", "GPU Total", "Total", "GPU Power" })
+        {
+            var sensor = card.Sensors.FirstOrDefault(s => s.SensorType == SensorType.Power &&
+                s.Name.Equals(label, StringComparison.OrdinalIgnoreCase) && s.Value is >= 0 and < 2000);
+            if (sensor?.Value is not { } watts) continue;
+            power = new(card.Name, card.Identifier.ToString(), sensor.Identifier.ToString(), sensor.Name, watts, cards.Length);
+            break;
+        }
         return new GpuReading
         {
             TempC = Pick(SensorType.Temperature, "GPU Core", "GPU"),
@@ -87,7 +107,10 @@ public sealed class BoardSensors : IDisposable
             MemMHz = Pick(SensorType.Clock, "GPU Memory", "Memory"),
             FanRpm = Pick(SensorType.Fan, "GPU Fan", "Fan"),
             FanPercent = Pick(SensorType.Control, "GPU Fan", "Fan"),
-            PowerW = Pick(SensorType.Power, "GPU Package", "GPU Core", "Package", "Total"),
+            Name = card.Name,
+            ModulePower = power,
+            BoardWatts = power is { Board: true } ? power.Watts : null,
+            PowerW = power?.Watts,
             VoltageMv = Pick(SensorType.Voltage, "GPU Core", "Core") is { } volt ? volt * 1000 : null,
             LoadPercent = Pick(SensorType.Load, "GPU Core", "D3D 3D"),
         };

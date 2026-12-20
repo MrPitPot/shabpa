@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -187,3 +188,5 @@ internal static class TourProbe
         return args.Handled;
     }
 }
+
+#endif

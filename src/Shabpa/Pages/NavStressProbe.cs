@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -120,3 +121,5 @@ internal static class NavStressProbe
         Application.Current.Shutdown(0);
     }
 }
+
+#endif

@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -118,3 +119,5 @@ public partial class App
         }
     }
 }
+
+#endif

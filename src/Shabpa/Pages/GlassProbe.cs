@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -47,3 +48,5 @@ internal static class GlassProbe
         File.WriteAllText(report, sb.ToString());
     }
 }
+
+#endif

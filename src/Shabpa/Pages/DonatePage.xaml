@@ -37,7 +37,7 @@
                Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                IsHitTestVisible="False" FlowDirection="LeftToRight" RenderOptions.BitmapScalingMode="HighQuality">
             <Image.Source>
-                <BitmapImage UriSource="pack://application:,,,/Assets/support/moon-and-heart.png" DecodePixelWidth="1100"/>
+                <BitmapImage UriSource="pack://application:,,,/Shabpa;component/Assets/support/moon-and-heart.png" DecodePixelWidth="1100"/>
             </Image.Source>
         </Image>
 

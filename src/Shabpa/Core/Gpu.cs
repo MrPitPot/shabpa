@@ -17,6 +17,8 @@ public sealed record GpuReading
     public double? FanPercent { get; init; }
     public double? FanRpm { get; init; }
     public double? PowerW { get; init; }
+    internal LhmPower? ModulePower { get; init; }
+    internal double? BoardWatts { get; init; }
     /// <summary>The card's own power limit from the driver, in watts.</summary>
     public double? PowerLimitW { get; init; }
     public double? VoltageMv { get; init; }
@@ -180,7 +182,7 @@ public sealed class AmdGpu : IGpuProvider
 {
     // Performance-log sensor ids (adl_defines.h, ADLSensorType).
     private const int SensorGfxClk = 1, SensorMemClk = 2, SensorTempEdge = 8, SensorTempMem = 9, SensorFanRpm = 14, SensorFanPercent = 15,
-        SensorActivityGfx = 19, SensorGfxVoltage = 21, SensorAsicPower = 23, SensorTempHotspot = 27;
+        SensorActivityGfx = 19, SensorGfxVoltage = 21, SensorAsicPower = 23, SensorTempHotspot = 27, SensorBoardPower = 73;
     private const int SensorSlots = 256;
 
     private delegate IntPtr AdlMalloc(int size);
@@ -211,6 +213,7 @@ public sealed class AmdGpu : IGpuProvider
     public string Name { get; }
     public string Vendor => "AMD";
 
+    internal Pci Address { get; private init; }
     private AmdGpu(IntPtr context, int adapter, string name)
     {
         _context = context;
@@ -246,8 +249,9 @@ public sealed class AmdGpu : IGpuProvider
                 ProbeNote = $"no adapters ({count})";
                 return Fail(context);
             }
-            buffer = Marshal.AllocHGlobal(InfoSize * count);
-            for (var i = 0; i < InfoSize * count; i += 8) Marshal.WriteInt64(buffer, i, 0);
+            int bytes = checked(InfoSize * count);
+            buffer = Marshal.AllocHGlobal(bytes);
+            Marshal.Copy(new byte[bytes], 0, buffer, bytes);
             var infoResult = ADL2_Adapter_AdapterInfo_Get(context, buffer, InfoSize * count);
             if (infoResult != 0)
             {
@@ -255,20 +259,21 @@ public sealed class AmdGpu : IGpuProvider
                 return Fail(context);
             }
 
-            // Several indexes can point at one physical card: keep the first per bus, prefer one that has Overdrive.
-            var seenBus = new HashSet<int>();
-            (int index, string name, int version)? best = null;
+            // Several indexes can point at one physical card: keep the first per PCI address, prefer one that has Overdrive.
+            var seen = new HashSet<Pci>();
+            (int index, string name, int version, Pci address)? best = null;
             for (var i = 0; i < count; i++)
             {
                 var at = IntPtr.Add(buffer, i * InfoSize);
                 var vendor = Marshal.ReadInt32(at, OffVendor);
                 if (vendor is not (1002 or 0x1002) || Marshal.ReadInt32(at, OffPresent) == 0) continue; // ADL reports the vendor id in decimal
                 var bus = Marshal.ReadInt32(at, OffBus);
-                if (!seenBus.Add(bus)) continue;
+                var address = new Pci(bus, Marshal.ReadInt32(at, OffBus + 4), Marshal.ReadInt32(at, OffBus + 8));
+                if (address.Valid && !seen.Add(address)) continue;
                 var index = Marshal.ReadInt32(at, OffIndex);
                 var name = Marshal.PtrToStringAnsi(IntPtr.Add(at, OffName), 256)?.Split('\0')[0].Trim() ?? "AMD GPU";
                 ADL2_Overdrive_Caps(context, index, out var supported, out _, out var version);
-                var candidate = (index, name, supported != 0 ? version : 0);
+                var candidate = (index, name, supported != 0 ? version : 0, address);
                 if (best is null || candidate.Item3 > best.Value.version) best = candidate;
             }
             if (best is null)
@@ -276,7 +281,7 @@ public sealed class AmdGpu : IGpuProvider
                 ProbeNote = $"{count} adapter entries, none AMD and present";
                 return Fail(context);
             }
-            var gpu = new AmdGpu(context, best.Value.index, best.Value.name);
+            var gpu = new AmdGpu(context, best.Value.index, best.Value.name) { Address = best.Value.address };
             context = IntPtr.Zero; // owned by the instance now
             return gpu;
         }
@@ -305,7 +310,12 @@ public sealed class AmdGpu : IGpuProvider
             }
 
             Marshal.WriteInt32(_sensorBuffer, 0, 4 + SensorSlots * 8);
-            if (ADL2_New_QueryPMLogData_Get(_context, _adapter, _sensorBuffer) != 0)
+            long at = Environment.TickCount64;
+            int result = ADL2_New_QueryPMLogData_Get(_context, _adapter, _sensorBuffer);
+            double? board = result == 0 ? Sensor(SensorBoardPower) : null;
+            double? chip = result == 0 ? Sensor(SensorAsicPower) : null;
+            LastPowerProbe = new(at, result, board, chip);
+            if (result != 0)
                 return new GpuReading { Name = Name, Vendor = Vendor, VramTotalMb = _vram };
 
             double? Valid(double? v, double min, double max) => v is { } x && x >= min && x <= max ? x : null;
@@ -320,7 +330,8 @@ public sealed class AmdGpu : IGpuProvider
                 MemMHz = Valid(Sensor(SensorMemClk), 0, 6000),
                 FanPercent = Valid(Sensor(SensorFanPercent), 0, 100),
                 FanRpm = Valid(Sensor(SensorFanRpm), 0, 20000),
-                PowerW = Valid(Sensor(SensorAsicPower), 0, 1500),
+                PowerW = Valid(chip, 0, 1500),
+                BoardWatts = Valid(board, 0, 1500),
                 VoltageMv = Valid(Sensor(SensorGfxVoltage), 0, 3000),
                 LoadPercent = Valid(Sensor(SensorActivityGfx), 0, 100),
                 VramTotalMb = _vram,
@@ -343,10 +354,8 @@ public sealed class AmdGpu : IGpuProvider
         }
     }
 
-    private static void Zero(IntPtr buffer, int bytes)
-    {
-        for (var i = 0; i < bytes; i += 8) Marshal.WriteInt64(buffer, i, 0);
-    }
+    internal sealed record PowerProbe(long At, int Result, double? Board, double? Chip);
+    internal volatile PowerProbe? LastPowerProbe;
 
     public void Dispose()
     {
@@ -463,7 +472,7 @@ public sealed class NvidiaGpu : IGpuProvider
         double? core = _clock(_device, 0, out var c) == 0 ? c : null;
         double? mem = _clock(_device, 2, out var m) == 0 ? m : null;
         double? load = _utilization(_device, out var u) == 0 ? u.Gpu : null;
-        double? watts = _power is not null && _power(_device, out var mw) == 0 && mw is > 0 and < 2_000_000 ? mw / 1000.0 : null;
+        double? watts = _power is not null && _power(_device, out var mw) == 0 && mw < 2_000_000 ? mw / 1000.0 : null;
         double? limit = _limit is not null && _limit(_device, out var lmw) == 0 && lmw is > 0 and < 2_000_000 ? lmw / 1000.0 : null;
         double? used = null, total = null;
         if (_memory(_device, out var info) == 0)

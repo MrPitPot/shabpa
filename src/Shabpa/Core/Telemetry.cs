@@ -47,7 +47,7 @@ public sealed class Telemetry : IDisposable
     private const int HistoryLength = 150;
 
     private readonly Func<SensorSnapshot> _sensors;
-    private readonly Func<IReadOnlyList<double?>> _ping;
+    private readonly Func<double?> _ping;
     private readonly ManualResetEventSlim _stop = new(false);
     private readonly ManualResetEventSlim _wake = new(false);
     private readonly object _gate = new();
@@ -80,9 +80,21 @@ public sealed class Telemetry : IDisposable
     public volatile bool LogWhileGameAlive;
 
     public TelemetrySample Latest { get; private set; } = new();
+    internal volatile EnergyPower? EnergyReading;
+    internal volatile PowerChannels? Channels;
+    private string PowerStatus(GpuReading gpu, string module)
+    {
+        string driver = _gpu switch
+        {
+            AmdGpu { LastPowerProbe: { } p } => $"ADL status={p.Result} Board[73]={p.Board is >= 0 and <= 1500} ASIC[23]={p.Chip is >= 0 and <= 1500} · ADLX binding unavailable",
+            NvidiaGpu => $"NVML power={gpu.PowerW.HasValue}",
+            _ => "No native power provider"
+        };
+        return $"{driver}\nLHM {module}\nsystem: no direct meter";
+    }
     public event Action<TelemetrySample>? Updated;
 
-    public Telemetry(Func<SensorSnapshot> sensors, Func<IReadOnlyList<double?>> ping)
+    public Telemetry(Func<SensorSnapshot> sensors, Func<double?> ping)
     {
         _sensors = sensors;
         _ping = ping;
@@ -147,6 +159,29 @@ public sealed class Telemetry : IDisposable
         lock (_gate) return [.. _history];
     }
 
+    internal Func<bool>? SidebarPowerDemand;
+    private EnergyPower? NativePower(GpuReading gpu, long at)
+    {
+        if (_gpu is AmdGpu amd)
+        {
+            var sample = EnergyPower.Amd(gpu.BoardWatts, gpu.PowerW, at);
+            return sample == null ? null : sample with { Card = amd.Name, Pci = amd.Address, Origin = sample.Source == EnergySource.Board ? "ADL[73]" : "ADL[23]" };
+        }
+        return gpu.PowerW is { } power ? new EnergyPower(power, EnergySource.Driver, at) { Origin = "Driver", Card = gpu.Name } : null;
+    }
+
+    private volatile LhmPower? _moduleProbe;
+    internal string DescribePower()
+    {
+        var gpu = _gpu;
+        var info = $"Provider {gpu?.GetType().Name ?? "none"} · {gpu?.Name ?? "—"} · LHM enabled={UseBoardSensors}";
+        if (gpu is AmdGpu { LastPowerProbe: { } p })
+            info += $"\nADL status={p.Result} · Board[73]={p.Board?.ToString() ?? "—"} W · ASIC[23]={p.Chip?.ToString() ?? "—"} W · age={Environment.TickCount64 - p.At} ms";
+        if (UseBoardSensors && _moduleProbe is { } m)
+            info += $"\nLHM {m.Card} · {m.Device} · {m.Sensor} · {m.Label}={m.Watts} W · cards={m.Cards} · explicit board={m.Board} · match={m.Matches(gpu?.Name ?? "")}";
+        return info;
+    }
+
     private void Loop()
     {
         try { _gpu = GpuProbe.Open(); }
@@ -159,7 +194,8 @@ public sealed class Telemetry : IDisposable
             // a game that is running behind another window is still logged, but only every 5 s and without frame counting
             _background = !foreground && LogWhileGameAlive && sensors.GameKey.Length > 0;
             var active = foreground || _background;
-            var signalled = WaitHandle.WaitAny([_stop.WaitHandle, _wake.WaitHandle], foreground ? 1000 : _background ? 5000 : 3000);
+            var sidebar = SidebarPowerDemand?.Invoke() == true;
+            var signalled = WaitHandle.WaitAny([_stop.WaitHandle, _wake.WaitHandle], foreground || (sidebar && !_background) ? 1000 : _background ? 5000 : 3000);
             if (signalled == 0) break;
             if (signalled == 1)
             {
@@ -181,6 +217,14 @@ public sealed class Telemetry : IDisposable
                         lock (_gate) Latest = last;
                         Updated?.Invoke(last);
                     }
+                    else if (sidebar && _gpu != null)
+                    {
+                        var at = Environment.TickCount64;
+                        var raw = _gpu.Read();
+                        var native = NativePower(raw, at);
+                        Channels = new(native, null, PowerStatus(raw, "not queried (sidebar)"));
+                        EnergyReading = EnergyPower.Fresh(null, native, Environment.TickCount64);
+                    }
                     continue;
                 }
                 _wasActive = true;
@@ -195,6 +239,8 @@ public sealed class Telemetry : IDisposable
             }
             catch (Exception ex)
             {
+                Channels = new(null, null, "Telemetry read failed");
+                EnergyReading = null;
                 Log.Write($"telemetry tick failed: {ex.Message}");
             }
         }
@@ -208,7 +254,9 @@ public sealed class Telemetry : IDisposable
         var now = DateTime.Now;
         var memory = MemoryCleaner.Read();
 
+        var sampledAt = Environment.TickCount64;
         var gpu = _gpu?.Read() ?? new GpuReading();
+        var native = NativePower(gpu, sampledAt);
         if (UseBoardSensors && _board?.LastGpu is { } extra)
         {
             // The vendor library wins; the hardware-sensor module only fills what it left empty (any brand of card).
@@ -216,7 +264,7 @@ public sealed class Telemetry : IDisposable
             {
                 TempC = gpu.TempC ?? extra.TempC, HotspotC = gpu.HotspotC ?? extra.HotspotC, MemTempC = gpu.MemTempC ?? extra.MemTempC,
                 CoreMHz = gpu.CoreMHz ?? extra.CoreMHz, MemMHz = gpu.MemMHz ?? extra.MemMHz, FanRpm = gpu.FanRpm ?? extra.FanRpm,
-                FanPercent = gpu.FanPercent ?? extra.FanPercent, PowerW = gpu.PowerW ?? extra.PowerW,
+                FanPercent = gpu.FanPercent ?? extra.FanPercent,
                 VoltageMv = gpu.VoltageMv ?? extra.VoltageMv, LoadPercent = gpu.LoadPercent ?? extra.LoadPercent,
             };
         }
@@ -233,20 +281,12 @@ public sealed class Telemetry : IDisposable
         }
         if (gpu.VramTotalMb is null && gpu.Name.Length > 0) gpu = gpu with { VramTotalMb = GpuProbe.VramTotalMb(gpu.Name) };
 
-        var ping = _ping();
-        double? lastPing = null;
-        for (var i = ping.Count - 1; i >= 0; i--)
-        {
-            if (ping[i] is { } value)
-            {
-                lastPing = value;
-                break;
-            }
-        }
+        var lastPing = _ping();
 
         // the play time follows the game's own start: Alt+Tab (another window in front) must not reset it
         _gameStarted = NextGameStart(_gameStarted, sensors.GameRunning, sensors.GameSince, now);
 
+        var boardAt = Environment.TickCount64;
         var board = default(BoardSensors.Reading);
         if (UseBoardSensors)
         {
@@ -259,6 +299,23 @@ public sealed class Telemetry : IDisposable
             _board = null;
         }
 
+        var module = board.Gpu?.ModulePower;
+        _moduleProbe = module;
+        var full = module?.AsBoard(gpu.Name, boardAt);
+        // Overlay-only fallback from this cycle. Never promote a generic package to board power.
+        if (gpu.PowerW == null && module != null && module.Matches(gpu.Name) &&
+            Environment.TickCount64 - boardAt is >= 0 and <= 3000)
+            gpu = gpu with { PowerW = module.Watts, ModulePower = module };
+        // The consumer separately checks adapter count and age on each sensor tick.
+        var moduleState = !UseBoardSensors ? "disabled" : module == null
+            ? (_board?.Problem is { Length: > 0 } reason ? reason : "no supported channel")
+            : $"{module.Device} {module.Sensor} {module.Label} · count={module.Cards} · explicit board={module.Board} · match={module.Matches(gpu.Name)}";
+        var cpuProbe = UseBoardSensors && _board?.CpuPackage is { } package
+            ? new CpuProbe(package.Watts, package.Sensor, boardAt) : null;
+        Channels = new(native, full, PowerStatus(gpu, moduleState), cpuProbe);
+        // Keep identity-bound AMD readings ahead of name-only module readings.
+        EnergyReading = native?.Pci != null ? EnergyPower.Fresh(null, native, Environment.TickCount64)
+            : EnergyPower.Fresh(full, native, Environment.TickCount64);
         var (fps, low, frameMs, fpsProcess) = _background ? (0, 0, 0, "") : ReadFrames(sensors.GameProcess);
         return new TelemetrySample
         {

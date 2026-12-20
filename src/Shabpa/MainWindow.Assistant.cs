@@ -148,11 +148,11 @@ public partial class MainWindow
         if (_popup is null) BuildPopup();
         _popupOpen = true;
         _dock!.Visibility = Visibility.Collapsed;
-        _popup!.Visibility = Visibility.Visible;
+        InputLayer.Show(_popup!);
         _big!.SetMood(BidarMood.Happy);
         if (Motion.Enabled)
         {
-            _popup.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
+            _popup!.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop });
             var spring = new DoubleAnimation(0.55, 1, TimeSpan.FromMilliseconds(620)) { EasingFunction = SpringEase.I, FillBehavior = FillBehavior.Stop };
             _popupScale!.BeginAnimation(ScaleTransform.ScaleXProperty, spring);
             _popupScale.BeginAnimation(ScaleTransform.ScaleYProperty, spring);
@@ -160,7 +160,11 @@ public partial class MainWindow
             _big.Talk(2);
         }
         _big.Touch();
-        Dispatcher.BeginInvoke(() => _assistant?.FocusInput(), System.Windows.Threading.DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_popupOpen && IsActive && _popup?.IsVisible == true && _popup.IsHitTestVisible)
+                _assistant?.FocusInput();
+        }, System.Windows.Threading.DispatcherPriority.Input);
     }
 
     /// <summary>Hides the bubble and brings the small owl back.</summary>
@@ -168,6 +172,7 @@ public partial class MainWindow
     {
         if (!_popupOpen || _popup is null) return;
         _popupOpen = false;
+        InputLayer.BeginClose(_popup);
         void Done()
         {
             _popup.Visibility = Visibility.Collapsed;

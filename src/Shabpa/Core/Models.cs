@@ -49,6 +49,7 @@ public sealed class EnergyDay
     public double ActiveWh { get; set; }
     public double IdleWh { get; set; }
     public double MeasuredSeconds { get; set; }
+    public EnergySource GpuSources { get; set; }
 
     public double TotalWh => GamingWh + ActiveWh + IdleWh;
 }
@@ -176,6 +177,8 @@ public sealed class Settings
     public bool ShowSideWatts { get; set; } = true;
     /// <summary>Bidar lives on his own: breathes, blinks, looks about, dozes, reacts to the app and sometimes flies to another free corner.</summary>
     public bool BidarIdleLife { get; set; } = true;
+    public bool DesktopBoofiEnabled { get; set; }
+    public bool DesktopBoofiOffered { get; set; }
 }
 
 public sealed class AppState

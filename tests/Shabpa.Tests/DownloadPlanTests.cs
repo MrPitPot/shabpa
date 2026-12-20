@@ -29,7 +29,128 @@ public class DownloadPlanTests
         return (hub, now => method.Invoke(hub, [now]));
     }
 
-    private static readonly LauncherInfo Steam = new() { Key = "steam", Name = "Steam", ExePath = @"C:\steam.exe", Process = "steam" };
+    private static readonly LauncherInfo Other = new() { Key = "epic", Name = "Epic", ExePath = @"C:\epic.exe", Process = "epic" };
+
+    [Fact]
+    public void Upgrade_keeps_the_ordinary_plan_and_ignores_saved_Steam_work()
+    {
+        OnSta(() =>
+        {
+            var temp = Directory.CreateTempSubdirectory("shabpa-upgrade-");
+            try
+            {
+                var store = new Store(temp.FullName);
+                var fixture = Environment.GetEnvironmentVariable("SHABPA_UPGRADE_FIXTURE");
+                if (!string.IsNullOrEmpty(fixture))
+                    File.Copy(fixture, Path.Combine(temp.FullName, "state.json"));
+                else
+                {
+                    var due = DateTime.Now.AddMinutes(5);
+                    store.State.Settings.Theme = "rainglass";
+                    store.State.Settings.DesktopBoofiEnabled = true;
+                    store.State.Rewards.Owned.Add("theme:rainglass");
+                    store.State.DownloadPlans = [
+                        new() { LauncherKey="steam", LauncherName="Steam", SteamMode=SteamPlanMode.ExistingQueue,
+                            NightGames=[], StartAt=due, WakeUp=true, ShutdownAfterVerified=true, ActAtEnd=true },
+                        new() { LauncherKey="epic", LauncherName="Epic Games", StartAt=due.AddMinutes(10),
+                            Action=PowerAction.Sleep, QuietMinutes=7, WakeUp=true }
+                    ];
+                    store.Save();
+                    store.Flush();
+                }
+                store.Load();
+                var hub = new Hub(store, dryRun:true, demo:false);
+                hub.RetireDisabledDownloads();
+                var steam = Assert.Single(hub.State.DownloadPlans, p=>p.LauncherKey=="steam");
+                var normal = Assert.Single(hub.State.DownloadPlans, p=>p.LauncherKey=="epic");
+                Assert.Equal(SteamPlanMode.ExistingQueue,steam.SteamMode);
+                Assert.Empty(steam.NightGames!);
+                Assert.True(steam.Disabled && steam.WakeUp && steam.ActAtEnd && steam.ShutdownAfterVerified);
+                Assert.Equal(normal.StartAt.AddMinutes(-1),hub.NextWakeForDownloads(steam.StartAt.AddMinutes(-4)));
+                void Run(DateTime at) => typeof(Hub).GetMethod("RunDownloadPlans",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(hub,[at]);
+                Run(steam.StartAt);
+                Assert.Null(hub.State.ActiveRule);
+                Assert.Null(steam.StartedAt);
+                Assert.False(hub.CountdownActive);
+                Run(normal.StartAt);
+                Assert.Equal(PlanState.Running,normal.State);
+                Assert.Equal(PowerAction.Sleep,hub.State.ActiveRule!.Action);
+                Assert.Equal(7,hub.State.ActiveRule.HoldMinutes);
+                Assert.Null(hub.NextWakeForDownloads(normal.StartAt));
+                hub.DeactivateRule();
+                Run(normal.StartAt.AddSeconds(1));
+                Assert.Same(steam,Assert.Single(hub.State.DownloadPlans));
+                Assert.Equal(PlanState.Waiting,steam.State);
+                Assert.Null(steam.StartedAt);
+                Assert.False(hub.CountdownActive);
+                Assert.Empty(Assert.IsType<DryRunPowerExecutor>(hub.Executor).Executed);
+                store.Flush();
+                store.Load();
+                Assert.Equal("rainglass",store.State.Settings.Theme);
+                Assert.True(store.State.Settings.DesktopBoofiEnabled);
+                Assert.Contains("theme:rainglass",store.State.Rewards.Owned);
+                Assert.True(Assert.Single(store.State.DownloadPlans).Disabled);
+            }
+            finally { temp.Delete(true); }
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Retire_only_the_matching_old_traffic_rule(bool matching)
+    {
+        OnSta(() =>
+        {
+            var (hub, run) = NewHub();
+            var old = new DownloadPlan { LauncherKey="steam", State=PlanState.Running, ActAtEnd=true,
+                EndAt=DateTime.Now.AddMinutes(-1), StartedAt=DateTime.Now.AddHours(-1) };
+            hub.State.DownloadPlans.Add(old);
+            var active = new Rule { Kind=RuleKind.Network, ThresholdMbps=matching ? .2 : 5,
+                Action=PowerAction.Shutdown, WaitForStart=true, HoldMinutes=10, ExceptRecording=false };
+            hub.State.ActiveRule = active;
+            hub.RetireDisabledDownloads();
+            run(DateTime.Now);
+            Assert.Null(old.StartedAt);
+            Assert.Null(old.EndAt);
+            Assert.False(hub.CountdownActive);
+            Assert.Empty(Assert.IsType<DryRunPowerExecutor>(hub.Executor).Executed);
+            if (matching) Assert.Null(hub.State.ActiveRule);
+            else Assert.Same(active,hub.State.ActiveRule);
+        });
+    }
+
+    [Fact]
+    public void SteamNeverUsesQuietTrafficOrClicksToStart()
+    {
+        OnSta(() =>
+        {
+            var (hub, run) = NewHub();
+            var legacy = new DownloadPlan { LauncherKey="steam", StartAt=DateTime.Now.AddSeconds(-1) };
+            Assert.False(hub.AddDownloadPlan(legacy));
+            Assert.False(hub.AddDownloadPlan(new DownloadPlan { LauncherKey="Steam", OpenOnly=true }));
+            Assert.False(hub.AddDownloadPlan(new DownloadPlan { LauncherKey="manual", ExePath=@"C:\Steam\Steam.exe", OpenOnly=true }));
+            hub.State.DownloadPlans.Add(legacy);
+            run(DateTime.Now);
+            Assert.Null(hub.State.ActiveRule);
+            var night = new DownloadPlan { LauncherKey="steam", SteamMode=SteamPlanMode.ExistingQueue,
+                NightGames=[], ShutdownAfterVerified=true, StartAt=DateTime.Now.AddMinutes(2) };
+            Assert.False(hub.AddDownloadPlan(night));
+            night.OpenOnly = true;
+            Assert.False(hub.AddDownloadPlan(night));
+            night.WakeUp = true;
+            hub.State.DownloadPlans.Add(night);
+            Assert.Null(hub.NextWakeForDownloads(DateTime.Now));
+            run(night.StartAt);
+            Assert.Equal(2, hub.State.DownloadPlans.Count);
+            Assert.All(hub.State.DownloadPlans, p=>Assert.Null(p.StartedAt));
+            Assert.False(hub.CountdownActive);
+            Assert.False(hub.AddDownloadPlan(new DownloadPlan { NightGames=[new(7,"Old",1,2)] }));
+            Assert.False(hub.AddDownloadPlan(new LauncherInfo { Key="STEAM" }, DateTime.Now,PowerAction.Sleep,5));
+            Assert.Null(hub.State.ActiveRule);
+        });
+    }
 
     [Fact]
     public void Due_plan_starts_the_download_rule_and_clears_when_the_rule_ends()
@@ -38,8 +159,8 @@ public class DownloadPlanTests
         {
             var (hub, run) = NewHub();
             var due = DateTime.Now.AddSeconds(-5);
-            Assert.True(hub.AddDownloadPlan(Steam, due, PowerAction.Shutdown, 12));
-            Assert.False(hub.AddDownloadPlan(Steam, due, PowerAction.Shutdown, 12)); // same plan twice
+            Assert.True(hub.AddDownloadPlan(Other, due, PowerAction.Shutdown, 12));
+            Assert.False(hub.AddDownloadPlan(Other, due, PowerAction.Shutdown, 12)); // same plan twice
 
             run(due.AddSeconds(-1)); // not due yet: nothing
             Assert.Null(hub.State.ActiveRule);
@@ -67,7 +188,7 @@ public class DownloadPlanTests
         OnSta(() =>
         {
             var (hub, run) = NewHub();
-            hub.AddDownloadPlan(Steam, DateTime.Now.AddMinutes(-20), PowerAction.Shutdown, 10);
+            hub.AddDownloadPlan(Other, DateTime.Now.AddMinutes(-20), PowerAction.Shutdown, 10);
             run(DateTime.Now);
             Assert.Empty(hub.State.DownloadPlans);
             Assert.Null(hub.State.ActiveRule);
@@ -81,7 +202,7 @@ public class DownloadPlanTests
         {
             var (hub, run) = NewHub();
             hub.ActivateRule(new Rule { Kind = RuleKind.Load, Action = PowerAction.Sleep });
-            hub.AddDownloadPlan(Steam, DateTime.Now.AddSeconds(-1), PowerAction.Shutdown, 10);
+            hub.AddDownloadPlan(Other, DateTime.Now.AddSeconds(-1), PowerAction.Shutdown, 10);
             run(DateTime.Now);
             Assert.Equal(RuleKind.Load, hub.State.ActiveRule!.Kind);
             Assert.Equal(PlanState.Waiting, Assert.Single(hub.State.DownloadPlans).State);
@@ -94,7 +215,7 @@ public class DownloadPlanTests
         OnSta(() =>
         {
             var (hub, run) = NewHub();
-            hub.AddDownloadPlan(Steam, DateTime.Now.AddSeconds(-1), PowerAction.Shutdown, 10);
+            hub.AddDownloadPlan(Other, DateTime.Now.AddSeconds(-1), PowerAction.Shutdown, 10);
             run(DateTime.Now);
             Assert.NotNull(hub.State.ActiveRule);
             hub.RemoveDownloadPlan(hub.State.DownloadPlans[0].Id);
@@ -112,7 +233,7 @@ public class DownloadPlanTests
             var due = DateTime.Now.AddSeconds(-2);
             Assert.True(hub.AddDownloadPlan(new DownloadPlan
             {
-                LauncherKey = "epic", LauncherName = "Epic", ExePath = @"C:\steam.exe", StartAt = due,
+                LauncherKey = "epic", LauncherName = "Epic", ExePath = @"C:\epic.exe", StartAt = due,
                 RepeatDays = [.. Enum.GetValues<DayOfWeek>()], ThresholdMbps = 3, QuietMinutes = 7,
             }));
             run(DateTime.Now);

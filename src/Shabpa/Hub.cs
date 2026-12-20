@@ -105,11 +105,13 @@ public sealed partial class Hub
         Sensors = new SensorHub(() => Settings);
         Traffic = new TrafficMeter(_resolver.Resolve);
         Ping = new PingMeter(() => Settings.PingHost);
-        Telemetry = new Telemetry(() => Sensors.Latest, () => Ping.Samples);
+        Telemetry = new Telemetry(() => Sensors.Latest, () => Ping.Latest);
         Rgb = new RgbService(() => Settings, () => Telemetry.Latest.CpuTempC, () => Snapshot.CpuLoad, () => Snapshot.GameRunning);
         Telemetry.UseBoardSensors = Settings.Overlay.BoardSensors && !demo;
         if (!demo) GpuProbe.PrefetchCard();
         Telemetry.LogWhileGameAlive = Settings.GameLog && !demo;
+        Telemetry.SidebarPowerDemand = () => WindowShown && Settings.ShowSideWatts;
+        Sensors.ReadEnergyPower = () => Telemetry.Channels;
         Sensors.InteractiveCheck = () => WindowShown || Telemetry.HasDemand;
         GameLog = new GameLogStore(Store.Folder, readOnly: store.ReadOnly || demo);
         PowerModel.Sanitize(Settings);
@@ -158,7 +160,7 @@ public sealed partial class Hub
 
     private void OnPowerSample(TelemetrySample t)
     {
-        if (t.Gpu.PowerW is not { } watts || t.Gpu.LoadPercent is not { } load) return;
+        if (!Sensors.SingleAdapter || EnergyPower.Fresh(null, Telemetry.EnergyReading, Environment.TickCount64) is not { Watts: var watts } || t.Gpu.LoadPercent is not { } load) return;
         var dispatcher = Application.Current?.Dispatcher;
         dispatcher?.BeginInvoke(() =>
         {
@@ -222,12 +224,31 @@ public sealed partial class Hub
 
     internal static bool WantsRgbAtStart(Settings settings, bool dryRun, bool demo, bool tabOff) => !dryRun && !demo && settings.Rgb.Enabled && !tabOff;
 
+    // 3.20.5 saved a running download's traffic rule separately. Retire
+    // it once, before the rule engine starts. Keep ordinary plans and settings.
+    internal void RetireDisabledDownloads()
+    {
+        var running = State.DownloadPlans.Where(p => p.Disabled && p.State == PlanState.Running).ToList();
+        if (running.Count == 0) return;
+        if (State.ActiveRule is { Kind: RuleKind.Network, WaitForStart: true, Upload: false } rule &&
+            running.Any(p => !p.OpenOnly && rule.Action == p.Action && rule.HoldMinutes == p.QuietMinutes &&
+                (rule.ThresholdMbps == p.ThresholdMbps || rule.ThresholdMbps == Math.Min(.2, p.ThresholdMbps))))
+            State.ActiveRule = null;
+        foreach (var plan in running)
+        {
+            plan.State = PlanState.Waiting;
+            plan.StartedAt = plan.EndAt = null;
+        }
+        Store.Save();
+    }
+
     public void Start()
     {
         PrimeBirthday();
         StartPower();
         StartVoiceIfWanted();
         StartRgbIfWanted();
+        RetireDisabledDownloads();
         if (State.ActiveRule is { } rule) Engine.Activate(rule);
 
         // Whatever came due while Shabpa was not running (PC off or asleep) is gone, not "late": a PC that
@@ -266,12 +287,15 @@ public sealed partial class Hub
         // pile up in its queue and then all run back to back, which is how one short stall turns into a long one.
         Sensors.Updated += s =>
         {
-            Volatile.Write(ref _pendingSensors, s);
-            if (Interlocked.Exchange(ref _sensorsQueued, 1) == 1) return;
-            Application.Current?.Dispatcher.BeginInvoke(() =>
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || !_pendingSensors.Offer(s)) return;
+            var sent = Stopwatch.GetTimestamp();
+            dispatcher.BeginInvoke(() =>
             {
-                Interlocked.Exchange(ref _sensorsQueued, 0);
-                if (Volatile.Read(ref _pendingSensors) is { } latest) OnSensors(latest);
+                var latest = _pendingSensors.Take();
+                if (latest == null || Volatile.Read(ref _down)) return;
+                PageTiming.Record("sensor dispatcher delay", Stopwatch.GetElapsedTime(sent).TotalMilliseconds);
+                OnSensors(latest);
             });
         };
         Sensors.Start();
@@ -415,20 +439,31 @@ public sealed partial class Hub
         if (now - _lastSave > TimeSpan.FromMinutes(1))
         {
             _lastSave = now;
+            var saveStart = Stopwatch.GetTimestamp();
+            var saveBytes = GC.GetAllocatedBytesForCurrentThread();
+            var savePause = GC.GetTotalPauseDuration();
             // On the UI thread on purpose: everything that mutates the state lives here too.
             Store.Save();
+            PageTiming.Record("periodic state save", Stopwatch.GetElapsedTime(saveStart).TotalMilliseconds);
+            TrayTrace.Signal($"state-save bytes={GC.GetAllocatedBytesForCurrentThread() - saveBytes} gc-ms={(long)(GC.GetTotalPauseDuration() - savePause).TotalMilliseconds}");
             if (!Store.ReadOnly && !Demo) Usage.Save(UsageFile, background: true);
         }
         Second?.Invoke();
     }
 
-    private SensorSnapshot? _pendingSensors;
-    private int _sensorsQueued;
+    private readonly LatestSample<SensorSnapshot> _pendingSensors = new();
 
     private void OnSensors(SensorSnapshot s)
     {
         if (!Demo) Energy.Add(s);
-        UpdateNet(s);
+        var netStart = Stopwatch.GetTimestamp();
+        var prior = TrayTrace.NetworkStage;
+        try { UpdateNet(s); }
+        finally
+        {
+            TrayTrace.NetworkStage = prior;
+            PageTiming.Record("sensor network UI", Stopwatch.GetElapsedTime(netStart).TotalMilliseconds);
+        }
         UpdateMemory();
         var rule = Engine.Rule;
         var status = Engine.Evaluate(s, s.Time);
@@ -530,14 +565,19 @@ public sealed partial class Hub
         }
         else if (_net is not null)
         {
+            TrayTrace.NetworkStage = "snapshot";
             Apps = Traffic.Snapshot(seconds, s.Time);
+            TrayTrace.NetworkStage = "export";
             State.NetUsage = Traffic.Export();
+            TrayTrace.NetworkStage = "usage";
             Usage.Update(s.Time, Apps);
         }
 
         // the game that is still running counts for the speed guard even while another window is in front (alt-tab to voice chat): the limiter used to stop and start again at every alt-tab
         GameProcess = s.GameProcess.Length > 0 ? s.GameProcess : s.GameKey;
+        TrayTrace.NetworkStage = "plan";
         Replan();
+        TrayTrace.NetworkStage = "subscribers";
         NetTick?.Invoke();
     }
 
@@ -1221,7 +1261,7 @@ public sealed partial class Hub
         }
 
         // keep the PC awake around a scheduled download, and wake it up for the next one
-        var soon = !TabOff("download") && State.DownloadPlans.Any(p => p.State == PlanState.Running || (p.State == PlanState.Waiting && Math.Abs((p.StartAt - now).TotalMinutes) < 3));
+        var soon = !TabOff("download") && State.DownloadPlans.Any(p => !p.Disabled && (p.State == PlanState.Running || (p.State == PlanState.Waiting && Math.Abs((p.StartAt - now).TotalMinutes) < 3)));
         if (soon != _holdingAwake)
         {
             _holdingAwake = soon;
@@ -1241,7 +1281,7 @@ public sealed partial class Hub
         DateTime? best = null;
         foreach (var plan in State.DownloadPlans)
         {
-            if (plan.State != PlanState.Waiting || !plan.WakeUp) continue;
+            if (plan.Disabled || plan.State != PlanState.Waiting || !plan.WakeUp) continue;
             var at = plan.StartAt.AddMinutes(-1);
             if (at <= now.AddSeconds(5)) continue;
             if (best is null || at < best) best = at;
@@ -1254,6 +1294,7 @@ public sealed partial class Hub
     /// <summary>False when the same launcher is already planned for that minute.</summary>
     public bool AddDownloadPlan(LauncherInfo launcher, DateTime at, PowerAction action, int quietMinutes)
     {
+        if (DownloadPlan.IsSteam(launcher.Key,launcher.ExePath)) return false;
         if (State.DownloadPlans.Any(p => p.LauncherKey == launcher.Key && Math.Abs((p.StartAt - at).TotalMinutes) < 1)) return false;
         State.DownloadPlans.Add(new DownloadPlan
         {
@@ -1268,6 +1309,7 @@ public sealed partial class Hub
     /// <summary>Adds a fully customised plan (repeat days, thresholds, open-only…). False when an identical one exists.</summary>
     public bool AddDownloadPlan(DownloadPlan plan)
     {
+        if (plan.Disabled) return false;
         if (State.DownloadPlans.Any(p => p.LauncherKey == plan.LauncherKey && Math.Abs((p.StartAt - plan.StartAt).TotalMinutes) < 1)) return false;
         State.DownloadPlans.Add(plan);
         Store.Save();
@@ -1302,6 +1344,7 @@ public sealed partial class Hub
 
     public void RemoveMacro(string key)
     {
+        if (key == "steam" && _steamRun != null) _macroRun?.Cancel();
         State.Macros.RemoveAll(m => m.LauncherKey == key);
         Store.Save();
         Changed?.Invoke();
@@ -1312,7 +1355,7 @@ public sealed partial class Hub
     public bool StartMacroLesson(LauncherInfo launcher, Action<int> done)
     {
         if (MacroBusy) return false;
-        var recorder = new MacroRecorder(launcher.Key);
+        var recorder = new MacroRecorder(launcher.Key, launcher.Key == "steam" ? launcher.ExePath : "");
         if (!recorder.Start()) return false;
         _recorder = recorder;
         var banner = new MacroBanner(recording: true);
@@ -1348,8 +1391,10 @@ public sealed partial class Hub
 
     /// <summary>Repeats a taught lesson on another thread, with the quiet bar on top and Esc to stop.
     /// <paramref name="auto"/>: started by a plan (the launcher was just opened, so its window may take a while).</summary>
+    private Guid? _steamRun;
     public void PlayMacro(LauncherMacro macro, string name, bool auto, Action<MacroOutcome>? done = null)
     {
+        if (DownloadPlan.IsSteam(macro.LauncherKey, null) && (!auto || _steamRun == null || !macro.MatchesSteam(macro.SteamClient, macro.LessonId))) return;
         if (_macroRun is not null) return;
         var cts = new CancellationTokenSource();
         _macroRun = cts;
@@ -1380,8 +1425,9 @@ public sealed partial class Hub
     {
         var plan = State.DownloadPlans.FirstOrDefault(p => p.Id == id);
         if (plan is null) return;
+        if (_steamRun == id) _macroRun?.Cancel();
         State.DownloadPlans.Remove(plan);
-        if (plan.State == PlanState.Running && State.ActiveRule is not null) DeactivateRule();
+        if (!plan.Disabled && plan.State == PlanState.Running && State.ActiveRule is not null) DeactivateRule();
         Store.Save();
         Changed?.Invoke();
     }
@@ -1391,9 +1437,19 @@ public sealed partial class Hub
         if (TabOff("download")) return;
         foreach (var plan in State.DownloadPlans.ToList())
         {
+            if (plan.Disabled) continue;
             if (plan.State == PlanState.Waiting)
             {
                 if (now < plan.StartAt) continue;
+                if (_steamRun == plan.Id) continue;
+                var steamLesson = plan.TaughtSteam ? MacroFor(plan.LauncherKey) : null;
+                if (plan.TaughtSteam && (DryRun || Demo || steamLesson?.MatchesSteam(plan.ExePath, plan.SteamLesson) != true))
+                {
+                    EndPlan(plan, now);
+                    Notify("Steam", L.T("ضبط تغییر کرده یا در دسترس نیست. زمان‌بندی را دوباره ذخیره کنید.", "Recording changed or unavailable. Save a new schedule."));
+                    continue;
+                }
+                if (plan.TaughtSteam && MacroBusy) continue;
                 // Missed (PC off or asleep, or something else kept it busy for minutes): do not start late.
                 if (now - plan.StartAt > TimeSpan.FromMinutes(3))
                 {
@@ -1428,16 +1484,31 @@ public sealed partial class Hub
                         continue;
                     }
                 }
+                if (steamLesson != null)
+                {
+                    _steamRun = plan.Id;
+                    PlayMacro(steamLesson, plan.LauncherName, true, result =>
+                    {
+                        _steamRun = null;
+                        if (!State.DownloadPlans.Contains(plan)) return;
+                        var after = DateTime.Now;
+                        if (result != MacroOutcome.Done || State.ActiveRule != null || CountdownActive ||
+                            MacroFor(plan.LauncherKey)?.MatchesSteam(plan.ExePath, plan.SteamLesson) != true ||
+                            DownloadPlan.EndAfter(plan.StartAt, plan.EndMinute) is { } deadline && after >= deadline)
+                            EndPlan(plan, after);
+                        else Watch(after);
+                    });
+                    continue;
+                }
                 var taught = plan.UseMacro && !plan.OpenOnly ? State.Macros.FirstOrDefault(m => m.LauncherKey == plan.LauncherKey && m.Steps.Count > 0) : null;
                 if (!DryRun && taught is not null)
                 {
                     // The person showed what to click: that wins over the built-in help.
                     PlayMacro(taught, plan.LauncherName, auto: true);
                 }
-                else if (!DryRun && plan.LauncherKey is "steam" or "epic" or "riot" && !plan.OpenOnly)
+                else if (!DryRun && plan.LauncherKey is "epic" or "riot" && !plan.OpenOnly)
                 {
                     // A paused queue ignores the launcher being opened; press its resume button like a person would.
-                    var steamFolder = System.IO.Path.GetDirectoryName(plan.ExePath) ?? "";
                     var name = plan.LauncherName;
                     var key = plan.LauncherKey;
                     Task.Run(() =>
@@ -1450,7 +1521,6 @@ public sealed partial class Hub
                         }
                         var outcome = key switch
                         {
-                            "steam" => SteamResume.Run(() => SteamResume.LogShowsDownload(steamFolder, DateTime.Now)),
                             "epic" => EpicResume.Run(),
                             _ => RiotResume.Run(),
                         };
@@ -1480,19 +1550,22 @@ public sealed partial class Hub
                     Notify(L.T("دانلود زمان‌بندی‌شده", "Scheduled download"), L.T($"«{plan.LauncherName}» باز شد.", $"“{plan.LauncherName}” was opened."));
                     continue;
                 }
+                Watch(now);
+                void Watch(DateTime startedAt)
+                {
                 plan.State = PlanState.Running;
-                plan.StartedAt = now;
+                plan.StartedAt = startedAt;
                 plan.EndAt = DownloadPlan.EndAfter(plan.StartAt, plan.EndMinute);
                 ActivateRule(new Rule
                 {
                     Kind = RuleKind.Network, Upload = false, WaitForStart = true,
-                    // Steam is often limited to a few hundred KB/s by its own setting; a 1 Mbit line would call that "quiet".
-                    ThresholdMbps = plan.LauncherKey == "steam" ? Math.Min(plan.ThresholdMbps, 0.2) : plan.ThresholdMbps,
+                    ThresholdMbps = plan.ThresholdMbps,
                     HoldMinutes = plan.QuietMinutes, ExceptRecording = false, ExceptGame = false, Action = plan.Action,
                 });
                 Notify(L.T("دانلود زمان‌بندی‌شده", "Scheduled download"),
                     L.T($"«{plan.LauncherName}» باز شد. وقتی دانلود تموم بشه، «{Fa.ActionName(plan.Action)}» انجام می‌شه.",
                         $"“{plan.LauncherName}” was opened. “{Fa.ActionName(plan.Action)}” runs when the download ends."));
+                }
             }
             else
             {
@@ -2052,7 +2125,7 @@ public sealed partial class Hub
         var lines = new List<string>
         {
             L.T("🖥 سیستم روشنه", "🖥 The PC is on"),
-            L.T($"⚡ مصرف: {Fa.N(s.TotalWatts, 0)} وات", $"⚡ Power: {Fa.N(s.TotalWatts, 0)} W"),
+            L.T("توان کل سیستم ناموجود", "System power unavailable"),
             L.T($"⬇️ {Fa.Speed(s.DownMbps)}  ⬆️ {Fa.Speed(s.UpMbps)} مگابیت", $"⬇️ {Fa.Speed(s.DownMbps)}  ⬆️ {Fa.Speed(s.UpMbps)} Mbit"),
             L.T($"🧠 پردازنده {Fa.N(s.CpuLoad, 0)}٪ · گرافیک {Fa.N(s.GpuLoad, 0)}٪", $"🧠 CPU {Fa.N(s.CpuLoad, 0)}% · GPU {Fa.N(s.GpuLoad, 0)}%"),
         };
@@ -2118,7 +2191,7 @@ public sealed partial class Hub
         [
             new DownloadPlan
             {
-                LauncherKey = "steam", LauncherName = "Steam", StartAt = now.Date.AddDays(1).AddHours(3), Action = PowerAction.Shutdown,
+                LauncherKey = "epic", LauncherName = "Epic Games", StartAt = now.Date.AddDays(1).AddHours(3), Action = PowerAction.Shutdown,
                 RepeatDays = [DayOfWeek.Friday, DayOfWeek.Saturday],
             },
         ];

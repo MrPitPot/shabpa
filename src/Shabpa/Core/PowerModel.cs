@@ -308,12 +308,12 @@ public static class PowerModel
     {
         var ceiling = Math.Max(Math.Max(s.Power.DetGpuMax, s.GpuMaxWatts), 50);
         if (!PowerLearner.Observe(s.Power.Learn, gpuWatts, gpuLoad, ceiling, now, window)) return false;
-        // a finished stretch of real work taught a new peak: remember it, and never keep a maximum below what the card was seen to draw
-        // (this also raises a value that was typed by hand: a maximum under the observed draw is simply wrong)
+        // Retain the observed peak for automatic estimates.
+        // Keep the observation as a recommendation when the owner set a manual limit.
         if (s.Power.Learn.Peaks.Count > 0 && s.Power.Learn.Peaks[^1] is var peak && peak > s.Power.SeenPeak && peak <= MaxWatts)
         {
             s.Power.SeenPeak = Math.Round(peak);
-            if (s.Power.SeenPeak > s.GpuMaxWatts)
+            if (!s.Power.GpuMaxManual && s.Power.SeenPeak > s.GpuMaxWatts)
             {
                 s.GpuMaxWatts = s.Power.SeenPeak;
                 s.Power.GpuMaxManual = false;

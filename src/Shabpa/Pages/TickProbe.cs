@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -61,3 +62,5 @@ internal static class TickProbe
         Application.Current.Shutdown(0);
     }
 }
+
+#endif

@@ -32,7 +32,7 @@ public static class PageTiming
                 slow = true;
             }
         }
-        if (slow) Log.Write($"slow ui step: {step} took {ms:0} ms");
+        if (slow) Log.Diagnostic($"slow ui step: {step} took {ms:0} ms");
     }
 
     public static void Reset()

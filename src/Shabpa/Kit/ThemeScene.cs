@@ -9,7 +9,7 @@ using Shabpa.Core;
 namespace Shabpa.Kit;
 
 /// <summary>The slow animated backdrop of a premium theme: a painted plate with a few dozen small sprites over it (see ThemeScene.Art.cs
-/// and tools/theme-art). It lies behind the pages, never takes the mouse, moves its sprites only by transforms and opacity (no effects,
+/// and tools/theme-art), or a local, muted video for Rain. It lies behind the pages, never takes the mouse, moves its sprites only by transforms and opacity (no effects,
 /// no per-frame code) and stands still when animations are off or the window is hidden. Layout is rebuilt (after a short pause) when the window is resized.</summary>
 public sealed partial class ThemeScene : Canvas
 {
@@ -61,6 +61,7 @@ public sealed partial class ThemeScene : Canvas
             _needsLayout = true;
             QueueBuild(260);
         };
+        _rainCheck.Tick += CheckRain;
         _motionWatch.Tick += (_, _) => CheckMotionPreferences();
         IsVisibleChanged += (_, _) => Refresh();
         Loaded += OnLoaded;
@@ -77,6 +78,7 @@ public sealed partial class ThemeScene : Canvas
             controller.Remove();
         }
         _animations.Clear();
+        ReleaseRain();
         _playing = false;
         Children.Clear();
     }
@@ -92,6 +94,8 @@ public sealed partial class ThemeScene : Canvas
     {
         if (_playing == playing) return;
         _playing = playing;
+        Shabpa.Core.TrayTrace.Signal(playing ? "scene-resume" : "scene-pause");
+        if (_scene == Scene.Rain) RainTransport(playing);
         foreach (var (_, _, controller) in _animations)
         {
             if (playing) controller.Resume();
@@ -113,6 +117,12 @@ public sealed partial class ThemeScene : Canvas
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _host = Window.GetWindow(this);
+        if (_scene == Scene.Rain && Hub.I is { } hub)
+        {
+            _rainHub = hub;
+            _inGame = hub.Snapshot.GameRunning;
+            hub.Tick += RainGameChanged;
+        }
         if (_host is { } window)
         {
             window.Activated += OnHostChanged;
@@ -124,6 +134,7 @@ public sealed partial class ThemeScene : Canvas
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_rainHub != null) { _rainHub.Tick -= RainGameChanged; _rainHub = null; }
         if (_host is { } window)
         {
             window.Activated -= OnHostChanged;
@@ -173,20 +184,28 @@ public sealed partial class ThemeScene : Canvas
 
     // Keep the existing clocks while the main window temporarily switches to software.
     private bool WantsAnimatedArt => MotionAllowed && Motion.Enabled && !Motion.ProcessSoftwareRendering;
-    private bool ShouldAnimate => MotionAllowed && Motion.RichEnabled;
+    private bool ShouldAnimate => RestorePolicy.Animate(MotionAllowed, _inGame, _rainFallback,
+        Motion.RichEnabled, _scene == Scene.Rain && Veiled, WantsAnimatedArt,
+        _host is MainWindow { AutomaticRainRecovery: true });
 
     private void Build()
     {
         if (!CanDraw) return;
         double w = ActualWidth, h = ActualHeight;
         if (w < 80 || h < 80) return;
+        if (_scene == Scene.Rain && _rainLayer != null && WantsAnimatedArt == _animateArt)
+        {
+            LayoutRain(w, h);
+            _needsLayout = false;
+            return;
+        }
         var appearing = Children.Count == 0;
         Clear();
         _needsLayout = false;
         _animateArt = WantsAnimatedArt;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var built = Art(w, h);
-        _playing = _animations.Count > 0;
+        var built = _scene == Scene.Rain ? BuildRain(w, h) : Art(w, h);
+        _playing = _rain != null || _animations.Count > 0;
         SetPlaying(ShouldAnimate);
         var took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         PageTiming.Record("scene:" + _scene, took);          // decoding the painting and laying out its sprites runs on the window thread: a slow one is written to the log

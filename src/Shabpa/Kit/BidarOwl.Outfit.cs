@@ -79,15 +79,16 @@ public sealed partial class BidarOwl
             _useOutfit = value;
             if (value)
             {
-                BoofiOutfit.Changed += OnOutfit;
-                Loaded += (_, _) => { RefreshOutfit(); StartOutfitLife(); };
-                Unloaded += (_, _) => { StopOutfitLife(); BoofiOutfit.Changed -= OnOutfit; };
+                Loaded += OutfitLoaded;
+                Unloaded += OutfitUnloaded;
+                if (IsLoaded) OutfitLoaded(this, new RoutedEventArgs());
                 RefreshOutfit();
             }
             else
             {
-                BoofiOutfit.Changed -= OnOutfit;
-                StopOutfitLife();
+                Loaded -= OutfitLoaded;
+                Unloaded -= OutfitUnloaded;
+                OutfitUnloaded(this, new RoutedEventArgs());
                 Dress(new Dictionary<string, string>());
             }
         }
@@ -109,7 +110,25 @@ public sealed partial class BidarOwl
         IdleAct(act);
     }
 
-    private void OnOutfit() => Dispatcher.BeginInvoke(RefreshOutfit);
+    private void OutfitLoaded(object sender, RoutedEventArgs e)
+    {
+        BoofiOutfit.Changed -= OnOutfit;
+        BoofiOutfit.Changed += OnOutfit;
+        RefreshOutfit();
+        StartOutfitLife();
+    }
+
+    private void OutfitUnloaded(object sender, RoutedEventArgs e)
+    {
+        StopOutfitLife();
+        BoofiOutfit.Changed -= OnOutfit;
+    }
+
+    private void OnOutfit()
+    {
+        if (Dispatcher.CheckAccess()) RefreshOutfit();
+        else Dispatcher.BeginInvoke(RefreshOutfit);
+    }
 
     public void RefreshOutfit()
     {
@@ -140,7 +159,8 @@ public sealed partial class BidarOwl
     private void Dress(IReadOnlyDictionary<string, string> worn)
     {
         foreach (var g in new[] { _gBack, _gNeck, _gWatch, _gLantern, _gGlasses, _gHat }) g.Children.Clear();
-        BoofiPart? Get(string slot) => worn.TryGetValue(slot, out var id) ? BoofiCatalog.Find(id) : null;
+        BoofiPart? Get(string slot) => worn.TryGetValue(slot, out var id) && !string.IsNullOrEmpty(id) &&
+            BoofiCatalog.Find(id) is { } part && part.Slot == slot ? part : null;
         _hasHat = Get("hat") is not null; _hasLantern = Get("lantern") is not null; _hasWatch = Get("watch") is not null; _hasGlasses = Get("glasses") is not null;
 
         Characterize(Get("hat")?.Id, Get("glasses")?.Id, Get("neck")?.Id, Get("watch")?.Id, Get("lantern")?.Id);
@@ -169,7 +189,8 @@ public sealed partial class BidarOwl
             if (part.HasBehind && Pic($"{part.Id}_b.png") is { } back)
             {
                 if (slot == "hat") Canvas.SetTop(back, Top + HatDrop(part.Id));
-                _gBack.Children.Add(back);
+                if (slot == "lantern" && _turn != null) _gLantern.Children.Add(back);
+                else _gBack.Children.Add(back);
             }
             if (!part.HasFront || Pic($"{part.Id}.png") is not { } front) continue;
             switch (slot)

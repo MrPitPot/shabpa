@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.IO;
 using System.Text;
 using Shabpa.Core;
@@ -93,3 +94,5 @@ internal static class GroupDProbe
             foreach (var child in All(VisualTreeHelper.GetChild(root, i))) yield return child;
     }
 }
+
+#endif

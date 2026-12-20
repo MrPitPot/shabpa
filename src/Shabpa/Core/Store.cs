@@ -244,17 +244,46 @@ public static class Log
     private static readonly object Gate = new();
     public static string? File { get; set; }
 
+    // Non-critical UI diagnostics only. Crash/exit callers retain the synchronous path.
+    private static readonly System.Threading.Channels.Channel<(string Path, string Line)> Pending =
+        System.Threading.Channels.Channel.CreateBounded<(string, string)>(
+            new System.Threading.Channels.BoundedChannelOptions(256)
+            {
+                SingleReader = true,
+                FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest
+            });
+
+    static Log()
+    {
+        _ = Task.Run(async () =>
+        {
+            await foreach (var item in Pending.Reader.ReadAllAsync()) Append(item.Path, item.Line);
+        });
+    }
+
+    private static string Line(string message) =>
+        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + $" {message}{Environment.NewLine}";
+
+    internal static void Diagnostic(string message)
+    {
+        if (File is { } path) Pending.Writer.TryWrite((path, Line(message)));
+    }
+
     public static void Write(string message)
     {
-        if (File is null) return;
+        if (File is { } path) Append(path, Line(message));
+    }
+
+    private static void Append(string path, string line)
+    {
         lock (Gate)
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(File)!);
-                var info = new FileInfo(File);
-                if (info.Exists && info.Length > 512 * 1024) System.IO.File.Move(File, File + ".old", overwrite: true); // keeps the previous log too, so a stall from last week is still there
-                System.IO.File.AppendAllText(File, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + $" {message}{Environment.NewLine}");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 512 * 1024) System.IO.File.Move(path, path + ".old", overwrite: true);
+                System.IO.File.AppendAllText(path, line);
             }
             catch { /* logging must never throw */ }
         }

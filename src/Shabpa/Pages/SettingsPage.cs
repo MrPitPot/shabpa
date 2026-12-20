@@ -41,6 +41,8 @@ public sealed class SettingsPage : PageBase
     // recorders, backup, notices
     private readonly TextBox RecorderBox = new();
     private readonly HotkeyBox AssistantKeyBox = new();
+    private readonly Switch DesktopBoofiCheck = new();
+    internal void RevealBoofi() => DesktopBoofiCheck.BringIntoView();
     private readonly Switch AssistantDockCheck = new();
     private readonly Switch SideWattsCheck = new();
     private readonly Switch BidarLifeCheck = new();
@@ -162,12 +164,15 @@ public sealed class SettingsPage : PageBase
         behaviourBody.Children.Add(SwitchRow(MinimizedCheck, L.T("همیشه بی‌صدا کنار ساعت باز بشه", "Always start quietly in the tray"), null));
         behaviourBody.Children.Add(K.SettingRow(L.T("کلید فرمان متنی", "Command box shortcut"), AssistantKeyBox,
             hint: L.T("از هر جا پنجره‌ی فرمان رو باز می‌کنه («ساعت ۲ شب خاموش کن»). از منوی کنار ساعت هم باز می‌شه.", "Opens the command box from anywhere (“shut down at 2am”). The tray menu opens it too.")));
+        behaviourBody.Children.Add(SwitchRow(DesktopBoofiCheck, L.T("بوفی روی دسکتاپ", "Desktop Boofi"),
+            L.T("برای میان‌برها راست‌کلیک کن. هنگام تمام‌صفحه بوفی پنهان می‌شه.", "Right-click for shortcuts. Boofi hides in full screen.")));
+        DesktopBoofiCheck.Click += (_, _) => (Application.Current as App)?.SetDesktopBoofi(DesktopBoofiCheck.IsChecked == true);
         behaviourBody.Children.Add(SwitchRow(AssistantDockCheck, L.T("بوفی، جغد گوشه‌ی پنجره", "Boofi the owl in the window corner"),
             L.T("یه جغد کوچولو تو گوشه‌ی همه‌ی صفحه‌هاست؛ کلیکش می‌کنی، فرمان متنی باز می‌شه. خاموشش کنی، کلید میانبر و منوی کنار ساعت هنوز کار می‌کنن.",
                 "A small owl sits in the corner of every page; click it to type a command. Turn it off and the shortcut and the tray menu still work.")));
         AssistantDockCheck.Click += (_, _) => Hub.SetAssistantDock(AssistantDockCheck.IsChecked == true);
-        behaviourBody.Children.Add(SwitchRow(SideWattsCheck, L.T("نمایش وات تخمینی کنار منو", "Show the estimated watts beside the menu"),
-            L.T("عدد وات بالای کارت پایین منوی کناری. خاموشش کنی، «مصرف برق» توی کنترل سیستم هنوز هست.", "The watt number at the top of the card under the side menu. Turn it off and the Energy tab in System control is still there.")));
+        behaviourBody.Children.Add(SwitchRow(SideWattsCheck, L.T("ردیف توان کل سیستم کنار منو", "System power row beside the menu"),
+            L.T("بدون خوانش مستقیم توان کل، خط تیره نشان داده می‌شود.", "A dash indicates there is no direct whole-system reading.")));
         SideWattsCheck.Click += (_, _) => { Hub.Settings.ShowSideWatts = SideWattsCheck.IsChecked == true; Hub.Store.Save(); };
         behaviourBody.Children.Add(SwitchRow(BidarLifeCheck, L.T("زندگی و پرواز جغد", "Idle life & flights"),
             L.T("جغد خودش نفس می‌کشه، پلک می‌زنه، اطراف رو نگاه می‌کنه، چرت می‌زنه، به اتفاق‌های برنامه واکنش نشون می‌ده و گاهی به یه گوشه‌ی خالی دیگه پرواز می‌کنه. وسط بازی، تایپ یا وقتی پنجره پنهونه ساکت می‌مونه؛ با «رم کمتر» یا خاموش بودن انیمیشن‌ها کاملاً ثابته.",
@@ -329,8 +334,8 @@ public sealed class SettingsPage : PageBase
 
         // ---- about ------------------------------------------------------------------------------------
         var (about, aboutBody) = Card(L.T("شب‌پا", "Shabpa"),
-            L.T("ساخته‌ی Mr.PitPot. داده‌هات روی همین سیستم می‌مونن. فقط چیزهایی که خودت روشن می‌کنی به اینترنت وصل می‌شن: بررسی به‌روزرسانی (Codeberg و آینه‌ها)، آب‌وهوا، ربات تلگرام و ارسال تیکت پشتیبانی. صدای میکروفون (نویزگیر) فقط لحظه‌ای توی حافظه پردازش می‌شه و ذخیره نمی‌شه؛ «یادگیری دستی» هم فقط جای کلیک‌های ماوس روی پنجره‌ی لانچر رو نگه می‌داره، نه کلید یا متن.",
-                "Made by Mr.PitPot. Your data stays on this PC. Only what you switch on uses the internet: the update check (Codeberg and mirrors), weather, the Telegram bot and support tickets. Microphone sound (noise suppression) is only processed for a moment in memory and never stored; “Teach by hand” keeps only where you clicked in a launcher window, never keys or text."));
+            L.T("ساخته‌ی Mr.PitPot. داده‌هات روی همین سیستم می‌مونن. فقط چیزهایی که خودت روشن می‌کنی به اینترنت وصل می‌شن: بررسی به‌روزرسانی، آب‌وهوا، ربات تلگرام و ارسال تیکت پشتیبانی. صدای میکروفون (نویزگیر) فقط لحظه‌ای توی حافظه پردازش می‌شه و ذخیره نمی‌شه؛ «یادگیری دستی» هم فقط جای کلیک‌های ماوس روی پنجره‌ی لانچر رو نگه می‌داره، نه کلید یا متن.",
+                "Made by Mr.PitPot. Your data stays on this PC. Only what you switch on uses the internet: the update check, weather, the Telegram bot and support tickets. Microphone sound (noise suppression) is only processed for a moment in memory and never stored; “Teach by hand” keeps only where you clicked in a launcher window, never keys or text."));
         var folder = new Button { Style = St("Btn"), Content = L.T("پوشه‌ی داده‌ها", "Data folder"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
         folder.Click += OnOpenFolder;
         var tour = new Button { Style = St("Btn"), Content = L.T("دیدن دوباره‌ی تور آموزشی", "See the guided tour again"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
@@ -476,6 +481,7 @@ public sealed class SettingsPage : PageBase
         MinimizedCheck.IsChecked = Hub.Settings.StartMinimized;
         ConfirmCheck.IsChecked = Hub.Settings.ConfirmActions;
         AssistantKeyBox.Set(Hub.Settings.AssistantKey);
+        DesktopBoofiCheck.IsChecked = Hub.Settings.DesktopBoofiEnabled;
         AssistantDockCheck.IsChecked = Hub.Settings.ShowAssistantDock;
         SideWattsCheck.IsChecked = Hub.Settings.ShowSideWatts;
         BidarLifeCheck.IsChecked = Hub.Settings.BidarIdleLife;

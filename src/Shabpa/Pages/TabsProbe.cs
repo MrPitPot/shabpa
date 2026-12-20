@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -99,3 +100,5 @@ internal static class TabsProbe
         Application.Current.Shutdown(0);
     }
 }
+
+#endif

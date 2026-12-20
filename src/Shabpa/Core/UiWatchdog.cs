@@ -119,6 +119,7 @@ public static class UiWatchdog
                     switch (action)
                     {
                         case StallAction.Began:
+                            TrayTrace.Stall(silent);
                             Log.Write($"ui stall: window not answering for {silent} ms and counting (page: {Where(page)})");
                             break;
                         case StallAction.Still:

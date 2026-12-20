@@ -104,7 +104,7 @@ public sealed record MetricDef(string Key, string Fa, string En, string Group, s
 /// <summary>One line of the overlay, ready to draw.</summary>
 public sealed record MetricView(string Key, string Label, string Value, string Unit, double? Fraction, int Level)
 {
-    public bool HasValue => Value != "—";
+    public bool HasValue => Value is not ("—" or "–");
 }
 
 public static class OverlayMetrics
@@ -151,7 +151,7 @@ public static class OverlayMetrics
         new("vcore", "ولتاژ Vcore", "Vcore", "board", "V"),
         new("v12", "ولتاژ ۱۲ ولت", "12 V rail", "board", "V"),
 
-        new("ping", "پینگ", "Ping", "net", "ms", true),
+        new("ping", "پینگ مقصد آزمایشی", "Test host ping", "net", "ms", true),
         new("down", "سرعت دانلود", "Download speed", "net", "Mb/s"),
         new("up", "سرعت آپلود", "Upload speed", "net", "Mb/s"),
     ];
@@ -257,7 +257,8 @@ public static class OverlayMetrics
             "systemp" or "sockettemp" or "vrmtemp" or "pchtemp" or "pumprpm" or "sysfanrpm" or "vcore" or "v12"
                 => Make(s.Board is { } b && b.TryGetValue(def.Key, out var bv) ? bv : null, def.Key is "vcore" or "v12" ? 2 : 0,
                     def.Key switch { "pumprpm" or "sysfanrpm" => 4000, "vcore" => 1.8, "v12" => 13, _ => 110 }),
-            "ping" => Make(s.PingMs, 0, 200),
+            "ping" => s.PingMs is >= 0 and <= 1500 ? Make(s.PingMs, 0, 200)
+                : new MetricView("ping", Abbrev("ping"), "–", "", null, 0),
             "down" => Speed(s.DownMbps),
             "up" => Speed(s.UpMbps),
             "clock" => new MetricView("clock", Abbrev(def.Key), s.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture), "", null, 0),

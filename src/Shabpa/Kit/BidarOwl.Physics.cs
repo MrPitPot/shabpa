@@ -69,14 +69,16 @@ public sealed partial class BidarOwl
     /// <summary>Writes every rig transform from the animated numbers and the spring states.</summary>
     private void ApplyRig()
     {
-        _wingL.Angle = WingLTotal;
-        _wingR.Angle = -WingRTotal;
+        var projection = _turn?.Cosine ?? 1;
+        _wingL.Angle = WingLTotal * projection;
+        _wingR.Angle = -WingRTotal * projection;
         _head.Angle = _physOn ? _headS.X : Tilt;
-        _watchFollow.Angle = WingLTotal - 14;
+        _watchFollow.Angle = _wingL.Angle - 14;
         _watchDangle.Angle = (_watchA.X - WingLTotal) * _watchFeel.G;
         var hx = ArmLength * (Math.Sin(WingRTotal * Math.PI / 180) - Math.Sin(14 * Math.PI / 180));
         var hy = ArmLength * (Math.Cos(WingRTotal * Math.PI / 180) - Math.Cos(14 * Math.PI / 180));
         _lanMove.X = hx; _lanMove.Y = hy;
+        _turn?.FollowHand();
         // the lantern is a pendulum hanging from the hand: its angle is a spring pushed by the hand's sideways acceleration
         _lanSwing.Angle = Math.Clamp(_lanPhi.X * _lanFeel.G, -40, 40);
         _hatMove.Y = HatLift + _hatY.X * _hatFeel.G;

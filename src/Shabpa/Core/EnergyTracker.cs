@@ -24,6 +24,8 @@ public sealed class EnergyTracker(List<EnergyDay> days)
     {
         lock (_gate)
         {
+            // Component measurements cannot establish whole-system energy.
+            if (s.PowerDecision != null || s.GpuSource == EnergySource.Model && s.RestWatts.HasValue) { _last = null; return; }
             var prev = _last;
             _last = s.Time;
             if (prev is null) return;
@@ -39,6 +41,9 @@ public sealed class EnergyTracker(List<EnergyDay> days)
                 days.RemoveAll(d => d.Date < date.AddDays(-90));
             }
 
+            if (day.GpuSources == EnergySource.None && (day.MeasuredSeconds > 0 || day.TotalWh > 0))
+                day.GpuSources = EnergySource.Legacy;
+            day.GpuSources |= s.GpuSource;
             var wh = s.TotalWatts * step.TotalHours;
             if (s.GameRunning) day.GamingWh += wh;
             else if (s.IdleSeconds < ActiveWithin.TotalSeconds) day.ActiveWh += wh;

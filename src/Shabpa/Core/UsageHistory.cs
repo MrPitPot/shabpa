@@ -59,6 +59,7 @@ public sealed class UsageHistory
         {
             if (today != _seenDate)
             {
+                if (_days.TryGetValue(today, out var reopened)) _days[today] = CopyDay(reopened);
                 _seen.Clear();
                 _seenDate = today;
             }
@@ -161,23 +162,38 @@ public sealed class UsageHistory
 
     // ---- persistence ------------------------------------------------------------------------------
 
-    /// <summary><paramref name="background"/>: the text is made here and the disk is written by a worker (the once-a-minute save on the window's thread; the save at exit waits for the disk).</summary>
+    // Only the active day mutates. A writer owns its copy and can share the
+    // other days because Update detaches any day it reopens (including clock rollback).
+    private static UsageDay CopyDay(UsageDay d) => new UsageDay
+    {
+        Date = d.Date, HourDown = [.. d.HourDown], HourUp = [.. d.HourUp],
+        Apps = d.Apps.ToDictionary(p => p.Key, p => new UsageApp
+            { Title = p.Value.Title, Down = p.Value.Down, Up = p.Value.Up })
+    };
+
+    private long _requested;
+    // Serialize detached values outside the live-data lock. A delayed periodic writer
+    // must never replace the final exit snapshot.
     public void Save(string file, bool background = false)
     {
-        string json;
-        lock (_gate)
-        {
-            var cutoff = DateOnly.FromDateTime(DateTime.Now).AddDays(-KeepDays);
-            foreach (var old in _days.Keys.Where(d => d < cutoff).ToList()) _days.Remove(old);
-            var export = _days.Values.OrderBy(d => d.Date).Select(Compact).ToList();
-            json = JsonSerializer.Serialize(export, Json);
-        }
+        var request = Interlocked.Increment(ref _requested);
         void Write()
         {
             try
             {
+                if (request != Volatile.Read(ref _requested)) return;
+                List<UsageDay> snapshot;
+                lock (_gate)
+                {
+                    var cutoff = DateOnly.FromDateTime(DateTime.Now).AddDays(-KeepDays);
+                    foreach (var old in _days.Keys.Where(d => d < cutoff).ToList()) _days.Remove(old);
+                    snapshot = _days.Values.Select(d => d.Date == _seenDate ? CopyDay(d) : d).ToList();
+                }
+                if (request != Volatile.Read(ref _requested)) return;
+                var json = JsonSerializer.Serialize(snapshot.OrderBy(d => d.Date).Select(Compact).ToList(), Json);
                 lock (_writeGate)
                 {
+                    if (request != Volatile.Read(ref _requested)) return;
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                     var tmp = file + ".tmp";
                     File.WriteAllText(tmp, json);

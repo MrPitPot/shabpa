@@ -23,12 +23,9 @@ public class SupportTests
     public void Only_https_server_addresses_are_accepted(string value, bool expected) => Assert.Equal(expected, SupportClient.IsValidEndpoint(value));
 
     [Fact]
-    public void A_github_link_carries_the_text_and_a_label_and_stays_short()
+    public void Github_link_is_constant_and_does_not_export_ticket_data()
     {
-        var url = RepoIssue.NewIssueUrl("Overlay is empty", "FPS shows a dash & nothing else", "bug");
-        Assert.StartsWith("https://codeberg.org/MrPitPot/Shabpa_app/issues/new?title=", url);
-        Assert.Contains("FPS%20shows%20a%20dash%20%26%20nothing%20else", url);
-        Assert.True(RepoIssue.NewIssueUrl("t", new string('x', 20000), "idea").Length < 5200);
+        Assert.Equal("https://github.com/MrPitPot/shabpa/issues", RepoIssue.IssuesUrl);
     }
 
     [Fact]

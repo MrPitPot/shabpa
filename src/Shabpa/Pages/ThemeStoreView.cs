@@ -22,6 +22,7 @@ internal sealed class ThemeStoreView : StackPanel
     public ThemeStoreView(Hub hub)
     {
         _hub = hub;
+        if (Ui.BaseTheme.Key == "rainglass") _selected = Ui.BaseTheme.Key;
         Children.Add(_stage);
         Children.Add(_grid);
         Refresh(true);
@@ -83,10 +84,11 @@ internal sealed class ThemeStoreView : StackPanel
         var applied = Ui.BaseTheme.Key == sel.Key;
 
         // the big live preview: the mock-up with the backdrop moving behind it
-        var frame = Mock(sel.Palette, 620, 250);
+        var previewWidth = sel.Scene == Scene.Rain ? 250d * 16 / 9 : 620;
+        var frame = Mock(sel.Palette, previewWidth, 250);
         var host = (Grid)((Border)frame).Child;
         
-        _live = new ThemeScene(sel.Scene) { IsHitTestVisible = false, Width = 620, Height = 250 };
+        _live = new ThemeScene(sel.Scene) { IsHitTestVisible = false, Width = previewWidth, Height = 250 };
         host.Children.Insert(0, _live);
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         frame.Margin = new Thickness(0, 4, 0, 10);

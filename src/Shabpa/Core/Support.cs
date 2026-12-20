@@ -104,22 +104,12 @@ public static class SupportInfo
         ]);
 }
 
-/// <summary>Opens a pre-filled new-issue page on the project's Codeberg repository. Nothing is sent by Shabpa itself; the person
-/// reads the page in the browser and presses the button there.</summary>
+/// <summary>Public navigation only. Never include ticket or profile data.</summary>
 public static class RepoIssue
 {
-    public const string Repo = "MrPitPot/Shabpa_app";
-    public const string IssuesUrl = "https://codeberg.org/" + Repo + "/issues";
-    /// <summary>The second home of the code (a mirror), for a second star.</summary>
-    public const string GitLabUrl = "https://gitlab.com/MrPitPot/shabpa_app";
-
-    public static string NewIssueUrl(string title, string body, string category)
-    {
-        // Long text in a link is cut off by browsers and servers; the page keeps the rest for the person to paste.
-        if (body.Length > 4500) body = body[..4500] + "\n…";
-        var url = $"https://codeberg.org/{Repo}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
-        return url;
-    }
+    public const string Repo = "MrPitPot/shabpa";
+    public const string RepoUrl = "https://github.com/" + Repo;
+    public const string IssuesUrl = RepoUrl + "/issues";
 }
 
 /// <summary>Talks to the owner's support server (see server/support-worker). Disabled until an address is set.</summary>

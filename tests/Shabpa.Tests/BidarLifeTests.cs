@@ -225,7 +225,7 @@ public class BidarBrainTests
         var sleepy = BidarPoses.For(BidarMood.Sleepy);
         Assert.InRange(sleepy.WingL, 0, 20);
         Assert.InRange(sleepy.WingR, 0, 20);
-        var props = new HashSet<string> { "star", "stars", "heart", "z", "?", "!", "magnifier", "clock", "plane", "power", "down", "signal", "shield", "sweat", "confetti" };
+        var props = new HashSet<string> { "star", "stars", "heart", "z", "?", "!", "mad", "magnifier", "clock", "plane", "power", "down", "signal", "shield", "sweat", "confetti" };
         foreach (var mood in Enum.GetValues<BidarMood>())
             if (BidarPoses.For(mood).Fx is { } fx) Assert.Contains(fx, props);
     }

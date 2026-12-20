@@ -12,7 +12,7 @@ public class OverlayModelTests
         var metrics = OverlayMetrics.Build(sample, ["fps", "gpu", "hotspot", "gpupower", "ping"]);
         Assert.Equal(["fps", "gpu", "hotspot", "gpupower", "ping"], metrics.Select(m => m.Key)); // nothing jumps off the list
         Assert.Equal("—", metrics.Single(m => m.Key == "hotspot").Value);
-        Assert.Equal("—", metrics.Single(m => m.Key == "ping").Value);
+        Assert.Equal("–", metrics.Single(m => m.Key == "ping").Value);
     }
 
     [Fact]

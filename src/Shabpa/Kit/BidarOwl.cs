@@ -149,6 +149,13 @@ public sealed partial class BidarOwl : Decorator
         };
     }
 
+    private readonly Path _backFeathers = new() {
+        Data = G("M30,63 Q37,71 43,68 M44,71 Q50,77 56,71 M57,68 Q63,71 70,63 M40,84 Q45,90 50,87 Q55,90 60,84"),
+        Stroke = WingLine, StrokeThickness = 1.8, Visibility = Visibility.Hidden, IsHitTestVisible = false
+    };
+    private readonly Path _moon;
+    private readonly List<UIElement> _chestMarks = [];
+
     public BidarOwl()
     {
         SnapsToDevicePixels = false;
@@ -235,6 +242,10 @@ public sealed partial class BidarOwl : Decorator
         head.Children.Add(_mouth);
         head.Children.Add(new Path { Data = G("M46,61.5 L54,61.5 L50,67 Z"), Fill = Orange, StrokeLineJoin = PenLineJoin.Round });
         head.Children.Add(new Path { Data = G("M47.5,67 L52.5,67 L50,70.4 Z"), Fill = Orange, RenderTransform = _lowerBeak });
+        // Keep the original cap, silhouette, wings and plumage visible when his back is turned.
+        _moon = moon;
+        _chestMarks.AddRange(root.Children.Cast<UIElement>().Skip(4).Take(2));
+        root.Children.Add(_backFeathers);
         AttachOutfit(root, head, hat);
         root.Children.Add(head);
         _vector = root;
@@ -449,9 +460,10 @@ public sealed partial class BidarOwl : Decorator
     {
         _fxHeart.Visibility = fx == "heart" ? Visibility.Visible : Visibility.Collapsed;
         _fxStar.Visibility = fx is "star" or "stars" ? Visibility.Visible : Visibility.Collapsed;
-        _fxText.Visibility = fx is "z" or "?" or "!" ? Visibility.Visible : Visibility.Collapsed;
+        _fxText.Visibility = fx is "z" or "?" or "!" or "mad" ? Visibility.Visible : Visibility.Collapsed;
         foreach (var prop in _props) prop.Value.Visibility = prop.Key == fx ? Visibility.Visible : Visibility.Collapsed;
         if (fx is "z" or "?" or "!") _fxText.Text = fx;
+        else if (fx == "mad") _fxText.Text = "💢";
         _fx.BeginAnimation(OpacityProperty, null);
         _fxMove.BeginAnimation(TranslateTransform.YProperty, null);
         if (fx is null) { _fx.Opacity = 0; return; }

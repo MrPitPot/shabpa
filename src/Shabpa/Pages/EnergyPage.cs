@@ -12,16 +12,16 @@ public sealed class EnergyPage : PageBase
 {
     private DateTime _lastChart;
     private bool _drawnOnce;
-    private int _ticks;
-    private bool _liveShown, _modesDrawn;
+
+    private bool _modesDrawn;
     private double _totalLast, _costLast;
-    private readonly List<double> _watts = [];
+
 
     // stat cards
     private readonly TextBlock _liveValue = new(), _liveUnit = new(), _liveSub = new();
     private readonly TextBlock _totalValue = new(), _totalUnit = new(), _coverage = new();
     private readonly TextBlock _costValue = new(), _costUnit = new(), _costSub = new();
-    private readonly Sparkline _spark = new() { Height = 34, Margin = new Thickness(0, 8, 0, 0), Line = Res("HueB"), Opacity = 0.8 };
+
     private readonly ProgressBar _meter = new() { Style = St("Bar"), Maximum = 100, Margin = new Thickness(0, 12, 0, 4) };
     private readonly Grid _stats = new() { Margin = new Thickness(-8, -8, -8, 8) };
     private readonly List<FrameworkElement> _statCards = [];
@@ -38,22 +38,33 @@ public sealed class EnergyPage : PageBase
     private readonly Grid _chart = new() { Height = 150, FlowDirection = FlowDirection.LeftToRight };
     private readonly Grid _chartLabels = new() { Height = 20, Margin = new Thickness(0, 8, 0, 0), FlowDirection = FlowDirection.LeftToRight };
     private readonly StackPanel _modes = new();
-    private readonly TextBlock _note = new() { Style = St("Tip"), Margin = new Thickness(4, 0, 4, 8) };
+    private readonly TextBlock _note = new() { Style = St("Tip"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 8) };
 
     public override string PageTitle => L.T("مصرف برق", "Energy use");
     public override string PageSubtitle => L.T("سیستمت چقدر برق می‌کشه و آخر ماه چقدر روی قبض میاد.", "How much power the PC draws and what it adds to the bill.");
 
     public EnergyPage()
     {
+        bool sampling = false;
+        void Sample(bool visible)
+        {
+            if (sampling == visible || Hub.Demo) return;
+            sampling = visible;
+            if (visible) Hub.Telemetry.Acquire(); else Hub.Telemetry.Release();
+        }
+        IsVisibleChanged += (_, _) => Sample(IsLoaded && IsVisible);
+        Loaded += (_, _) => Sample(IsVisible);
+        Unloaded += (_, _) => Sample(false);
         // ---- three stat cards ------------------------------------------------------------------------------------
         for (var i = 0; i < 6; i++) _stats.ColumnDefinitions.Add(new ColumnDefinition());
-        var live = Stat("system-energy", "HueB", L.T("مصرف لحظه‌ای", "Power right now"), _liveValue, _liveUnit, _liveSub, "HueB", live: true);
-        _liveValue.Text = "—";
-        _liveUnit.Text = "W";
-        _liveUnit.FlowDirection = FlowDirection.LeftToRight;
-        ((StackPanel)live.Child).Children.Add(_spark);
+        var live = Stat("system-energy", "HueB", L.T("توان کل سیستم", "System power"), _liveValue, _liveUnit, _liveSub, "HueB", live: false);
+        _liveValue.FontSize = 16;
+        _liveValue.Text = L.T("بدون خوانش مستقیم", "No direct reading");
+        _liveUnit.Visibility = Visibility.Collapsed;
+        var details = new Button { Style = St("Btn"), Content = L.T("جزئیات مصرف برق", "Power details"), Margin = new Thickness(0, 6, 0, 0) };
+        ((StackPanel)live.Child).Children.Add(details);
         SystemArtwork.Apply(live, "energy", .68);
-        var total = Stat("ecg", "HueA", L.T("مصرف ۳۰ روز گذشته", "Last 30 days"), _totalValue, _totalUnit, _coverage, null);
+        var total = Stat("ecg", "HueA", L.T("برآورد ۳۰ روزه", "30-day estimate"), _totalValue, _totalUnit, _coverage, null);
         _totalValue.Text = "—";
         _totalUnit.Text = "kWh";
         _totalUnit.FlowDirection = FlowDirection.LeftToRight;
@@ -108,6 +119,54 @@ public sealed class EnergyPage : PageBase
 
         var root = new StackPanel();
         root.Children.Add(_stats);
+        var panel = new StackPanel { FlowDirection = L.En ? FlowDirection.LeftToRight : FlowDirection.RightToLeft };
+        var box = new GlassCard { Padding = new Thickness(18), Margin = new Thickness(8,0,8,16), Child = panel, Visibility = Visibility.Collapsed };
+        panel.Children.Add(new TextBlock { Style = St("H2"), Text = L.T("جزئیات مصرف برق", "Power details"), TextWrapping = TextWrapping.Wrap });
+        void Row(string label, TextBlock value, string tint)
+        {
+            var grid = new Grid { Margin = new Thickness(0,9,0,4) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2,GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3,GridUnitType.Star) });
+            grid.Children.Add(new TextBlock { Text = label, Style = St("Label"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            value.TextWrapping = TextWrapping.Wrap;
+            value.FontWeight = FontWeights.SemiBold;
+            value.Foreground = Res(tint);
+            value.TextAlignment = L.En ? TextAlignment.Right : TextAlignment.Left;
+            Grid.SetColumn(value,1);
+            grid.Children.Add(value);
+            panel.Children.Add(grid);
+        }
+        Row(L.T("پردازنده", "CPU"), _processor, "HueA");
+        Row(L.T("کارت گرافیک", "Graphics card"), _device, "Text");
+        Row(L.T("توان گرافیک", "GPU power"), _graphics, "HueB");
+        Row(L.T("توان کل سیستم", "System power"), new TextBlock { Text = L.T("بدون خوانش مستقیم", "No direct reading") }, "Muted");
+        _status.Style = St("Label");
+        _status.TextWrapping = TextWrapping.Wrap;
+        panel.Children.Add(new Border { Background = Res("Bg"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12,7,12,7), Margin = new Thickness(0,10,0,8), Child = _status });
+        var tech = new StackPanel();
+        var fold = new Expander { Header = L.T("اطلاعات فنی", "Technical details"), Foreground = Res("Text"), Content = tech };
+        panel.Children.Add(fold);
+        var capture = new Button { Style = St("Btn"), Content = L.T("ثبت نمونه برای کپی", "Capture for copying"), Margin = new Thickness(0,6,0,6) };
+        var saved = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed, MinLines = 4 };
+        tech.Children.Add(capture);
+        tech.Children.Add(saved);
+        void ClearCapture() { saved.Clear(); saved.Visibility = Visibility.Collapsed; }
+        details.Click += (_, _) =>
+        {
+            box.Visibility = box.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            if (box.Visibility == Visibility.Visible) ShowPowerDetails();
+            else { fold.IsExpanded = false; ClearCapture(); }
+        };
+        capture.Click += (_, _) =>
+        {
+            saved.Text = _displayedPower is { } sample ? EnergyPower.Technical(sample, Environment.TickCount64) : "—";
+            saved.Visibility = Visibility.Visible;
+            saved.Focus();
+            saved.SelectAll();
+        };
+        fold.Collapsed += (_, _) => ClearCapture();
+        Unloaded += (_, _) => ClearCapture();
+        root.Children.Add(box);
         root.Children.Add(tariffCard);
         SystemArtwork.Heading(modeBody, "energy", "HueB");
         var charts = new NetBlocks(1260, 2);
@@ -124,12 +183,6 @@ public sealed class EnergyPage : PageBase
         };
         ApplyTariffLayout(true);
 
-        if (Hub.Demo)
-        {
-            var rnd = new Random(11);
-            double w = 140;
-            for (var i = 0; i < 24; i++) _watts.Add(w = Math.Clamp(w + (rnd.NextDouble() - 0.5) * 40, 70, 260));
-        }
     }
 
     /// <summary>One stat card: tinted icon + label, big value with a small unit, a sub line.</summary>
@@ -230,29 +283,40 @@ public sealed class EnergyPage : PageBase
         Refresh();
     }
 
+    private readonly TextBlock _processor = new(), _device = new(), _graphics = new(), _status = new();
+    private SensorSnapshot? _displayedPower;
+    private string _historyNote = "";
+    public override void OnSecond() => ShowPowerDetails();
+    private void ShowPowerDetails()
+    {
+        if (_displayedPower is not { } s) return;
+        long now = Environment.TickCount64;
+        var gpu = EnergyPower.Live(s, now);
+        var missing = L.T("ناموجود", "Unavailable");
+        string Watts(double w) => Fa.N(w,1) + L.T(" وات", " W");
+        var cpu = EnergyPower.CpuValid(s,now) ? Watts(s.CpuWatts) : missing;
+        var graphics = gpu == null ? missing : Watts(gpu.Watts) + " · " + EnergyPower.Caption(gpu.Source,L.En);
+        var summary = L.T($"پردازنده {cpu}  ·  گرافیک {graphics}", $"CPU {cpu}  ·  GPU {graphics}");
+        if (_liveSub.Text != summary) _liveSub.Text = summary;
+
+        _processor.Text = cpu;
+        _graphics.Text = graphics;
+        _device.Text = gpu?.Card is { Length: > 0 } name ? name : missing;
+        var candidate = s.PowerDecision?.Candidate;
+        var state = gpu != null ? L.T("اندازه‌گیری شده", "Measured")
+            : candidate == null ? L.T("حسگر گرافیک در دسترس نیست", "No GPU sensor available")
+            : now - candidate.At > 3000 ? L.T("نمونهٔ گرافیک قدیمی است", "GPU sample expired")
+            : L.T("هویت کارت تأیید نشد", "GPU identity unverified");
+        var age = gpu == null ? "" : L.T($"  ·  {Fa.N((now-gpu.At)/1000d,1)} ثانیه پیش", $"  ·  {(now-gpu.At)/1000d:F1} s ago");
+        _status.Text = state + age + "  ·  " + Fa.Digits(s.Time.ToString("HH:mm:ss"));
+        _status.Foreground = Res(gpu == null ? "Muted" : "Green");
+    }
+
     public override void OnTick(SensorSnapshot s)
     {
-        if (s.TotalWatts <= 0) _liveValue.Text = "—";
-        else if (!_liveShown)
-        {
-            _liveShown = true;
-            PowerUi.Count(_liveValue, 0, s.TotalWatts, v => Fa.N(v, 0));
-        }
-        else _liveValue.Text = Fa.N(s.TotalWatts, 0);
-        _liveSub.Text = L.T($"پردازنده {Fa.N(s.CpuWatts, 0)} · گرافیک {Fa.N(s.GpuWatts, 0)} · بقیه {Fa.N(Hub.Settings.BaseWatts, 0)} وات",
-            $"CPU {Fa.N(s.CpuWatts, 0)} · GPU {Fa.N(s.GpuWatts, 0)} · rest {Fa.N(Hub.Settings.BaseWatts, 0)} W");
-        // the sparkline takes a new point every third tick
-        if (s.TotalWatts > 0 && _ticks++ % 3 == 0)
-        {
-            _watts.Add(s.TotalWatts);
-            if (_watts.Count > 24) _watts.RemoveAt(0);
-            _spark.Set(_watts);
-        }
-        _note.Text = (s.CpuMeasured
-                        ? L.T("توان پردازنده از حسگر خودِ پردازنده خونده می‌شه.", "CPU power is read from the processor's own sensor.")
-                        : L.T("ویندوز روی این سیستم حسگر توان پردازنده رو در اختیار نمی‌ذاره، پس از روی میزان بار تخمین زده می‌شه.", "Windows does not expose a CPU power sensor on this PC, so it is estimated from the load."))
-                    + " " + L.T("توان گرافیک از روی میزان بار و بقیه‌ی قطعات با یه عدد ثابت تخمین زده می‌شن؛ این عددها رو می‌تونی توی «تنظیمات» با سیستم خودت دقیق کنی. مانیتور حساب نشده.",
-                        "GPU power is estimated from its load and everything else with a fixed figure; tune both in Settings. The monitor is not included.");
+        _displayedPower = s;
+        ShowPowerDetails();
+        _note.Text = L.T("این نسخه توان ورودی کل سیستم را از وات‌متر نمی‌خواند. نمودارها و هزینه‌ها مربوط به سابقهٔ قبلی‌اند.", "This version does not read whole-system input power from a meter. Charts and cost reflect previous history.") + _historyNote;
         // Today's bar grows slowly; redrawing once a minute is plenty.
         if (DateTime.Now - _lastChart > TimeSpan.FromMinutes(1)) Refresh();
     }
@@ -261,14 +325,21 @@ public sealed class EnergyPage : PageBase
     {
         _lastChart = DateTime.Now;
         var summary = Hub.Energy.Summarize(DateTime.Now);
+        var sources = summary.Days.Aggregate(EnergySource.None, (all, d) => all |
+            (d.GpuSources == EnergySource.None && d.MeasuredSeconds > 0 ? EnergySource.Legacy : d.GpuSources));
+        _historyNote = sources.HasFlag(EnergySource.Legacy)
+            ? L.T(" تاریخچه شامل برآوردهای قبلی است و بازحساب نشده.", " Includes earlier estimates without recalculation.")
+            : "";
+        if (System.Numerics.BitOperations.PopCount((uint)sources) > 1)
+            _historyNote += L.T(" منابع توان در این دوره متفاوت‌اند.", " Mixed power sources in this period.");
         var tariff = Hub.Settings.Tariff;
 
         PowerUi.Count(_totalValue, _totalLast, summary.TotalKwh, v => Fa.N(v, 1));
         _totalLast = summary.TotalKwh;
         PowerUi.Fill(_meter, Math.Clamp(summary.Coverage * 100, 0, 100));
         _coverage.Text = summary.Coverage < 0.005
-            ? L.T("اندازه‌گیری تازه شروع شده.", "Measurement has only just started.")
-            : L.T($"{Fa.N(summary.Coverage * 100, 0)}٪ این ۳۰ روز اندازه‌گیری شده.", $"{Fa.N(summary.Coverage * 100, 0)}% of these 30 days was measured.");
+            ? L.T("سابقه‌ای ثبت نشده است.", "No recorded history.")
+            : L.T($"{Fa.N(summary.Coverage * 100, 0)}٪ این ۳۰ روز ثبت شده.", $"{Fa.N(summary.Coverage * 100, 0)}% of these 30 days was recorded.");
         var costNow = (double)(long)Math.Round(summary.TotalKwh * tariff);
         PowerUi.Count(_costValue, _costLast, costNow, v => Fa.N((long)Math.Round(v)));
         _costLast = costNow;
@@ -369,6 +440,17 @@ public sealed class EnergyPage : PageBase
 
             var cost = Fa.N((long)(day.TotalWh / 1000 * Hub.Settings.Tariff));
             var tip = $"{Fa.DayName(date.DayOfWeek)} {Fa.Date(date)}\n" + L.T($"{Fa.N(day.TotalWh / 1000, 2)} کیلووات‌ساعت · {cost} تومان", $"{Fa.N(day.TotalWh / 1000, 2)} kWh · {cost} Toman");
+            if (day.MeasuredSeconds > 0 || day.TotalWh > 0)
+            {
+                var labels = new List<string>();
+                var source = day.GpuSources;
+                if (source == EnergySource.None || source.HasFlag(EnergySource.Legacy)) labels.Add(L.T("برآورد پیشین", "prior estimate"));
+                if (source.HasFlag(EnergySource.Model)) labels.Add(L.T("برآورد بار", "load estimate"));
+                if (source.HasFlag(EnergySource.Driver)) labels.Add(L.T("درایور", "driver"));
+                if (source.HasFlag(EnergySource.Asic)) labels.Add(L.T("تراشه", "chip"));
+                if (source.HasFlag(EnergySource.Board)) labels.Add(L.T("برد", "board"));
+                tip += Environment.NewLine + L.T("گرافیک · ", "GPU · ") + string.Join(" / ", labels);
+            }
             var hit = new Border { Background = Brushes.Transparent, ToolTip = new ToolTip { Content = tip, FlowDirection = Flow } };
             Grid.SetColumn(hit, i);
             _chart.Children.Add(hit);

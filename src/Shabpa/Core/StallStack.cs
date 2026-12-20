@@ -62,9 +62,12 @@ public static class StallStack
     private static string Clean(string text) => text.Length > 120 ? text[..120] : text;
 }
 
+#if DEBUG || SHABPA_TESTHOOKS
 /// <summary>Test aid for <c>--stall-test</c>: a recognisable place to be stuck in.</summary>
 public static class StallTestSpot
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static void Block(TimeSpan time) => Thread.Sleep(time);
 }
+
+#endif

@@ -11,7 +11,7 @@
     <RootNamespace>Shabpa</RootNamespace>
     <ApplicationIcon>Assets\shabpa.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>3.20.5</Version>
+    <Version>3.20.18</Version>
     <Product>Shabpa</Product>
     <Company>Mr.PitPot</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -34,6 +34,7 @@
     <Resource Include="Fonts\*.ttf" />
     <Resource Include="Assets\shabpa.ico" />
     <Resource Include="Assets\logo.png" />
+    <EmbeddedResource Include="Assets\01-Shabpa.wav" LogicalName="Shabpa.Hover.wav" />
     <Resource Include="Assets\weather\*.jpg" />
     <Resource Include="Assets\home\*.jpg" />
     <Resource Include="Assets\system\*.jpg" />
@@ -42,6 +43,7 @@
     <Resource Include="Assets\bidar\*.png" />
     <Resource Include="Assets\boofi\*.png" />
     <Resource Include="Assets\themes\*.*" />
+    <Content Include="Assets\rainglass-v3-fa2e0593.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Shabpa.Tests" />
   </ItemGroup>
 

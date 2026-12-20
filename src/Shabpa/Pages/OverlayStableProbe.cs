@@ -12,7 +12,7 @@ namespace Shabpa.Pages;
 internal static class OverlayStableProbe
 {
     private static readonly string[] Values =
-        ["—", "-", "0", "9", "99", "100", "1000", "12345", "100.0", "99999", "9999.9", "123456789", "ADMIN", "NVIDIA GeForce RTX 5090 Laptop GPU Extreme Edition", "88:88", "999:59:59"];
+        ["—", "–", "0", "9", "99", "100", "1000", "12345", "100.0", "99999", "9999.9", "123456789", "ADMIN", "NVIDIA GeForce RTX 5090 Laptop GPU Extreme Edition", "88:88", "999:59:59"];
 
     private static List<MetricView> Make(IEnumerable<string> keys, string value, int variant) =>
         [.. keys.Select(k =>
@@ -75,11 +75,14 @@ internal static class OverlayStableProbe
                 if (first is { } f)
                 {
                     // a corner must be where it says (when the overlay fits on the screen)
-                    var (ex, ey) = OverlayPlacement.AtZone(anchor, f.rect.W, f.rect.H, area, 24, 24);
+                    var (ex, ey) = OverlayPlacement.AtZone(anchor, f.rect.W, f.rect.H, area, 24, 24, shiftCentre: true);
                     var fits = f.rect.W + 48 < area.W && f.rect.H + 48 < area.H;
                     var visual = OverlayPlacement.ZoneAt(f.rect, area);
                     checks++;
-                    if (fits && ((f.rect.X, f.rect.Y) != (ex, ey) || visual != anchor))
+                    // A very wide bar centred in the middle third even at its leftmost stop
+                    // cannot be classified by centre. Always check both exact edge coordinates.
+                    var distinctZones = (f.rect.W / 2.0 + 24) < area.W / 3.0;
+                    if (fits && ((f.rect.X, f.rect.Y) != (ex, ey) || distinctZones && visual != anchor))
                     {
                         fails++;
                         if (fails <= 25) sb.AppendLine($"FAIL corner {tag}: at {f.rect.X},{f.rect.Y} expected {ex},{ey} visual={visual}");

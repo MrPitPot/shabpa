@@ -697,7 +697,7 @@ public sealed class OverlayPage : PageBase
         }
 
         // The preview shows the main block; groups placed on their own are listed under it.
-        var all = OverlayMetrics.Build(OverlayMetrics.Demo(now), o.Items);
+        var all = OverlayMetrics.Build(OverlayMetrics.Demo(now) with { PingMs = Hub.Ping.Latest }, o.Items);
         string GroupOf(MetricView m) => OverlayMetrics.Find(m.Key)?.Group ?? "general";
         var metrics = all.OrderBy(m => o.OrderOf(GroupOf(m))).Where(m => o.PlaceOf(GroupOf(m)).Anchor == "main").ToList();
         var element = OverlayRenderer.Build(o, metrics, _fakeHistory);

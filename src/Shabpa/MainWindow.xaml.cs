@@ -79,7 +79,7 @@ public partial class MainWindow : Window
         if (Application.Current is { } app)
         {
             // the night-dim cover is a window too and opens before this one: WPF would keep it as the "main window"
-            if (app.MainWindow is { } first && !ReferenceEquals(first, this)) Log.Write("main window: " + first.GetType().Name + " \"" + first.Title + "\" opened first; this window takes its place");
+            if (app.MainWindow is { } first && !ReferenceEquals(first, this)) Log.Diagnostic("main window: " + first.GetType().Name + " \"" + first.Title + "\" opened first; this window takes its place");
             MainWindowClaim.Adopt(app, this);
         }
         InitAssistantDock();
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
         hub.TabsChanged += ApplyTabs;
         ApplyTabs();
         hub.Changed += OnHubChanged;
-        hub.Tick += s => { if (!Shown || _inTick) return; _inTick = true; var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { StackGauge.Sample("hub.tick"); PageBase.SafeTick(_current, s); UpdateSide(); } finally { _inTick = false; PageTiming.Record("hub.tick (page + side)", System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds); } };
+        hub.Tick += s => { if (!Shown || _inTick) return; _inTick = true; var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { StackGauge.Sample("hub.tick"); PageBase.SafeTick(_current, s); UpdateSide(s); } finally { _inTick = false; PageTiming.Record("hub.tick (page + side)", System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds); } };
         hub.Second += () =>
         {
             if (!Shown) return;
@@ -217,6 +217,7 @@ public partial class MainWindow : Window
             _ => null,
         };
         if (key is null) return;
+        TraceShortcut();
         Navigate(key);
         e.Handled = true;
     }
@@ -232,7 +233,7 @@ public partial class MainWindow : Window
         ToastTitle.Text = title;
         ToastText.Text = text;
         ToastText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Toast.Visibility = Visibility.Visible;
+        InputLayer.Show(Toast);
         UiSound.Play(UiSound.Kind.Notice);
         _toastTimer.Stop();
         _toastTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(3 + text.Length / 25.0, 4, 9)); // longer texts stay longer
@@ -258,7 +259,7 @@ public partial class MainWindow : Window
     private void HideToast()
     {
         _toastTimer.Stop();
-        if (Toast.Visibility != Visibility.Visible) return;
+        if (!InputLayer.BeginClose(Toast)) return;
         if (!Motion.Enabled)
         {
             Toast.Visibility = Visibility.Collapsed;
@@ -278,6 +279,7 @@ public partial class MainWindow : Window
 
     private void OnToastClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (!Toast.IsHitTestVisible) return;
         HideToast();
         Hub.I.OpenNoticeTarget();
     }
@@ -359,12 +361,12 @@ public partial class MainWindow : Window
                 {
                     shownCheck.Stop();
                     System.Windows.Media.CompositionTarget.Rendering -= countShown;
-                    Log.Write($"drawing after {(int)(DateTime.UtcNow - hiddenAt).TotalMinutes} min hidden: {shownFrames} frames in the first 3 s (theme {Hub.I.Settings.Theme})");
+                    Log.Diagnostic($"drawing after {(int)(DateTime.UtcNow - hiddenAt).TotalMinutes} min hidden: {shownFrames} frames in the first 3 s (theme {Hub.I.Settings.Theme})");
                 };
                 shownCheck.Start();
             }
             if (DateTime.UtcNow - hiddenAt > TimeSpan.FromMinutes(5))
-                Log.Write($"window shown after {(int)(DateTime.UtcNow - hiddenAt).TotalMinutes} min hidden: enabled={IsEnabled} owned-windows={OwnedWindows.Count} mouse-captured={System.Windows.Input.Mouse.Captured?.GetType().Name ?? "none"} page={_current?.GetType().Name ?? "?"} render-tier={System.Windows.Media.RenderCapability.Tier >> 16}");
+                Log.Diagnostic($"window shown after {(int)(DateTime.UtcNow - hiddenAt).TotalMinutes} min hidden: enabled={IsEnabled} owned-windows={OwnedWindows.Count} mouse-captured={System.Windows.Input.Mouse.Captured?.GetType().Name ?? "none"} page={_current?.GetType().Name ?? "?"} render-tier={System.Windows.Media.RenderCapability.Tier >> 16}");
         }
         if (Shown)
         {
@@ -455,6 +457,7 @@ public partial class MainWindow : Window
     private void OnNav(object sender, RoutedEventArgs e)
     {
         if (_pages is null) return;
+        TraceInput("nav-handler");
         var key = _pages.First(p => ReferenceEquals(p.Value.nav, sender)).Key;
         if (PageUse.Record(Hub.I.State.PageVisits, key)) SaveSoon();
         Show(key, Page(key));
@@ -491,11 +494,11 @@ public partial class MainWindow : Window
                 System.Windows.Media.CompositionTarget.Rendering -= count;
                 if (check != _navTicket || !Shown || !ReferenceEquals(_current, page)) return;
                 if (Motion.Enabled && frames < 40)
-                    Log.Write($"slow drawing after a page change: {frames} frames in 2 s (page {page.GetType().Name}, theme {Hub.I.Settings.Theme}, hidden {(_lastShownAfter is { } slow ? (int)slow.TotalMinutes + " min" : "?")} before)");
+                    Log.Diagnostic($"slow drawing after a page change: {frames} frames in 2 s (page {page.GetType().Name}, theme {Hub.I.Settings.Theme}, hidden {(_lastShownAfter is { } slow ? (int)slow.TotalMinutes + " min" : "?")} before)");
                 if (frames == 0 && Motion.Enabled)
-                    Log.Write($"no frame was drawn in 2 s after a page change (page={page.GetType().Name}, hidden for {(_lastShownAfter is { } m ? (int)m.TotalMinutes + " min" : "?")} before)");
+                    Log.Diagnostic($"no frame was drawn in 2 s after a page change (page={page.GetType().Name}, hidden for {(_lastShownAfter is { } m ? (int)m.TotalMinutes + " min" : "?")} before)");
                 if (!ReferenceEquals(Host.Content, page) || !page.IsVisible || page.ActualHeight <= 0 || PageStack.Opacity < 0.5)
-                    Log.Write($"page change did not settle: page={page.GetType().Name} in-host={ReferenceEquals(Host.Content, page)} visible={page.IsVisible} height={page.ActualHeight:0} stack-opacity={PageStack.Opacity:0.00} enabled={IsEnabled}");
+                    Log.Diagnostic($"page change did not settle: page={page.GetType().Name} in-host={ReferenceEquals(Host.Content, page)} visible={page.IsVisible} height={page.ActualHeight:0} stack-opacity={PageStack.Opacity:0.00} enabled={IsEnabled}");
             };
             checker.Start();
         }
@@ -512,6 +515,7 @@ public partial class MainWindow : Window
                 _ => _standardPageWidth,
             };
             Host.Content = page;
+            TraceInput("host-set", true);
             FitDonationPage();
             Scroller.ScrollToTop();
             PageBase.SafeRefresh(page);
@@ -590,6 +594,7 @@ public partial class MainWindow : Window
 
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
+        TraceInput("size-handler");
         if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
         else SystemCommands.MaximizeWindow(this);
     }
@@ -620,18 +625,24 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void UpdateSide()
+    private void UpdateSide(SensorSnapshot? sample = null)
     {
-        var s = Hub.I.Snapshot;
-        SideWatts.Text = s.TotalWatts > 0 ? $"{s.TotalWatts:0} W" : "— W";
+        var s = sample ?? Hub.I.Snapshot;
+        var hint = L.T("این نسخه ورودی برق کل سیستم را اندازه نمی‌گیرد.", "This version does not measure whole-system input power.");
+        if (!Equals(SideWattRow.ToolTip, hint)) SideWattRow.ToolTip = hint;
+        static void Set(System.Windows.Controls.TextBlock block, string text)
+        {
+            if (block.Text != text) block.Text = text;
+        }
+        Set(SideWatts, "—");
         SideWattRow.Visibility = Hub.I.Settings.ShowSideWatts ? Visibility.Visible : Visibility.Collapsed;
-        SideNext.Text = Hub.I.NextText();
+        Set(SideNext, Hub.I.NextText());
         // the game that is running, and for how long
         if (s.GameName.Length > 0 && s.GameSince is { } since)
         {
             SideGame.Visibility = Visibility.Visible;
-            SideGameName.Text = s.GameName;
-            SideGameTime.Text = "▶ " + GameRules.Elapsed(DateTime.Now - since);
+            Set(SideGameName, s.GameName);
+            Set(SideGameTime, "▶ " + GameRules.Elapsed(DateTime.Now - since));
         }
         else SideGame.Visibility = Visibility.Collapsed;
     }
@@ -641,6 +652,8 @@ public partial class MainWindow : Window
         // Closing the window keeps the app running in the tray; schedules and rules need it alive.
         var hub = Hub.I;
         e.Cancel = true;
+        TrayTrace.Hiding();
+        DismissBoofi();
         SavePlacement();
         Hide();
         if (!hub.Settings.TrayNoticeShown)

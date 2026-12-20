@@ -6,8 +6,7 @@ using System.Windows.Controls.Primitives;
 namespace Shabpa.Core;
 
 /// <summary>Very small interface sounds (experimental): a soft tick when the mouse moves over a button or option, a
-/// click when it is pressed and a short chime for notices. The sounds are generated in memory, so there are no audio
-/// files and nothing is loaded from disk. They stay silent in "Use less RAM" mode, while a game runs and when the
+/// click when it is pressed and a short chime for notices. Hover uses an embedded WAV. Other sounds are generated in memory. They stay silent in "Use less RAM" mode, while a game runs and when the
 /// person turned them off in Settings.</summary>
 public static class UiSound
 {
@@ -93,12 +92,21 @@ public static class UiSound
         for (var i = 0; i < second.Length; i++) result[offset + i] += second[i];
         return result;
     }
+    internal static byte[] HoverWave()
+    {
+        using var stream = typeof(UiSound).Assembly.GetManifestResourceStream("Shabpa.Hover.wav")
+            ?? throw new InvalidOperationException("Missing hover resource");
+        var bytes = new byte[checked((int)stream.Length)];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
     private static (byte[], GCHandle) Make(Kind kind)
     {
         // satisfying, not beepy: tiny switch-like ticks. Hover is the lightest, a click is a soft "thock", on rises and off falls as a pair of ticks.
         var data = kind switch
         {
-            Kind.Hover => Wav(Tick(3300, 2300, 18, 1.0, 0.075)),
+            Kind.Hover => HoverWave(),
             Kind.Click => Wav(Tick(1100, 420, 52, 1.0, 0.16)),
             Kind.On => Wav(Then(Tick(1500, 900, 40, 0.9, 0.13), Tick(2300, 1500, 46, 0.9, 0.14), 46)),
             Kind.Off => Wav(Then(Tick(2300, 1500, 40, 0.9, 0.13), Tick(1300, 760, 52, 0.9, 0.14), 46)),

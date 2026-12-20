@@ -59,6 +59,7 @@ public partial class App : Application
         }
 
         // Test aid: runs the live noise suppressor on the real microphone for a few seconds and writes what it measured.
+#if DEBUG || SHABPA_TESTHOOKS
         if (Value(e.Args, "--voice-test") is { } voiceReport)
         {
             var log = new System.Text.StringBuilder();
@@ -90,16 +91,6 @@ public partial class App : Application
         if (Value(e.Args, "--macro-test") is { } macroReport)
         {
             _ = MacroSelfTest(macroReport);
-            return;
-        }
-
-        // Test aid: press Steam's resume button once (as the scheduled download does) and write what happened.
-        if (Value(e.Args, "--steam-resume-test") is { } steamReport)
-        {
-            var folder = Path.GetDirectoryName(Core.LauncherDetector.Detect().FirstOrDefault(l => l.Key == "steam")?.ExePath) ?? "";
-            var outcome = Core.SteamResume.Run(() => Core.SteamResume.LogShowsDownload(folder, DateTime.Now));
-            File.WriteAllText(steamReport, outcome.ToString());
-            Shutdown();
             return;
         }
 
@@ -336,6 +327,7 @@ public partial class App : Application
             t.Start();
             return;
         }
+#endif
 
         // Used by the installer: switch start-with-Windows on or off for this exe, then exit.
         if (Value(e.Args, "--autostart") is { } autostart)
@@ -347,10 +339,14 @@ public partial class App : Application
             return;
         }
 
+#if DEBUG || SHABPA_TESTHOOKS
         if (Value(e.Args, "--weather-code") is { } wc && int.TryParse(wc, out var code)) Pages.WeatherPage.DemoCode = code;
         Pages.WeatherPage.DemoNight = args.Contains("--weather-night");
 
         var shots = Value(e.Args, "--screenshots");
+#else
+        string? shots = null;
+#endif
         // --live keeps real sensors and the real graphics card in a screenshot run (nothing is saved or executed).
         var demo = args.Contains("--demo") || (shots is not null && !args.Contains("--live"));
         var dryRun = args.Contains("--dry-run") || demo;
@@ -439,6 +435,7 @@ public partial class App : Application
         if (demo && args.Contains("--empty-games")) hub.GameLog.Seed([]); // test aid: the empty state of the Playtime page
         hub.Start();
         hub.Rewards.MedalEarned += MedalToast.Show;
+#if DEBUG || SHABPA_TESTHOOKS
         if (Value(e.Args, "--picker-test") is { } pickerOut)
         {
             StoryPicker.Preview(RewardsCatalog.Find(Value(e.Args, "--medal") ?? "marathon")!, pickerOut);
@@ -465,10 +462,23 @@ public partial class App : Application
         }
         // test aid: --demo-games writes fake sessions into the data folder, but only into a scratch one (SHABPA_DATA), never the real %AppData%
         if (!demo && args.Contains("--demo-games") && Environment.GetEnvironmentVariable("SHABPA_DATA") is { Length: > 0 }) hub.SeedGameLog(DateTime.Now, save: true);
+#endif
 
         _window = new MainWindow();
+        bool traceInput = args.Contains("--input-trace");
+        bool traceWindow = traceInput || args.Contains("--window-trace");
+#if DEBUG || SHABPA_TESTHOOKS
+        traceWindow |= args.Contains("--restore-test");
+#endif
+        if (traceWindow)
+        {
+            TrayTrace.Attach(_window, store.Folder);
+            if (traceInput) _window.EnableInputTrace();
+        }
         UiSound.Install();
+        UiWatchdog.CaptureStacks = traceWindow;
         if (shots is null) UiWatchdog.Start(Dispatcher, () => _window?.CurrentPage ?? "");
+#if DEBUG || SHABPA_TESTHOOKS
         // test aid: --stall-test blocks the window thread for a few seconds and quits, to see what the watchdog writes (use SHABPA_DATA)
         if (shots is null && Value(e.Args, "--stall-test") is { } stallSeconds && int.TryParse(stallSeconds, out var stallFor))
         {
@@ -481,6 +491,7 @@ public partial class App : Application
             };
             stall.Start();
         }
+#endif
         Motion.Install();
         // test aid: --size 960x620 shows the window at its smallest, to check nothing is cut off
         if (Value(e.Args, "--size") is { } size && size.Split('x') is [var w, var h] && double.TryParse(w, out var width) && double.TryParse(h, out var height))
@@ -489,12 +500,45 @@ public partial class App : Application
             _window.Height = height;
         }
         if (Value(e.Args, "--page") is { } page) _window.Navigate(page);
+#if DEBUG || SHABPA_TESTHOOKS
         if (shots is not null)
         {
 #if DEBUG || SHABPA_TESTHOOKS
+#if SHABPA_TESTHOOKS
+            if (demo && Value(e.Args, "--rain-check") is { } rain)
+            {
+                ShowWindow();
+                _ = ThemeScene.RainCheck(this, _window, rain, Save);
+                return;
+            }
+            if (demo && Value(e.Args, "--boofi-check") is { } output)
+            {
+                _window.Title = "Shabpa Boofi QA";
+                ShowWindow();
+                _ = DesktopBoofi.Probe(this, _window, output, OpenBoofiPage);
+                return;
+            }
+#endif
             if (demo && Value(e.Args, "--restore-test") is { } restoreReport)
             {
                 _window.Title = "Shabpa restore test";
+#if SHABPA_TESTHOOKS
+                if (args.Contains("--qa-no-motion")) hub.Settings.Animations = false;
+                if (args.Contains("--qa-overlay"))
+                {
+                    hub.Settings.Overlay.Mode = OverlayMode.Always;
+                    hub.Settings.Overlay.Items = ["ping", "clock"];
+                    hub.Overlay = new OverlayWindow(hub);
+                    hub.Overlay.Evaluate();
+                    File.AppendAllText(restoreReport, $"overlay visible={hub.Overlay.IsVisible}\n");
+                }
+                if (args.Contains("--with-boofi"))
+                {
+                    _desktopBoofi = new DesktopBoofi(OpenBoofiPage, () => { });
+                    _desktopBoofi.Activated += (_, _) => File.AppendAllText(restoreReport, "FAIL desktop Boofi activated\n");
+                    _desktopBoofi.Start();
+                }
+#endif
                 ShowWindow();
                 _ = Pages.WindowRestoreProbe.Run(this, _window, restoreReport,
                     int.TryParse(Value(e.Args, "--rounds"), out var rounds) ? Math.Clamp(rounds, 1, 100) : 6,
@@ -566,6 +610,7 @@ public partial class App : Application
             }
             return;
         }
+#endif
 
         if (!demo)
         {
@@ -575,6 +620,7 @@ public partial class App : Application
             overlay.Evaluate();
         }
 
+        if (!demo && settings.DesktopBoofiEnabled) SetDesktopBoofi(true);
         _tray = new Tray(ShowWindow, Quit, Motion.ProcessSoftwareRendering ? null : () =>
         {
             ShowWindow();
@@ -608,6 +654,7 @@ public partial class App : Application
     public void ShowWindow()
     {
         if (_window is null) return;
+        TrayTrace.Begin(_window);
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
@@ -615,10 +662,13 @@ public partial class App : Application
         // so the window is lifted above the others once (not kept there).
         _window.Topmost = true;
         _window.Topmost = false;
+        TrayTrace.End(_window);
+        _window.OfferDesktopBoofi();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        TrayTrace.Stop();
         Core.RunMarker.End();
         base.OnExit(e);
     }
@@ -628,6 +678,8 @@ public partial class App : Application
         try
         {
             if (_window is { IsVisible: true }) _window.SavePlacement();
+            _desktopBoofi?.Close();
+            _desktopBoofi = null;
             _tray?.Dispose();
             _window?.Hide();
             Hub.I.Shutdown();
@@ -669,6 +721,7 @@ public partial class App : Application
         return true;
     }
 
+#if DEBUG || SHABPA_TESTHOOKS
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 
@@ -753,6 +806,7 @@ public partial class App : Application
         File.WriteAllText(report, log.ToString());
         Shutdown();
     }
+#endif
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
@@ -766,6 +820,7 @@ public partial class App : Application
         }
     }
 
+#if DEBUG || SHABPA_TESTHOOKS
     // ---- self-screenshots: lets the UI be reviewed without touching the real desktop ---------
 
     /// <summary>Test aid: opens every tab and samples how far its first block has faded in, 30 ms, 200 ms and 1.5 s later.</summary>
@@ -1317,11 +1372,12 @@ public partial class App : Application
         bitmap.Render(element);
         var encoder = new PngBitmapEncoder();
         // Rendering a right-to-left element off-screen skips the mirroring its window applies, so undo it here.
-        BitmapSource image = element.FlowDirection == FlowDirection.RightToLeft
+        BitmapSource image = element is not Window && element.FlowDirection == FlowDirection.RightToLeft
             ? new TransformedBitmap(bitmap, new ScaleTransform(-1, 1))
             : bitmap;
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var stream = File.Create(file);
         encoder.Save(stream);
     }
+#endif
 }

@@ -25,6 +25,9 @@ public sealed record SensorSnapshot
     public bool Recording { get; init; }
     public double CpuWatts { get; init; }
     public double GpuWatts { get; init; }
+    internal PowerDecision? PowerDecision { get; init; }
+    public EnergySource GpuSource { get; init; } = EnergySource.Model;
+    public double? RestWatts { get; init; }
     public double TotalWatts { get; init; }
     /// <summary>True when CPU power comes from the hardware energy meter rather than an estimate.</summary>
     public bool CpuMeasured { get; init; }
@@ -49,6 +52,11 @@ public sealed class SensorHub : IDisposable
     private bool _cpuPowerTried;
     private Dictionary<string, CounterSample> _gpu = new();
     private string? _mainGpuLuid;
+    private Pci? _mainAddress;
+    private volatile int _adapterCount;
+    internal bool SingleAdapter => _adapterCount == 1;
+    internal Func<PowerChannels?>? ReadEnergyPower;
+    private string[] _knownKeys = [];
     private int _tick;
     private (double any, double main) _lastGpu;
 
@@ -64,8 +72,8 @@ public sealed class SensorHub : IDisposable
 
     static SensorHub()
     {
-        NetworkChange.NetworkAddressChanged += (_, _) => _nicsStale = true;
-        NetworkChange.NetworkAvailabilityChanged += (_, _) => _nicsStale = true;
+        NetworkChange.NetworkAddressChanged += (_, _) => { _nicsStale = true; TrayTrace.Signal("address-change"); };
+        NetworkChange.NetworkAvailabilityChanged += (_, e) => { _nicsStale = true; TrayTrace.Signal(e.IsAvailable ? "network-up" : "network-down"); };
     }
 
     public SensorSnapshot Latest { get; private set; } = new() { Time = DateTime.Now };
@@ -110,11 +118,24 @@ public sealed class SensorHub : IDisposable
         var game = _watcher.Update(state, gpuAny, UserGames(settings));
         var recording = RecorderNames(settings.RecorderProcesses).Any(processes.Contains);
 
+        long cpuAt = Environment.TickCount64;
         var cpuWatts = ReadCpuWatts();
         var measured = cpuWatts is not null;
-        cpuWatts ??= 8 + cpu / 100 * Math.Max(0, settings.CpuMaxWatts - 8);
-        var gpuWatts = settings.GpuIdleWatts + gpuMain / 100 * Math.Max(0, settings.GpuMaxWatts - settings.GpuIdleWatts);
-
+        var livePower = ReadEnergyPower?.Invoke();
+        var adapters = _adapterCount;
+        var nowMs = Environment.TickCount64;
+        var decision = livePower?.Decide(adapters, _mainAddress, nowMs) ?? new PowerDecision(adapters, nowMs, null, _mainAddress, "No provider sample");
+        var cpuStatus = measured ? "Energy Meter" : "Energy Meter unavailable";
+        if (!measured && livePower?.Cpu is { } probe && probe.Valid(nowMs))
+        {
+            cpuWatts = probe.Watts;
+            cpuAt = probe.At;
+            measured = true;
+            cpuStatus += $" · LHM CPU Package {probe.Sensor}";
+        }
+        else if (!measured) cpuStatus += livePower?.Cpu == null ? " · no verified CPU package" : " · stale CPU package";
+        decision = decision with { CpuAt = cpuAt, Channels = decision.Channels + "\nCPU " + cpuStatus };
+        var reading = PowerIdentity.Select(decision.Candidate, adapters, _mainAddress, nowMs);
         _tick++;
         return new SensorSnapshot
         {
@@ -130,9 +151,10 @@ public sealed class SensorHub : IDisposable
             GameSince = _watcher.Current?.Start,
             GameKey = _watcher.Current?.Process ?? "",
             Recording = recording,
-            CpuWatts = cpuWatts.Value,
-            GpuWatts = gpuWatts,
-            TotalWatts = cpuWatts.Value + gpuWatts + settings.BaseWatts,
+            CpuWatts = cpuWatts ?? 0,
+            GpuWatts = reading?.Watts ?? 0,
+            GpuSource = reading?.Source ?? EnergySource.None,
+            PowerDecision = decision,
             CpuMeasured = measured,
             Processes = processes,
         };
@@ -158,12 +180,20 @@ public sealed class SensorHub : IDisposable
             _nicsAt = now;
             // Windows can refuse the list for a moment (error 10043 and friends: an adapter appearing or going away);
             // the old list stays in use and the next tick asks again, so the sensors never stop for it.
-            try { _nics = NetworkInterface.GetAllNetworkInterfaces(); }
+            var started = Stopwatch.GetTimestamp();
+            TrayTrace.Signal("adapter-refresh-start");
+            try
+            {
+                _nics = NetworkInterface.GetAllNetworkInterfaces();
+                _nicError = "";
+                TrayTrace.Signal($"adapter-refresh-end count={_nics.Length} ms={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}");
+            }
             catch (Exception ex) when (ex is NetworkInformationException or System.Net.Sockets.SocketException or InvalidOperationException)
             {
                 _nicsStale = true;
+                TrayTrace.Signal("adapter-refresh-error");
                 var text = $"network adapters: {ex.GetType().Name} {ex.Message}";
-                if (text != _nicError) { _nicError = text; Log.Write(text); } // once, not every second
+                if (text != _nicError) { _nicError = text; Log.Diagnostic(text); } // once, not every second
             }
         }
         foreach (var nic in _nics)
@@ -255,6 +285,10 @@ public sealed class SensorHub : IDisposable
                 var engine = inst.InstanceName[at..].ToLowerInvariant();
                 perEngine[engine] = perEngine.GetValueOrDefault(engine) + value;
             }
+            // A hot-plug may precede the next adapter-memory census. Fail closed on
+            // activity from another LUID rather than assigning it this provider's watts.
+            if (perEngine.Keys.Any(k => !_knownKeys.Any(key => k.StartsWith(key + "_", StringComparison.OrdinalIgnoreCase))))
+                _adapterCount = 0;
             _gpu = current;
             if (perEngine.Count == 0) return (0, 0);
 
@@ -273,20 +307,26 @@ public sealed class SensorHub : IDisposable
     }
 
     /// <summary>The adapter using the most dedicated video memory; integrated GPUs use shared memory.</summary>
-    private static string? FindMainGpu()
+    private string? FindMainGpu()
     {
         try
         {
+            _adapterCount = 0;
+            _mainAddress = null;
             var data = new PerformanceCounterCategory("GPU Adapter Memory").ReadCategory();
             if (!data.Contains("Dedicated Usage")) return null;
             string? best = null;
             long bestValue = 0;
+            _adapterCount = data["Dedicated Usage"].Values.Count;
             foreach (InstanceData inst in data["Dedicated Usage"].Values)
             {
                 if (inst.RawValue <= bestValue) continue;
                 bestValue = inst.RawValue;
                 best = inst.InstanceName.ToLowerInvariant();
             }
+            _knownKeys = data["Dedicated Usage"].Values.Cast<InstanceData>().Select(i=>i.InstanceName).ToArray();
+            _mainAddress = PowerIdentity.ResolveMain(data["Dedicated Usage"].Values.Cast<InstanceData>()
+                .Select(i => (i.InstanceName, i.RawValue)), PowerIdentity.Resolve);
             return best;
         }
         catch

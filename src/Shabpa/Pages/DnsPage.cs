@@ -113,8 +113,16 @@ public sealed class DnsPage : PageBase
     private List<DnsAdapter> AdaptersSafe()
     {
         _adapterCache ??= new Cached<List<DnsAdapter>>(AdapterSource, TimeSpan.FromSeconds(4), []);
-        return _adapterCache.Get(_ => Dispatcher.BeginInvoke(Refresh));
+        return _adapterCache.Get(next => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsLoaded && !SameAdapters(_adapters, next)) Refresh();
+        }));
     }
+
+    internal static bool SameAdapters(List<DnsAdapter> a, List<DnsAdapter> b) =>
+        a.Count == b.Count && a.Zip(b).All(pair =>
+            pair.First with { Servers = pair.Second.Servers } == pair.Second &&
+            pair.First.Servers.SequenceEqual(pair.Second.Servers));
 
     private DnsAdapter? Adapter => _adapters.FirstOrDefault(a => a.Id == _adapterId);
 

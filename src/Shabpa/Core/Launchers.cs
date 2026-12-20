@@ -96,6 +96,7 @@ public static class LauncherDetector
             {
                 if (string.IsNullOrWhiteSpace(path)) continue;
                 var clean = Normalize(path.Trim().Trim('"'));
+                if (spec.Key == "steam" && !DownloadPlan.SteamPath(clean)) continue;
                 if (!clean.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !probe.Exists(clean)) continue;
                 found.Add(new LauncherInfo { Key = spec.Key, Name = spec.Name, ExePath = clean, Process = spec.Process });
                 break;
@@ -188,7 +189,7 @@ public static class LauncherDetector
         // 6. the usual folders, in Program Files and on every drive
         foreach (var place in places)
             foreach (var rel in spec.Relative)
-                yield return Path.Combine(place, rel);
+                yield return Path.Combine(place, rel.Replace((char)92, Path.DirectorySeparatorChar));
     }
 
     /// <summary>Riot lists its installs in a small JSON file under ProgramData.</summary>
@@ -352,21 +353,22 @@ public static class LauncherDetector
     public static void Open(string exePath)
     {
         exePath = Normalize(exePath);
+        const string arguments = "";
         var folder = Path.GetDirectoryName(exePath) ?? "";
         // Handing the .exe to explorer.exe as an argument is not reliable: a running Explorer may take it as a place to browse and open
         // «Documents» instead (reported with the Riot Client). The desktop's own shell view starts the program with the normal
         // (non-administrator) rights of the person, in the program's own folder, which is what a double click does.
         if (Hub.Elevated)
         {
-            if (TryShellExecuteAsUser(exePath, folder)) return;
+            if (TryShellExecuteAsUser(exePath, folder, arguments)) return;
             Log.Write("launcher: could not start it with normal rights through the desktop shell; the program was not opened");
             throw new InvalidOperationException(L.T("برنامه با دسترسی عادی باز نشد. خودت از منوی استارت بازش کن.", "The program could not be opened with normal rights. Open it from the Start menu."));
         }
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true, WorkingDirectory = folder });
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true, WorkingDirectory = folder, Arguments = arguments });
     }
 
     /// <summary>Starts a file through Explorer's desktop view (a process with the user's normal token), so an elevated Shabpa does not pass its own rights on.</summary>
-    private static bool TryShellExecuteAsUser(string file, string folder)
+    private static bool TryShellExecuteAsUser(string file, string folder, string arguments)
     {
         try
         {
@@ -377,7 +379,7 @@ public static class LauncherDetector
             object root = System.Reflection.Missing.Value;
             int handle;
             dynamic desktop = windows.FindWindowSW(ref location, ref root, 8 /* SCW_DESKTOP */, out handle, 1 /* SWFO_NEEDDISPATCH */);
-            desktop.Document.Application.ShellExecute(file, "", folder, "open", 1);
+            desktop.Document.Application.ShellExecute(file, arguments, folder, "open", 1);
             return true;
         }
         catch (Exception ex)
@@ -387,6 +389,13 @@ public static class LauncherDetector
         }
     }
 }
+
+// Read 3.20.6/7 profiles without dropping the old selections on save.
+public enum SteamPlanMode { Selected, ExistingQueue }
+public sealed record NightTarget(uint Id, string Name, long From, long To, string Branch = "public");
+
+// Opt-in only. Missing in earlier plans, including old OpenOnly entries.
+public enum SteamOpenTarget { None, Client, Downloads }
 
 public enum PlanState { Waiting, Running }
 
@@ -413,6 +422,25 @@ public sealed class DownloadPlan
     public int GiveUpMinutes { get; set; } = 45;
     /// <summary>Only open the launcher at the set time; do not watch the download or switch anything off.</summary>
     public bool OpenOnly { get; set; }
+    // Legacy metadata is preserved but cannot register, wake or run a plan.
+    internal static bool IsSteam(string? key, string? exe) =>
+        string.Equals(key?.Trim(), "steam", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Path.GetFileName(exe?.Trim().Trim('"')), "steam.exe", StringComparison.OrdinalIgnoreCase);
+
+    public SteamOpenTarget SteamOpen { get; set; }
+    internal static bool SteamPath(string? path) => !string.IsNullOrWhiteSpace(path) &&
+        Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\", StringComparison.Ordinal) &&
+        !path.StartsWith("//", StringComparison.Ordinal) &&
+        string.Equals(Path.GetFileName(path), "steam.exe", StringComparison.OrdinalIgnoreCase);
+
+    public Guid SteamLesson { get; set; }
+    internal bool TaughtSteam => SteamLesson != Guid.Empty && LauncherKey == "steam" && SteamPath(ExePath)
+        && UseMacro && !OpenOnly && !ActAtEnd && !ShutdownAfterVerified && SteamOpen == SteamOpenTarget.None && NightGames == null;
+    internal bool Disabled => !TaughtSteam && (NightGames != null || SteamOpen != SteamOpenTarget.None ||
+        SteamLesson != Guid.Empty || IsSteam(LauncherKey, ExePath) || string.Equals(LauncherName?.Trim(), "Steam", StringComparison.OrdinalIgnoreCase));
+    public List<NightTarget>? NightGames { get; set; }
+    public SteamPlanMode SteamMode { get; set; }
+    public bool ShutdownAfterVerified { get; set; }
     /// <summary>Wake the PC from sleep a minute before the start time (needs wake timers, which most PCs allow).</summary>
     public bool WakeUp { get; set; } = true;
     /// <summary>Replay the clicks the person taught for this launcher, when there are any.</summary>

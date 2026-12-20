@@ -15,6 +15,7 @@ public sealed class SupportPage : PageBase
     private string _via = "github";
     private readonly WrapPanel _categoryChips = new();
     private readonly WrapPanel _viaChips = new();
+    private readonly Button _send = new();
     private readonly TextBox _title = new(), _body = new(), _contact = new(), _endpoint = new();
     private readonly Kit.Switch _diag = new();
     private readonly TextBlock _diagPreview = new(), _viaNote = new(), _sendNote = new(), _adminNote = new();
@@ -88,9 +89,11 @@ public sealed class SupportPage : PageBase
         _viaNote.Margin = new Thickness(0, 4, 0, 0);
         form.Children.Add(_viaNote);
 
-        var send = new Button { Style = St("BtnPrimary"), Content = L.T("ارسال تیکت", "Send ticket"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(26, 10, 26, 10), Margin = new Thickness(0, 16, 0, 0) };
-        send.Click += async (_, _) => await SendAsync();
-        form.Children.Add(send);
+        _send.Style = St("BtnPrimary");
+        _send.HorizontalAlignment = HorizontalAlignment.Left;
+        _send.Margin = new Thickness(0, 12, 0, 0);
+        _send.Click += async (_, _) => await SendAsync();
+        form.Children.Add(_send);
         _sendNote.Style = St("Label");
         _sendNote.TextWrapping = TextWrapping.Wrap;
         _sendNote.Margin = new Thickness(0, 8, 0, 0);
@@ -129,7 +132,7 @@ public sealed class SupportPage : PageBase
         save.Click += async (_, _) => await SaveAdminAsync();
         var forget = new Button { Style = St("Btn"), Content = L.T("خروج مدیر", "Sign out"), Margin = new Thickness(0, 0, 8, 0) };
         forget.Click += (_, _) => ForgetAdmin();
-        var issues = new Button { Style = St("Btn"), Content = L.T("باز کردن ایشوهای کدبرگ", "Open Codeberg issues") };
+        var issues = new Button { Style = St("Btn"), Content = L.T("باز کردن ایشوهای گیت‌هاب", "Open GitHub issues") };
         issues.Click += (_, _) => OpenUrl(RepoIssue.IssuesUrl);
         row.Children.Add(save);
         row.Children.Add(forget);
@@ -216,9 +219,9 @@ public sealed class SupportPage : PageBase
 
     public override void Refresh()    {
         var s = Hub.Settings.Support;
-        if (_contact.Text.Length == 0) _contact.Text = s.Contact;
+        // A previous ticket or saved contact must never populate a new form.
         _endpoint.Text = s.Endpoint;
-        var options = new List<(string, string)> { ("github", L.T("کدبرگ", "Codeberg")) };
+        var options = new List<(string, string)> { ("github", L.T("گیت‌هاب", "GitHub")) };
         if (Client.Available) options.Add(("server", L.T("سرور شب‌پا", "Shabpa server")));
         if (_via == "server" && !Client.Available) _via = "github";
         Chips(_viaChips, options, _via, v =>
@@ -246,16 +249,23 @@ public sealed class SupportPage : PageBase
 
     private void UpdateViaNote()
     {
+        _send.Content = _via == "github" ? L.T("باز کردن GitHub", "Open GitHub") : L.T("ارسال تیکت", "Send ticket");
         _viaNote.Text = _via == "github"
-            ? L.T("یه صفحه‌ی کدبرگ با متنت پر شده باز می‌شه و خودت اون‌جا «Create Issue» رو می‌زنی. حساب کدبرگ لازمه و تیکت عمومی می‌شه، پس رمز یا اطلاعات شخصی ننویس.",
-                "A Codeberg page opens with your text filled in and you press Create Issue there. It needs a Codeberg account and the ticket is public, so do not write passwords or personal details.")
-            : L.T("مستقیم به سرور پروژه می‌ره و خصوصیه. بدون حساب کدبرگ؛ جواب رو همین‌جا می‌بینی.",
-                "Goes straight to the project's server and stays private. No Codeberg account needed; you see the answer here.");
+            ? L.T("بخش عمومی GitHub باز می‌شود. اطلاعات فرم منتقل نمی‌شود. متن را آنجا بنویسید و خودتان منتشر کنید.",
+                "GitHub Issues is public. No form data is transferred. Write and publish your issue on GitHub yourself.")
+            : L.T("تیکت خصوصی به سرور شب‌پا فرستاده می‌شود. پاسخ را همین‌جا می‌بینید.",
+                "Your private ticket goes to the Shabpa server. Read the reply here.");
     }
 
     private async Task SendAsync()
     {
         if (_busy) return;
+        if (_via == "github")
+        {
+            OpenUrl(RepoIssue.IssuesUrl);
+            return;
+        }
+        if (_via != "server" || !Client.Available) return;
         var title = _title.Text.Trim();
         var body = _body.Text.Trim();
         if (title.Length < 3 || body.Length < 5)
@@ -265,24 +275,12 @@ public sealed class SupportPage : PageBase
         }
         var diag = _diag.IsChecked == true ? SupportInfo.Diagnostics(Hub.Elevated) : "";
         var contact = _contact.Text.Trim();
-        var where = _via == "github"
-            ? L.T("یه صفحه‌ی کدبرگ با این متن باز می‌شه (عمومی).", "A Codeberg page opens with this text (public).")
-            : L.T("این متن به سرور پشتیبانی پروژه فرستاده می‌شه (خصوصی).", "This text is sent to the project's support server (private).");
+        var where = L.T("این متن به سرور خصوصی شب‌پا فرستاده می‌شود.", "This goes to the private Shabpa support server.");
         var detail = $"{SupportInfo.CategoryName(_category)}\n{title}\n\n{body}" + (contact.Length > 0 ? $"\n\n{L.T("تماس", "Contact")}: {contact}" : "")
             + (diag.Length > 0 ? $"\n\n{diag}" : "");
         if (!Ask(L.T("تیکت فرستاده بشه؟", "Send this ticket?"), where, L.T("ارسال", "Send"), detail: detail)) return;
 
-        Hub.Settings.Support.Contact = contact;
         _sendNote.Foreground = Res("Muted");
-        if (_via == "github")
-        {
-            var text = body + (contact.Length > 0 ? $"\n\n{L.T("تماس", "Contact")}: {contact}" : "") + (diag.Length > 0 ? $"\n\n---\n{diag}" : "");
-            OpenUrl(RepoIssue.NewIssueUrl(title, text, _category));
-            Remember($"gh-{DateTime.Now:yyyyMMddHHmmss}", title, "github");
-            _sendNote.Text = L.T("صفحه‌ی کدبرگ باز شد؛ اون‌جا «Create Issue» رو بزن.", "The Codeberg page opened; press “Create Issue” there.");
-            return;
-        }
-
         _busy = true;
         _sendNote.Text = L.T("در حال ارسال…", "Sending…");
         var (id, error) = await Client.SendAsync(title, body, _category, contact, diag);
@@ -295,6 +293,9 @@ public sealed class SupportPage : PageBase
         Remember(id, title, "server");
         _title.Text = "";
         _body.Text = "";
+        _contact.Clear();
+        _contact.IsUndoEnabled = false;
+        _contact.IsUndoEnabled = true;
         Say(_sendNote, "Green", L.T($"ارسال شد. شماره‌ی تیکت: {id}", $"Sent. Ticket number: {id}"));
         await RefreshMineAsync();
     }
@@ -337,7 +338,7 @@ public sealed class SupportPage : PageBase
             texts.Children.Add(new TextBlock { Text = r.Title, FontSize = 14, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Foreground = Res("Text") });
             texts.Children.Add(new TextBlock
             {
-                Text = (github ? L.T("کدبرگ", "Codeberg") : L.T("سرور شب‌پا", "Shabpa server")) + " · " + $"{Fa.RelativeDay(r.Created, DateTime.Now)} {Fa.Clock(r.Created)}",
+                Text = (github ? L.T("پیوند عمومی پیشین", "Previous public link") : L.T("سرور شب‌پا", "Shabpa server")) + " · " +  $"{Fa.RelativeDay(r.Created, DateTime.Now)} {Fa.Clock(r.Created)}",
                 Style = St("Label"), Margin = new Thickness(0, 3, 0, 0),
             });
             line.Children.Add(texts);
@@ -346,7 +347,7 @@ public sealed class SupportPage : PageBase
             actions.Children.Add(IconButton("trash", L.T("حذف از این فهرست", "Remove from this list"), () =>
             {
                 if (!Ask(L.T("حذف از فهرست؟", "Remove from the list?"),
-                        github ? L.T("فقط از فهرست همین برنامه پاک می‌شه؛ ایشوی کدبرگ سر جاش می‌مونه.", "It is only removed from this app's list; the Codeberg issue stays.")
+                        github ? L.T("فقط از فهرست همین برنامه پاک می‌شود.", "Only removed from this app’s list.")
                                : L.T("از فهرست این برنامه پاک می‌شه.", "It is removed from this app's list."), L.T("حذف", "Remove"), danger: true)) return;
                 Hub.State.Tickets.Remove(record);
                 Hub.Store.Save();

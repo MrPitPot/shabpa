@@ -106,8 +106,8 @@ public static class Diagnostics
         });
         Line("cpu load %", () => s.CpuLoad.ToString("0.0"));
         Line("gpu load %", () => s.GpuLoad.ToString("0.0"));
-        Line("cpu watts", () => $"{s.CpuWatts:0.0} ({(s.CpuMeasured ? "measured" : "estimated")})");
-        Line("total watts", () => s.TotalWatts.ToString("0.0"));
+        Line("cpu watts", () => EnergyPower.CpuValid(s, Environment.TickCount64) ? s.CpuWatts.ToString("0.0") : "unavailable");
+        Line("total watts", () => "unavailable");
         Line("network Mbit/s", () => $"down {s.DownMbps:0.00} up {s.UpMbps:0.00}");
         Line("idle seconds", () => s.IdleSeconds.ToString("0"));
         Line("processes seen", () => s.Processes.Count.ToString());

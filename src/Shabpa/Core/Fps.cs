@@ -70,8 +70,10 @@ public sealed class FpsMeter : IDisposable
                 meter.OnEvent);
             new Thread(() =>
             {
+                TrayTrace.GraphicsSession(true);
                 try { source.Process(); }
                 catch (Exception ex) { Log.Write($"fps trace stopped: {ex.Message}"); }
+                finally { TrayTrace.GraphicsSession(false); }
             }) { IsBackground = true, Name = "fps-trace", Priority = ThreadPriority.BelowNormal }.Start();
             return meter;
         }
@@ -90,7 +92,10 @@ public sealed class FpsMeter : IDisposable
         var dxgi = e.ProviderGuid == Dxgi;
         if (e.ProcessID == Environment.ProcessId)
         {
+            if (dxgi && (int)e.ID == DxgiPresentStart) TrayTrace.CountPresent();
             if (e.ProviderGuid != D3D9) return;
+            if ((int)e.ID == D3D9Present) TrayTrace.CountPresent();
+            if ((int)e.ID == D3D9CreateSwapChain) TrayTrace.CountCreation();
             if ((int)e.ID == D3D9Present) OwnRendering.ObservePresent();
             else if ((int)e.ID == D3D9CreateSwapChain)
                 OwnRendering.ObserveCreation(ReadDimension(e.PayloadByName("Width")), ReadDimension(e.PayloadByName("Height")),

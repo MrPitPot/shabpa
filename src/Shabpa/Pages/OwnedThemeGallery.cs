@@ -156,6 +156,7 @@ internal sealed class OwnedThemeGallery : StackPanel
             Margin = new Thickness(0, 4, 0, 12),
         });
         var art = new Grid { Height = 220, ClipToBounds = true, Background = Paint(palette, "Bg2") };
+        if (theme.Scene == Scene.Rain) art.MaxWidth = 220d * 16 / 9;
         // The thumbnail is present while the scene decodes its full painting.
         art.Children.Add(new Image
         {

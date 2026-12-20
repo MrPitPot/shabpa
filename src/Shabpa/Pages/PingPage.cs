@@ -279,6 +279,8 @@ public sealed class PingPage : PageBase
     private void OnSaveHost(object sender, RoutedEventArgs e)
     {
         Hub.Settings.PingHost = _hostBox.Text.Trim();
+        _ = Hub.Ping.Latest;
+        Hub.Overlay?.Evaluate();
         Hub.Store.Save();
         if (sender is FrameworkElement saved) Motion.Pop(saved);
     }

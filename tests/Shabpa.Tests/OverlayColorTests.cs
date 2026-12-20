@@ -56,7 +56,7 @@ public class SpeedUnitTests
 public class PowerPeakTests
 {
     [Fact]
-    public void A_play_session_peak_raises_the_maximum_even_a_typed_one()
+    public void A_play_session_peak_is_remembered_without_overwriting_a_typed_maximum()
     {
         var s = new Settings();
         PowerModel.ApplyDetected(s, new PowerEstimateResult(200, 12, 100, 45, PowerConfidence.Medium, [], "gpu-a"), new DateTime(2026, 1, 1));
@@ -65,8 +65,8 @@ public class PowerPeakTests
         var t = new DateTime(2026, 1, 1, 20, 0, 0);
         // five minutes of hard work at about 260 W, the window closes on the way
         for (var i = 0; i < 22; i++) PowerModel.Observe(s, 255 + i % 5, 98, t.AddSeconds(i * 10), TimeSpan.FromMinutes(3));
-        Assert.True(s.GpuMaxWatts >= 255, $"max is {s.GpuMaxWatts}");
-        Assert.False(s.Power.GpuMaxManual);
+        Assert.Equal(220, s.GpuMaxWatts);
+        Assert.True(s.Power.GpuMaxManual);
         Assert.True(s.Power.SeenPeak >= 255);
         // a lower later session never lowers it again
         var before = s.GpuMaxWatts;

@@ -109,8 +109,10 @@ public sealed class HistoryPage : PageBase
         Load();
     }
 
+    private int _loadGeneration;
     private void Load()
     {
+        var generation = ++_loadGeneration;
         _summaryTitle.Text = L.T("در حال خوندن تاریخچه‌ی ویندوز…", "Reading the Windows history…");
         _summaryText.Text = "";
         Task.Run(() =>
@@ -120,6 +122,7 @@ public sealed class HistoryPage : PageBase
             var blockers = SleepBlockers.Read();
             Dispatcher.BeginInvoke(() =>
             {
+                if (generation != _loadGeneration) return;
                 _events = events;
                 Render(from);
                 ShowBlockers(blockers);
@@ -210,12 +213,12 @@ public sealed class HistoryPage : PageBase
         _ => ("pw", "HueC"),
     };
 
-    private void RenderDay(bool animate = true)
+    private void RenderDay(bool animate = true, int start = 0)
     {
         var now = DateTime.Now;
         var date = _selected.ToDateTime(TimeOnly.MinValue);
         _dayTitle.Text = $"{Fa.RelativeDay(date, now)}{L.Comma}{Fa.Date(date)}";
-        _timeline.Children.Clear();
+        if (start == 0) _timeline.Children.Clear();
 
         var events = _events.Where(e => !e.Hidden && DateOnly.FromDateTime(e.Time) == _selected).ToList();
         if (events.Count == 0)
@@ -226,7 +229,8 @@ public sealed class HistoryPage : PageBase
             return;
         }
 
-        for (var i = 0; i < events.Count; i++)
+        int end = HistoryBatch.End(start, events.Count);
+        for (var i = start; i < end; i++)
         {
             var ev = events[i];
             var (icon, tint) = Look(ev.Kind);
@@ -262,7 +266,18 @@ public sealed class HistoryPage : PageBase
             row.Children.Add(text);
 
             _timeline.Children.Add(row);
-            if (animate && _timeline.IsLoaded) CMo.Appear(row, i, 10, 0.5);
+            if (animate && _timeline.IsLoaded && i < 8) CMo.Appear(row, i, 10, 0.5);
+        }
+        if (end < events.Count)
+        {
+            var more = new Button { Content = L.T("نمایش رویدادهای بیشتر", "Show more events") };
+            more.Click += (_, _) =>
+            {
+                if (!_timeline.Children.Contains(more)) return;
+                _timeline.Children.Remove(more);
+                RenderDay(false, end);
+            };
+            _timeline.Children.Add(more);
         }
     }
 

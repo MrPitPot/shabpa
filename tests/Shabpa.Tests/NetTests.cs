@@ -298,3 +298,35 @@ public class GameDownloadCapTests
         Assert.Empty(LimitPlanner.Plan([], false, 1, "cs2", apps, Now, downCapMbps: 5));
     }
 }
+
+public class LatestSampleTests
+{
+    [Fact]
+    public void BurstQueuesOneTurnAndDrainsNewestOnly()
+    {
+        var slot = new LatestSample<string>();
+        int turns = 0;
+        for (int i = 0; i < 200; i++)
+            if (slot.Offer(i.ToString())) turns++;
+        Assert.Equal(1, turns);
+        Assert.Equal("199", slot.Take());
+        Assert.Null(slot.Take());
+        Assert.True(slot.Offer("next"));
+        Assert.Equal("next",slot.Take());
+    }
+
+    [Fact]
+    public async Task OverlappingProducerAndDrainNeverReplay()
+    {
+        var slot = new LatestSample<string>();
+        for (int i = 0; i < 500; i++)
+        {
+            Assert.True(slot.Offer("A"));
+            var writer = Task.Run(() => slot.Offer("B"));
+            var first = slot.Take();
+            bool queued = await writer;
+            Assert.Equal(queued ? "A" : "B", first);
+            Assert.Equal(queued ? "B" : null, slot.Take());
+        }
+    }
+}

@@ -102,3 +102,28 @@ public class UsageHistoryTests : IDisposable
         Assert.Equal((new DateOnly(2026, 2, 3), today), UsagePage.Bounds(UsagePage.Span.All, now, new DateOnly(2026, 2, 3)));
     }
 }
+
+public class UsageReopenTests
+{
+    [Fact]
+    public void ReopeningAnOlderDayDoesNotMutateTheWritersView()
+    {
+        var now = DateTime.Today.AddHours(2);
+        var old = now.AddDays(-1);
+        var history = new UsageHistory();
+        AppTraffic App(long n) => new("demo", "demo", "", 0, 0, n, 0, default);
+        history.Update(old, [App(100000)]);
+        history.Update(now, [App(300000)]);
+        var field = typeof(UsageHistory).GetField("_days", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var days = (Dictionary<DateOnly, UsageDay>)field.GetValue(history)!;
+        var key = DateOnly.FromDateTime(old);
+        var readersDay = days[key];
+        history.Update(old, [App(200000)]);
+        Assert.Equal(100000L, readersDay.Down);
+        Assert.Equal(100000L, readersDay.HourDown[old.Hour]);
+        Assert.Equal(300000L, history.Total(key, key).down);
+        history.Clear();
+        Assert.Equal(100000L, readersDay.Down);
+        Assert.Equal(0, history.Days);
+    }
+}

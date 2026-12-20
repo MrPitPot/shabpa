@@ -1,3 +1,4 @@
+#if DEBUG || SHABPA_TESTHOOKS
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
@@ -598,3 +599,5 @@ internal static class MotionAudit
         Application.Current.Shutdown();
     }
 }
+
+#endif

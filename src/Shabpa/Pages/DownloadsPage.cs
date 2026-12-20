@@ -30,7 +30,6 @@ public sealed class DownloadsPage : PageBase
     private readonly Mo.Memo _launchMemo, _teachMemo, _planMemo;
     private string? _launcher;
     private PowerAction _action = PowerAction.Shutdown;
-    private bool _openOnly;
     private readonly CheckBox _wakeUp = new Switch { IsChecked = true };
     private readonly WrapPanel _repeat = new() { Margin = new Thickness(0, 2, 0, 0) };
     private Func<List<DayOfWeek>> _repeatDays = () => [];
@@ -42,14 +41,22 @@ public sealed class DownloadsPage : PageBase
     private readonly TextBox _giveUp = new() { Style = St("Input"), Width = 76, FlowDirection = FlowDirection.LeftToRight, Text = "45", Padding = new Thickness(10, 6, 10, 6), TextAlignment = TextAlignment.Center };
 
     public override string PageTitle => L.T("دانلود زمان‌بندی‌شده", "Scheduled download");
-    public override string PageSubtitle => L.T("لانچر بازی رو توی ساعت مشخص باز کن و بعد از تموم شدن دانلود، سیستم رو خاموش کن.",
-        "Open a game launcher at a set time and switch the PC off when its download is done.");
+    public override string PageSubtitle => L.T("ساعت باز شدن لانچر و کار بعد از دانلود رو انتخاب کن.",
+        "Choose when the launcher opens and what happens after the download.");
+
+    private static string PlanGuide => L.T("لانچر، زمان شروع و اقدام پس از پایان دانلود را انتخاب کنید.", "Choose a launcher, start time and action after download.");
+
+    private readonly StackPanel _finishOptions = new(), _endOptions = new();
+    private void SelectLauncher(string key)
+    {
+        _launcher = key;
+    }
 
     public DownloadsPage()
     {
         var (scanCard, scan) = Ui2.Card(L.T("لانچرهای نصب‌شده", "Installed launchers"),
-            L.T("با زدن دکمه، شب‌پا لیست برنامه‌های نصب‌شده، میانبرهای منوی استارت، رجیستری و پوشه‌های رایج روی همه‌ی درایوها رو برای پیدا کردن لانچرها (Steam، Epic، Riot و…) می‌گرده. چیزی از داخل لانچرها خونده یا جایی فرستاده نمی‌شه.",
-                "When you press the button, Shabpa checks the installed-programs list, start-menu shortcuts, the registry and the usual folders on every drive for launchers (Steam, Epic, Riot…). Nothing is read from inside them or sent anywhere."));
+            L.T("با زدن دکمه، شب‌پا لیست برنامه‌های نصب‌شده، میانبرهای منوی استارت، رجیستری و پوشه‌های رایج روی همه‌ی درایوها رو برای پیدا کردن لانچرها (Epic، Riot و…) می‌گرده. چیزی از داخل لانچرها خونده یا جایی فرستاده نمی‌شه.",
+                "When you press the button, Shabpa checks the installed-programs list, start-menu shortcuts, the registry and the usual folders on every drive for launchers (Epic, Riot…). Nothing is read from inside them or sent anywhere."));
         var find = ListUi.Btn("refresh", L.T("پیدا کردن لانچرها", "Find launchers"), "BtnPrimary", Scan);
         find.HorizontalAlignment = HorizontalAlignment.Left;
         find.Margin = new Thickness(0, 14, 0, 6);
@@ -60,8 +67,8 @@ public sealed class DownloadsPage : PageBase
 
         // ---- teach by hand -------------------------------------------------------------------------
         var (teachCard, teach) = Ui2.Card(L.T("یادگیری دستی", "Teach by hand"),
-            L.T("اگه لانچر خودش دانلود رو شروع نمی‌کنه، یک بار نشونش بده چه کلیک‌هایی بزنه (مثلاً برو به Downloads و دکمه‌ی ادامه). شب‌پا فقط جای کلیک‌ها و فاصله‌ی زمانی‌شون رو توی پنجره‌ی همون لانچر یاد می‌گیره و موقع زمان‌بندی تکرارشون می‌کنه.",
-                "If a launcher does not start its download by itself, show it once which clicks to make (for example open Downloads and press resume). Shabpa only learns where and when you click inside that launcher's window and repeats it when a plan starts."));
+            L.T("مراحل را ضبط کنید. در Steam فقط زمان‌بندی جدید با تأیید شما آن‌ها را اجرا می‌کند.",
+                "Record your steps. Steam replay requires a newly confirmed schedule."));
         _teach.Margin = new Thickness(0, 8, 0, 0);
         teach.Children.Add(_teach);
         teach.Children.Add(_teachNote);
@@ -70,8 +77,7 @@ public sealed class DownloadsPage : PageBase
 
         // ---- new plan ------------------------------------------------------------------------------
         var (formCard, form) = Ui2.Card(L.T("زمان‌بندی جدید", "New plan"),
-            L.T("اول دانلودت رو توی خود لانچر توی صف بذار (یا ادامه‌ش بده). شب‌پا توی ساعت مشخص لانچر رو باز می‌کنه و تا قطع شدن دانلود صبر می‌کنه.",
-                "First put your download in the launcher's queue. At the chosen time Shabpa opens the launcher and waits until the download stops."));
+            PlanGuide);
         SectionArtwork.Card(formCard, form, "download", "HueB");
         _form = formCard;
         var columns = new ListUi.TwoColumns { Margin = new Thickness(0, 4, 0, 0) };
@@ -101,8 +107,9 @@ public sealed class DownloadsPage : PageBase
         });
         left.Children.Add(_when);
         TimeBoxes.Wire(_endHour, _endMinute);
-        left.Children.Add(Ui2.Label(L.T("ساعت پایان (اختیاری؛ خالی = بدون پایان)", "End time (optional; empty = no end)")));
-        left.Children.Add(new StackPanel
+        left.Children.Add(_endOptions);
+        _endOptions.Children.Add(Ui2.Label(L.T("ساعت پایان (اختیاری؛ خالی = بدون پایان)", "End time (optional; empty = no end)")));
+        _endOptions.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Left,
             Children =
@@ -112,7 +119,7 @@ public sealed class DownloadsPage : PageBase
                 _endMinute,
             },
         });
-        left.Children.Add(Ui2.Label(L.T("اگه تا ساعت پایان دانلود تموم نشد، دیگه منتظرش نمی‌مونم (و به‌صورت پیش‌فرض خاموش نمی‌کنم). پایان بعد از شروع حساب می‌شه؛ مثلاً شروع ۲۳:۰۰ و پایان ۰۶:۰۰ یعنی تا صبح.",
+        _endOptions.Children.Add(Ui2.Label(L.T("اگه تا ساعت پایان دانلود تموم نشد، دیگه منتظرش نمی‌مونم (و به‌صورت پیش‌فرض خاموش نمی‌کنم). پایان بعد از شروع حساب می‌شه؛ مثلاً شروع ۲۳:۰۰ و پایان ۰۶:۰۰ یعنی تا صبح.",
             "If the download is not done by the end time I stop waiting (and by default do not switch off). The end counts after the start: start 23:00 and end 06:00 means until morning."), 4, 0));
         left.Children.Add(Ui2.Label(L.T("تکرار هفتگی (اگه روزی انتخاب کنی، هر هفته همون روزها و همین ساعت تکرار می‌شه؛ خالی = فقط یک بار)",
             "Weekly repeat (pick days to repeat every week at this time; none = once)")));
@@ -120,13 +127,14 @@ public sealed class DownloadsPage : PageBase
         _repeatDays = DayToggles(_repeat, ShowWhen);
 
         // end side: what happens afterwards, thresholds, wake
-        right.Children.Add(Ui2.Label(L.T("وقتی دانلود تموم شد", "When the download finishes")));
-        right.Children.Add(_actions);
-        right.Children.Add(new Border { Height = 1, Background = Res("Line"), Margin = new Thickness(0, 10, 0, 0) });
-        right.Children.Add(K.SettingRow(L.T("دانلود وقتی تموم‌شده حساب می‌شه که اینترنت این‌قدر دقیقه آروم بمونه", "Finished means the connection stayed quiet for this many minutes"), _quiet, first: true));
-        right.Children.Add(K.SettingRow(L.T("سرعت دانلودِ «آروم» (مگابیت بر ثانیه)؛ پایین‌تر از این یعنی دانلود تموم شده یا متوقفه",
+        right.Children.Add(_finishOptions);
+        _finishOptions.Children.Add(Ui2.Label(L.T("وقتی دانلود تموم شد", "When the download finishes")));
+        _finishOptions.Children.Add(_actions);
+        _finishOptions.Children.Add(new Border { Height = 1, Background = Res("Line"), Margin = new Thickness(0, 10, 0, 0) });
+        _finishOptions.Children.Add(K.SettingRow(L.T("دانلود وقتی تموم‌شده حساب می‌شه که اینترنت این‌قدر دقیقه آروم بمونه", "Finished means the connection stayed quiet for this many minutes"), _quiet, first: true));
+        _finishOptions.Children.Add(K.SettingRow(L.T("سرعت دانلودِ «آروم» (مگابیت بر ثانیه)؛ پایین‌تر از این یعنی دانلود تموم شده یا متوقفه",
             "\"Quiet\" download speed (Mbit/s); below this the download counts as done or paused"), _threshold));
-        right.Children.Add(K.SettingRow(L.T("اگه این‌قدر دقیقه بعد از باز شدن لانچر دانلودی شروع نشد، منصرف شو و خاموش نکن",
+        _finishOptions.Children.Add(K.SettingRow(L.T("اگه این‌قدر دقیقه بعد از باز شدن لانچر دانلودی شروع نشد، منصرف شو و خاموش نکن",
             "If no download starts this many minutes after opening the launcher, give up and do not switch off"), _giveUp));
         var wakeText = L.T("از تایمر بیدارباش ویندوز استفاده می‌کنه. اگه کار نکرد، توی گزینه‌های برق ویندوز «Allow wake timers» رو روشن کن.",
             "Uses a Windows wake timer. If it does not work, enable “Allow wake timers” in Windows power options.");
@@ -134,7 +142,7 @@ public sealed class DownloadsPage : PageBase
         var wakeRow = K.SettingRow(L.T("اگه کامپیوتر خواب بود، یه دقیقه قبل بیدارش کن", "If the PC is asleep, wake it a minute before"), _wakeUp);
         wakeRow.ToolTip = wakeText;
         right.Children.Add(wakeRow);
-        right.Children.Add(K.SettingRow(L.T("اگه تا ساعت پایان دانلود تموم نشد، همون موقع هم «بعدش» انجام بشه", "If the download is not done at the end time, still do the “then” action at that time"), _actAtEnd));
+        _finishOptions.Children.Add(K.SettingRow(L.T("اگه تا ساعت پایان دانلود تموم نشد، همون موقع هم «بعدش» انجام بشه", "If the download is not done at the end time, still do the “then” action at that time"), _actAtEnd));
         form.Children.Add(columns);
 
         var add = ListUi.Btn("plus", L.T("ثبت زمان‌بندی", "Add plan"), "BtnPrimary", AddPlan);
@@ -163,10 +171,8 @@ public sealed class DownloadsPage : PageBase
             ("sleep", L.T("خواب", "Sleep")),
             ("hibernate", L.T("هایبرنیت", "Hibernate")),
             ("restart", L.T("ری‌استارت", "Restart")),
-            ("open", L.T("فقط باز کردن لانچر", "Only open the launcher")),
         }, "shutdown", key =>
         {
-            _openOnly = key == "open";
             _action = key switch { "sleep" => PowerAction.Sleep, "hibernate" => PowerAction.Hibernate, "restart" => PowerAction.Restart, _ => PowerAction.Shutdown };
         });
         ShowWhen();
@@ -282,6 +288,18 @@ public sealed class DownloadsPage : PageBase
             Mo.Say(_note, L.T("این زمان گذشته؛ یه روز یا ساعت بعدتر انتخاب کن.", "That time has passed; pick a later day or time."));
             return;
         }
+        var steam = DownloadPlan.IsSteam(launcher.Key, launcher.ExePath);
+        var lesson = steam ? Hub.MacroFor(launcher.Key) : null;
+        if (steam && (Hub.Demo || Hub.DryRun || lesson is null || !lesson.MatchesSteam(launcher.ExePath, lesson.LessonId)))
+        {
+            Mo.Say(_note, L.T("ابتدا مراحل را در پنجرهٔ اصلی Steam دوباره ضبط و ذخیره کنید.", "First record and save steps in the main Steam window."));
+            return;
+        }
+        if (steam && _actAtEnd.IsChecked == true && (_endHour.Text.Trim().Length + _endMinute.Text.Trim().Length > 0))
+        {
+            Mo.Say(_note, L.T("برای Steam اقدام اجباری در ساعت پایان را بردارید.", "Turn off forced end action for Steam."));
+            return;
+        }
         int? endMinute = null;
         if (_endHour.Text.Trim().Length > 0 || _endMinute.Text.Trim().Length > 0)
         {
@@ -302,24 +320,24 @@ public sealed class DownloadsPage : PageBase
         var giveUp = Int(_giveUp, 5, 600, 45);
 
         var every = repeat.Count > 0 ? L.T($" و هر هفته ({Fa.Days(repeat)}) تکرار می‌شه", $" and repeats every week ({Fa.Days(repeat)})") : "";
-        var message = _openOnly
-            ? L.T($"«{launcher.Name}» {When(at)} فقط باز می‌شه{every}. هیچ خاموشی‌ای در کار نیست.", $"“{launcher.Name}” only opens {When(at)}{every}. Nothing is switched off.")
-            : L.T($"«{launcher.Name}» {When(at)} باز می‌شه{every} و بعد از تموم شدن دانلود (وقتی {Fa.Digits(quiet.ToString())} دقیقه اینترنت زیر {Fa.Digits(threshold.ToString("0.#"))} مگابیت بمونه) «{Fa.ActionName(_action)}» انجام می‌شه. اگه {Fa.Digits(giveUp.ToString())} دقیقه دانلودی شروع نشه، خاموش نمی‌شه.",
+        var message = L.T($"«{launcher.Name}» {When(at)} باز می‌شه{every} و بعد از تموم شدن دانلود (وقتی {Fa.Digits(quiet.ToString())} دقیقه اینترنت زیر {Fa.Digits(threshold.ToString("0.#"))} مگابیت بمونه) «{Fa.ActionName(_action)}» انجام می‌شه. اگه {Fa.Digits(giveUp.ToString())} دقیقه دانلودی شروع نشه، خاموش نمی‌شه.",
                 $"“{launcher.Name}” opens {When(at)}{every}; once the download is done ({quiet} minutes below {threshold:0.#} Mbit/s) the PC will “{Fa.ActionName(_action)}”. If no download starts within {giveUp} minutes nothing is switched off.");
-        if (endMinute is not null && !_openOnly && DownloadPlan.EndAfter(at, endMinute) is { } endAt)
+        if (endMinute is not null && DownloadPlan.EndAfter(at, endMinute) is { } endAt)
         {
             var atEnd = _actAtEnd.IsChecked == true
                 ? L.T($" اگه تا {When(endAt)} دانلود تموم نشده باشه، همون موقع هم «{Fa.ActionName(_action)}» انجام می‌شه.", $" If the download is not done by {When(endAt)}, “{Fa.ActionName(_action)}” still runs then.")
                 : L.T($" اگه تا {When(endAt)} دانلود تموم نشده باشه، دیگه منتظرش نمی‌مونم و خاموش نمی‌شه.", $" If the download is not done by {When(endAt)}, I stop waiting and nothing is switched off.");
             message += atEnd;
         }
+        if (steam) message += L.T($"\nاجرای {lesson!.Steps.Count} مرحلهٔ ضبط‌شده در Steam ممکن است دانلود را شروع کند. توقف با Esc. پایش به ترافیک کل شبکه وابسته است.",
+            $"\nReplay {lesson!.Steps.Count} recorded Steam steps. This may start a download. Esc stops playback. Monitoring uses overall network traffic.");
         if (!Ask(L.T("این زمان‌بندی ثبت بشه؟", "Add this plan?"), message, L.T("ثبت", "Add"))) return;
 
         var plan = new DownloadPlan
         {
             LauncherKey = launcher.Key, LauncherName = launcher.Name, ExePath = launcher.ExePath, Manual = launcher.Manual, StartAt = at, Action = _action,
-            QuietMinutes = quiet, RepeatDays = repeat, ThresholdMbps = threshold, GiveUpMinutes = giveUp, OpenOnly = _openOnly, WakeUp = _wakeUp.IsChecked == true,
-            EndMinute = endMinute, ActAtEnd = _actAtEnd.IsChecked == true,
+            QuietMinutes = quiet, RepeatDays = repeat, ThresholdMbps = threshold, GiveUpMinutes = giveUp, WakeUp = _wakeUp.IsChecked == true,
+            EndMinute = endMinute, ActAtEnd = !steam && _actAtEnd.IsChecked == true, SteamLesson = lesson?.LessonId ?? Guid.Empty,
         };
         Mo.Say(_note, Hub.AddDownloadPlan(plan)
             ? L.T("ثبت شد.", "Added.")
@@ -351,12 +369,15 @@ public sealed class DownloadsPage : PageBase
         }
         _launchMemo.End();
 
+        if (Known.Count == 0) _launchers.Children.Add(Ui2.Label(PlanGuide, 8, 0));
         ShowManual();
         ShowTeach();
-        if (_launcher is null || Known.All(l => l.Key != _launcher)) _launcher = Known.FirstOrDefault()?.Key;
-        Chips(_pick, Known.Select(l => (l.Key, l.Name)), _launcher ?? "", v => _launcher = v);
+        var eligible = Known.ToList();
+        if (_launcher is null || eligible.All(l => l.Key != _launcher)) _launcher = eligible.FirstOrDefault()?.Key;
+        SelectLauncher(_launcher ?? "");
+        Chips(_pick, eligible.Select(l => (l.Key, l.Name)), _launcher ?? "", SelectLauncher);
         var formWas = _form.Visibility;
-        _form.Visibility = Known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _form.Visibility = eligible.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (formWas != Visibility.Visible && _form.Visibility == Visibility.Visible && IsLoaded) Mo.Appear(_form, 0, 20, 0.7);
 
         _plans.Children.Clear();
@@ -384,6 +405,7 @@ public sealed class DownloadsPage : PageBase
             var sub = plan.State == PlanState.Running
                 ? L.T("در حال دانلود؛ منتظر تموم شدنش هستم.", "Running; waiting for it to finish.") + endText
                 : L.T($"شروع: {When(plan.StartAt)}{endText} · بعدش: {then}{weekly}", $"Starts {When(plan.StartAt)}{endText} · then: {then}{weekly}");
+            if (plan.Disabled) sub = L.T("برنامهٔ قدیمی غیرفعال است.", "Previous plan disabled.");
             planRow = ListUi.Item(plan.State == PlanState.Running ? "dl" : "alarm", plan.State == PlanState.Running ? "HueB" : "HueC", plan.LauncherName, sub, delete, firstPlan);
             _plans.Children.Add(_planMemo.Item(id.ToString(), planRow));
             firstPlan = false;
@@ -459,7 +481,7 @@ public sealed class DownloadsPage : PageBase
             learn.Margin = new Thickness(8, 0, 0, 0);
             learn.Padding = new Thickness(14, 7, 14, 7);
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            if (macro is not null)
+            if (macro is not null && !DownloadPlan.IsSteam(l.Key, l.ExePath))
             {
                 var test = ListUi.Btn(null, L.T("امتحان کن", "Try it"), "Btn", () => TryLesson(launcher));
                 test.Margin = new Thickness(8, 0, 0, 0);
@@ -472,6 +494,7 @@ public sealed class DownloadsPage : PageBase
             var sub = macro is null
                 ? L.T("چیزی یاد داده نشده", "Nothing taught yet")
                 : L.T($"{Fa.Digits(macro.Steps.Count.ToString())} کلیک · {Fa.RelativeDay(macro.Recorded, DateTime.Now)} {Fa.Clock(macro.Recorded)}", $"{macro.Steps.Count} clicks · {Fa.RelativeDay(macro.Recorded, DateTime.Now)} {Fa.Clock(macro.Recorded)}");
+
             teachRow = ListUi.Item("edit", macro is null ? "HueC" : "HueB", l.Name, sub, panel, first);
             _teach.Children.Add(_teachMemo.Item(l.Key + (macro is null ? ":0" : ":1"), teachRow));
             first = false;
@@ -488,6 +511,17 @@ public sealed class DownloadsPage : PageBase
                 "\n\nIf this launcher runs as administrator, Shabpa must run as administrator too or its clicks have no effect.");
         var message = L.T($"شب‌پا «{launcher.Name}» رو باز می‌کنه و پنجره‌ی شب‌پا کوچک می‌شه. بعدش همون کارهایی رو توی لانچر بکن که برای شروع دانلود می‌کنی و آخرش «پایان و ذخیره» رو بزن.\n\nموقع یادگیری فقط جای کلیک‌های ماوس توی پنجره‌ی همون لانچر و فاصله‌ی زمانی‌شون ذخیره می‌شه؛ هیچ کلید کیبورد، متن، رمز یا عکسی از صفحه ذخیره نمی‌شه و چیزی هم از کامپیوتر بیرون نمی‌ره.{admin}",
             $"Shabpa opens “{launcher.Name}” and its own window gets out of the way. Then do in the launcher what you do to start the download, and press “Finish and save”.\n\nOnly the places and timing of mouse clicks inside that launcher's window are kept; no key, text, password or screen picture is stored and nothing leaves this PC.{admin}");
+        bool steam = DownloadPlan.IsSteam(launcher.Key, launcher.ExePath);
+        if (steam)
+        {
+            if (Hub.Demo || Hub.DryRun || !DownloadPlan.SteamPath(launcher.ExePath) || LauncherDetector.Reject(launcher.ExePath) != null)
+            {
+                Mo.Say(_teachNote, L.T("مسیر یا حالت اجرا برای یادگیری Steam معتبر نیست.", "Steam teaching requires a valid path and live mode."));
+                return;
+            }
+            message = L.T("فقط داخل پنجرهٔ اصلی Steam کلیک کنید. کلیک‌ها همین حالا هم اثر دارند. برای اجرا در زمان مشخص، ضبط را ذخیره و زمان‌بندی جدید را تأیید کنید.",
+                "Clicks take effect immediately. Record in the main Steam window only. Save and confirm a new schedule for replay.");
+        }
         if (!ConfirmWindow.AskAlways(L.T("شروع یادگیری؟", "Start teaching?"), message, L.T("شروع کن", "Start"))) return;
         try
         {
@@ -502,7 +536,9 @@ public sealed class DownloadsPage : PageBase
         {
             Application.Current.MainWindow?.Show();
             if (Application.Current.MainWindow is { } w) { w.WindowState = WindowState.Normal; w.Activate(); }
-            Mo.Say(_teachNote, count > 0
+            Mo.Say(_teachNote, steam && count > 0
+                ? L.T("مراحل ذخیره شد. برای اجرا زمان‌بندی جدید بسازید.", "Saved. Confirm a new schedule to replay.")
+                : count > 0
                 ? L.T($"{Fa.Digits(count.ToString())} کلیک یاد گرفته شد. «امتحان کن» رو بزن تا ببینی درست کار می‌کنه.", $"{count} clicks learned. Press “Try it” to see that it works.")
                 : L.T("چیزی ذخیره نشد.", "Nothing was saved."));
             Refresh();
@@ -516,6 +552,7 @@ public sealed class DownloadsPage : PageBase
 
     private void TryLesson(LauncherInfo launcher)
     {
+        if (DownloadPlan.IsSteam(launcher.Key, launcher.ExePath)) return;
         if (Hub.MacroBusy || Hub.MacroFor(launcher.Key) is not { } macro) return;
         if (!ConfirmWindow.AskAlways(L.T("امتحان کلیک‌ها؟", "Try the clicks?"),
                 L.T($"«{launcher.Name}» باز می‌شه و شب‌پا کلیک‌های یادگرفته‌شده رو ماوس‌وار انجام می‌ده. ماوس رو دست نزن؛ با Esc می‌تونی هر لحظه متوقفش کنی.",
