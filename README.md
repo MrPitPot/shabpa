@@ -14,8 +14,6 @@
 
 <img src="docs/screenshots/preview-v3.20.5/en/home.png" width="900" alt="Shabpa 3.20.5 preview: English Home dashboard">
 
-<sub>Installed interface preview 3.20.5 · English · Demo data · Public download: 3.20.4</sub>
-
 </div>
 
 Shabpa is a free, open-source app for Windows 10 and 11. It sits in the system tray and brings game monitoring, scheduled downloads, conditional shutdown, backups and PC maintenance together.
