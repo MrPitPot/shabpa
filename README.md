@@ -55,8 +55,6 @@ Shabpa is a Windows utility, not a VPN, antivirus, or guaranteed FPS booster. Pe
 
 ## Screenshots
 
-Maximized Windows interface preview (3.20.5), with demo data. The public installer is still 3.20.4.
-
 <p>
 <img src="docs/screenshots/preview-v3.20.5/en/downloads.png" width="49%" alt="English scheduled downloads page">
 <img src="docs/screenshots/preview-v3.20.5/en/overlay.png" width="49%" alt="English game overlay customization">
