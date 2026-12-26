@@ -73,6 +73,8 @@ public sealed partial class Hub
     /// <summary>The main window is on screen (set by the window); nothing asks for live numbers while it is hidden in the tray.</summary>
     public volatile bool WindowShown;
     public SensorSnapshot Snapshot => Sensors.Latest;
+    private readonly InputSampler _inputMeter = new(WindowsInputMeter.Read);
+    internal SystemInput InputPower { get; private set; } = SystemInput.Empty;
     public static string ExePath => Environment.ProcessPath ?? "Shabpa.exe";
 
     /// <summary>Queue, rule or schedules changed.</summary>
@@ -448,6 +450,8 @@ public sealed partial class Hub
             TrayTrace.Signal($"state-save bytes={GC.GetAllocatedBytesForCurrentThread() - saveBytes} gc-ms={(long)(GC.GetTotalPauseDuration() - savePause).TotalMilliseconds}");
             if (!Store.ReadOnly && !Demo) Usage.Save(UsageFile, background: true);
         }
+        InputPower = _inputMeter.Tick(!Demo && WindowShown && (Settings.ShowSideWatts || Telemetry.HasDemand),
+            Environment.TickCount64);
         Second?.Invoke();
     }
 

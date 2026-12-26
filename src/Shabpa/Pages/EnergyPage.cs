@@ -17,6 +17,7 @@ public sealed class EnergyPage : PageBase
     private double _totalLast, _costLast;
 
 
+    private readonly TextBlock _systemInput = new() { Text = "—" };
     // stat cards
     private readonly TextBlock _liveValue = new(), _liveUnit = new(), _liveSub = new();
     private readonly TextBlock _totalValue = new(), _totalUnit = new(), _coverage = new();
@@ -59,7 +60,7 @@ public sealed class EnergyPage : PageBase
         for (var i = 0; i < 6; i++) _stats.ColumnDefinitions.Add(new ColumnDefinition());
         var live = Stat("system-energy", "HueB", L.T("توان کل سیستم", "System power"), _liveValue, _liveUnit, _liveSub, "HueB", live: false);
         _liveValue.FontSize = 16;
-        _liveValue.Text = L.T("بدون خوانش مستقیم", "No direct reading");
+        _liveValue.Text = "—";
         _liveUnit.Visibility = Visibility.Collapsed;
         var details = new Button { Style = St("Btn"), Content = L.T("جزئیات مصرف برق", "Power details"), Margin = new Thickness(0, 6, 0, 0) };
         ((StackPanel)live.Child).Children.Add(details);
@@ -139,7 +140,7 @@ public sealed class EnergyPage : PageBase
         Row(L.T("پردازنده", "CPU"), _processor, "HueA");
         Row(L.T("کارت گرافیک", "Graphics card"), _device, "Text");
         Row(L.T("توان گرافیک", "GPU power"), _graphics, "HueB");
-        Row(L.T("توان کل سیستم", "System power"), new TextBlock { Text = L.T("بدون خوانش مستقیم", "No direct reading") }, "Muted");
+        Row(L.T("توان کل سیستم", "System power"), _systemInput, "Muted");
         _status.Style = St("Label");
         _status.TextWrapping = TextWrapping.Wrap;
         panel.Children.Add(new Border { Background = Res("Bg"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12,7,12,7), Margin = new Thickness(0,10,0,8), Child = _status });
@@ -159,7 +160,9 @@ public sealed class EnergyPage : PageBase
         };
         capture.Click += (_, _) =>
         {
-            saved.Text = _displayedPower is { } sample ? EnergyPower.Technical(sample, Environment.TickCount64) : "—";
+            var now = Environment.TickCount64;
+            saved.Text = (_displayedPower is { } sample ? EnergyPower.Technical(sample, now) : "—") +
+                "\n" + Hub.InputPower.Technical(now);
             saved.Visibility = Visibility.Visible;
             saved.Focus();
             saved.SelectAll();
@@ -289,8 +292,11 @@ public sealed class EnergyPage : PageBase
     public override void OnSecond() => ShowPowerDetails();
     private void ShowPowerDetails()
     {
-        if (_displayedPower is not { } s) return;
         long now = Environment.TickCount64;
+        var value = Hub.InputPower.Display(now) ?? "—";
+        if (_liveValue.Text != value) _liveValue.Text = value;
+        if (_systemInput.Text != value) _systemInput.Text = value;
+        if (_displayedPower is not { } s) return;
         var gpu = EnergyPower.Live(s, now);
         var missing = L.T("ناموجود", "Unavailable");
         string Watts(double w) => Fa.N(w,1) + L.T(" وات", " W");
@@ -316,7 +322,7 @@ public sealed class EnergyPage : PageBase
     {
         _displayedPower = s;
         ShowPowerDetails();
-        _note.Text = L.T("این نسخه توان ورودی کل سیستم را از وات‌متر نمی‌خواند. نمودارها و هزینه‌ها مربوط به سابقهٔ قبلی‌اند.", "This version does not read whole-system input power from a meter. Charts and cost reflect previous history.") + _historyNote;
+        _note.Text = L.T("توان کل فقط با کنتور ورودی کل سیستم در ویندوز نمایش داده می‌شود. نمودارها و هزینه‌ها مربوط به سابقهٔ قبلی‌اند.", "System power requires a Windows meter measuring the entire system input. Charts and cost reflect previous history.") + _historyNote;
         // Today's bar grows slowly; redrawing once a minute is plenty.
         if (DateTime.Now - _lastChart > TimeSpan.FromMinutes(1)) Refresh();
     }

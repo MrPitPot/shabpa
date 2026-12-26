@@ -67,13 +67,13 @@ public sealed class SensorHub : IDisposable
     public Func<bool>? InteractiveCheck;
     private NetworkInterface[] _nics = [];
     private long _nicsAt;
-    private static volatile bool _nicsStale = true;
+    internal static readonly AdapterChanges Changes = new();
     private string _nicError = "";
 
     static SensorHub()
     {
-        NetworkChange.NetworkAddressChanged += (_, _) => { _nicsStale = true; TrayTrace.Signal("address-change"); };
-        NetworkChange.NetworkAvailabilityChanged += (_, e) => { _nicsStale = true; TrayTrace.Signal(e.IsAvailable ? "network-up" : "network-down"); };
+        NetworkChange.NetworkAddressChanged += (_, _) => { Changes.Notify(Environment.TickCount64); TrayTrace.Signal("address-change"); };
+        NetworkChange.NetworkAvailabilityChanged += (_, e) => { Changes.Notify(Environment.TickCount64); TrayTrace.Signal(e.IsAvailable ? "network-up" : "network-down"); };
     }
 
     public SensorSnapshot Latest { get; private set; } = new() { Time = DateTime.Now };
@@ -174,9 +174,8 @@ public sealed class SensorHub : IDisposable
         var current = new Dictionary<string, (long rx, long tx)>();
         double down = 0, up = 0;
         // the adapter list changes rarely: it is looked up again after a network change event or every minute, not every tick
-        if (_nicsStale || _nics.Length == 0 || Stopwatch.GetElapsedTime(_nicsAt, now) > TimeSpan.FromMinutes(1))
+        if (Changes.TakeScan() || _nics.Length == 0 || Stopwatch.GetElapsedTime(_nicsAt, now) > TimeSpan.FromMinutes(1))
         {
-            _nicsStale = false;
             _nicsAt = now;
             // Windows can refuse the list for a moment (error 10043 and friends: an adapter appearing or going away);
             // the old list stays in use and the next tick asks again, so the sensors never stop for it.
@@ -190,7 +189,7 @@ public sealed class SensorHub : IDisposable
             }
             catch (Exception ex) when (ex is NetworkInformationException or System.Net.Sockets.SocketException or InvalidOperationException)
             {
-                _nicsStale = true;
+                Changes.RequestScan();
                 TrayTrace.Signal("adapter-refresh-error");
                 var text = $"network adapters: {ex.GetType().Name} {ex.Message}";
                 if (text != _nicError) { _nicError = text; Log.Diagnostic(text); } // once, not every second

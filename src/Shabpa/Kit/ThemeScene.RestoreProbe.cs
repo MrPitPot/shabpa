@@ -7,6 +7,13 @@ namespace Shabpa.Kit;
 
 public sealed partial class ThemeScene
 {
+    internal void VerifySoftwarePoster()
+    {
+        if (_scene == Scene.Rain && (_playing || _rain != null || _rainLayer?.Children.Count != 1 ||
+            IsHitTestVisible || _rainLayer.IsHitTestVisible))
+            throw new InvalidOperationException("Manual compatibility must leave only the noninteractive rain poster.");
+    }
+
     // Test-only video layer. The desktop crop test independently checks presentation.
     internal async Task VerifyRainMotion()
     {

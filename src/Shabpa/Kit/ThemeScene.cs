@@ -149,7 +149,16 @@ public sealed partial class ThemeScene : Canvas
 
     private void OnHostChanged(object? sender, EventArgs e) => Refresh();
 
-    internal void RefreshRenderingMode() => Refresh();
+    internal void RefreshRenderingMode()
+    {
+        Refresh();
+        // A paused VideoDrawing still participates in composition. Leave just
+        // the existing poster on the manual software path. RainTransport opens
+        // a fresh player on resume, without rebuilding the backdrop.
+        if (_scene == Scene.Rain && !_playing && Motion.SoftwareRendering &&
+            _host is MainWindow { AutomaticRainRecovery: false })
+            ReleaseRainPlayer();
+    }
 
     private void Refresh()
     {

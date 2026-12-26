@@ -90,7 +90,7 @@ public sealed class Telemetry : IDisposable
             NvidiaGpu => $"NVML power={gpu.PowerW.HasValue}",
             _ => "No native power provider"
         };
-        return $"{driver}\nLHM {module}\nsystem: no direct meter";
+        return $"{driver}\nLHM {module}";
     }
     public event Action<TelemetrySample>? Updated;
 

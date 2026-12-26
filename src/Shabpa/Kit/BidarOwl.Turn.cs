@@ -74,6 +74,7 @@ public sealed partial class BidarOwl
         // Leave the actual current pose underneath it, never the destination.
         SetValue(YawProperty, current);
         _turnClock?.Controller?.Remove();
+        Timeline.SetDesiredFrameRate(anim, ActFps);
         _turnClock = anim.CreateClock();
         _turnClock.Completed += TurnDone;
         ApplyAnimationClock(YawProperty, _turnClock);

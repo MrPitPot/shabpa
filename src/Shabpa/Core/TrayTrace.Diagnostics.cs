@@ -42,7 +42,7 @@ internal static partial class TrayTrace
     private static void StartDiagnostics(Window window)
     {
         _last = new(Guid.NewGuid(), "startup");
-        Signal($"v3.20.18 os={Environment.OSVersion.Version.Build} tier={RenderCapability.Tier >> 16} software={Motion.SoftwareRendering}");
+        Signal($"v3.20.20 os={Environment.OSVersion.Version.Build} tier={RenderCapability.Tier >> 16} software={Motion.SoftwareRendering}");
         // Only sample a frame following a real interaction. Keeping a rendering
         // subscription alive in idle/tray would change the behavior under test.
         void Clear()

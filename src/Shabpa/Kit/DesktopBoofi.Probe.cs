@@ -118,7 +118,7 @@ internal sealed partial class DesktopBoofi
                         pet.Release();
                         pet._testHand=null;
                         Check($"throw sign={sign} vx={pet._body.VX:F0}",pet._body.VX*sign>0);
-                        for(int i=0;i<120 && pet._frame.IsEnabled;i++) await Task.Delay(30);
+                        for(int i=0;i<120 && pet._framesActive;i++) await Task.Delay(30);
                     }
                     await Face("back"+sign,true);
                     await Task.Delay(12400);
@@ -132,7 +132,7 @@ internal sealed partial class DesktopBoofi
             pet.Fly(new Pt(area.X + area.W * .74,origin.Y),IntPtr.Zero);
             await pet.Measure("flight", 1750, Report);
             await Task.Delay(1800);
-            Check("land and stop", !pet._frame.IsEnabled && pet._pose == DeskPose.Standing);
+            Check("land and stop", !pet._framesActive && pet._pose == DeskPose.Standing);
             var full = new Window { WindowStyle = WindowStyle.None, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.Manual, Background = new SolidColorBrush(Color.FromRgb(26,30,58)),
                 Content = new TextBlock { Text = "Shabpa   /   Fullscreen test", FontSize = 26, Foreground = Brushes.White,
@@ -146,11 +146,11 @@ internal sealed partial class DesktopBoofi
             full.Show();
             await Task.Delay(950);
             Report("passive " + ProbeFocus(new WindowInteropHelper(full).Handle));
-            Check("visible fullscreen without activation", !pet.IsVisible && !pet._frame.IsEnabled);
+            Check("visible fullscreen without activation", !pet.IsVisible && !pet._framesActive);
             full.Activate();
             await Task.Delay(1000);
             Report(ProbeFocus(new WindowInteropHelper(full).Handle));
-            Check("fullscreen hidden", !pet.IsVisible && !pet._frame.IsEnabled && pet._bubble?.IsVisible != true);
+            Check("fullscreen hidden", !pet.IsVisible && !pet._framesActive && pet._bubble?.IsVisible != true);
             await pet.Measure("fullscreen",3000,Report);
             full.Close();
             main.Activate();
@@ -179,11 +179,11 @@ internal sealed partial class DesktopBoofi
             pet._testHand = new Pt(pet._pos.X - 30, pet._pos.Y-20);
             await Task.Delay(410);
             pet.Release();
-            Check("gentle placement",pet._pose == DeskPose.Standing && !pet._frame.IsEnabled);
+            Check("gentle placement",pet._pose == DeskPose.Standing && !pet._framesActive);
             pet._testHand = null;
             pet.Fly(new Pt(pet._pos.X - 85,pet._pos.Y),IntPtr.Zero,true);
             await Task.Delay(1300);
-            Check("hop lands", pet._pose == DeskPose.Standing && !pet._frame.IsEnabled);
+            Check("hop lands", pet._pose == DeskPose.Standing && !pet._framesActive);
             for (int repeat = 0; repeat < 3 && pet._pose != DeskPose.Sulking; repeat++)
             {
                 var place = new Pt(area.X + 550,area.Bottom-pet.H);
@@ -219,7 +219,7 @@ internal sealed partial class DesktopBoofi
             }
             Report($"activation count={stolen}");
             pet.Close();
-            Check("disabled",!pet._life.IsEnabled && !pet._frame.IsEnabled && !pet.IsVisible);
+            Check("disabled",!pet._life.IsEnabled && !pet._framesActive && !pet.IsVisible);
             app.Shutdown(0);
         }
         catch (Exception ex) { Report(ex.ToString()); app.Shutdown(1); }
@@ -244,11 +244,14 @@ internal sealed partial class DesktopBoofi
         var gpu = await Task.Run(Gpu);
         var watch = Stopwatch.StartNew();
         var cpu = p.TotalProcessorTime;
+        var motionFrames = _renderedMotionFrames;
         await Task.Delay(time);
-        double value = 100 * (p.TotalProcessorTime-cpu).TotalMilliseconds / (watch.Elapsed.TotalMilliseconds * Environment.ProcessorCount);
+        var ms = watch.Elapsed.TotalMilliseconds;
+        var motionUpdates = _renderedMotionFrames - motionFrames;
+        double value = 100 * (p.TotalProcessorTime-cpu).TotalMilliseconds / (ms * Environment.ProcessorCount);
         var after = await Task.Run(Gpu);
         var amounts = after.Keys.Intersect(gpu.Keys).Select(k => CounterSampleCalculator.ComputeCounterValue(gpu[k],after[k])).ToArray();
-        log(FormattableString.Invariant($"{name} cpu={value:F3}% gpuMax={(amounts.Length > 0 ? amounts.Max() : double.NaN):F3}% ms={watch.ElapsedMilliseconds} cores={Environment.ProcessorCount}"));
+        log(FormattableString.Invariant($"{name} cpu={value:F3}% gpuMax={(amounts.Length > 0 ? amounts.Max() : double.NaN):F3}% ms={ms:F0} cores={Environment.ProcessorCount} motionUpdates={motionUpdates} motionUpdatesPerSec={1000 * motionUpdates / ms:F1}"));
     }
 
     private async Task Movie(string output, MainWindow main,IntPtr target,Action<string> log)

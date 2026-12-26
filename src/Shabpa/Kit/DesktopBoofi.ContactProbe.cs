@@ -113,7 +113,7 @@ internal sealed partial class DesktopBoofi
                             if (Math.Abs(x-size.Width/2) is >= 6 and <= 10 && c.R>190 && c.G>107 && c.G<202 && c.B<105 && c.R>c.G+35) lowest=y;
                         }
                     if (lowest>=0) gaps.Add(frame.Y-(top+lowest+1));
-                    if (i==0) log($"{tag} dpi={dpi.DpiScaleX} active={main.IsActive} pose={_pose} vy={_body.VY} visible={IsVisible} front={Native.GetForegroundWindow()==target} ticking={_frame.IsEnabled} pos={_pos} dwmTop={frame.Y} rawTop={raw.Y} owlBottom={owl.Bottom} padding={size.Height-1-lowest}");
+                    if (i==0) log($"{tag} dpi={dpi.DpiScaleX} active={main.IsActive} pose={_pose} vy={_body.VY} visible={IsVisible} front={Native.GetForegroundWindow()==target} ticking={_framesActive} pos={_pos} dwmTop={frame.Y} rawTop={raw.Y} owlBottom={owl.Bottom} padding={size.Height-1-lowest}");
                 }
             }
             bool ok = gaps.Count==8 && gaps.All(v=>Math.Abs(v)<=1) && gaps.Max()-gaps.Min()<=1;

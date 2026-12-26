@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Shabpa.Core;
 
 namespace Shabpa.Kit;
 
@@ -44,6 +45,8 @@ public sealed partial class BidarOwl
     private bool _physOn;
     private TimeSpan _lastRender;
     private int _calmFrames;
+    private BoofiRenderCadence _desktopPhysicsCadence;
+    private double _desktopCalmSeconds;
 
     /// <summary>Picks how each worn part moves from what it is: floppy hats flop, crowns are heavy, scarves flow, jewellery swings short and quick.</summary>
     private void Characterize(string? hat, string? glasses, string? neck, string? watch, string? lantern)
@@ -92,9 +95,11 @@ public sealed partial class BidarOwl
     private void WakePhysics()
     {
         _calmFrames = 0;
+        _desktopCalmSeconds = 0;
         if (_physOn || !IsVisible || !Motion.Enabled) return;
         _physOn = true;
         _lastRender = TimeSpan.Zero;
+        _desktopPhysicsCadence = default;
         CompositionTarget.Rendering += OnPhysics;
     }
 
@@ -109,8 +114,16 @@ public sealed partial class BidarOwl
     {
         var now = (e as RenderingEventArgs)?.RenderingTime ?? TimeSpan.Zero;
         var dt = _lastRender == TimeSpan.Zero ? 1 / 60.0 : Math.Clamp((now - _lastRender).TotalSeconds, 0.001, 0.05);
-        if (now == _lastRender) return; // two events in one frame
-        if (_lastRender != TimeSpan.Zero && (now - _lastRender).TotalSeconds < 1 / 31.0) return; // 30 steps a second are plenty for a 76 px owl (a 144 Hz screen would run 144)
+        bool desktop = _turn is not null;
+        if (desktop)
+        {
+            if (!_desktopPhysicsCadence.Take(now)) return;
+        }
+        else
+        {
+            if (now == _lastRender) return; // two events in one frame
+            if (_lastRender != TimeSpan.Zero && (now - _lastRender).TotalSeconds < 1 / 31.0) return;
+        }
         _lastRender = now;
         if (!IsVisible) { SleepPhysics(); return; }
 
@@ -127,7 +140,8 @@ public sealed partial class BidarOwl
         var vtRaw = (tilt - _prevTilt) / dt;
         var vwlRaw = (wl - _prevWl) / dt; var vwrRaw = (wr - _prevWr) / dt;
         _prevBodyY = by; _prevTilt = tilt; _prevWl = wl; _prevWr = wr;
-        const double a = 0.35; // smooth the velocities so a 30 fps keyframe curve does not kick the springs at every key
+        // Preserve the filter's time constant at different desktop sampling rates.
+        double a = desktop ? 1 - Math.Pow(0.65, 30 * dt) : 0.35;
         var vy = _vy += a * (vyRaw - _vy); var vt = _vt += a * (vtRaw - _vt);
         _vwl += a * (vwlRaw - _vwl); _vwr += a * (vwrRaw - _vwr);
         var ay = (vy - _prevVy) / dt; _prevVy = vy;
@@ -169,7 +183,12 @@ public sealed partial class BidarOwl
         var calm = _headS.Calm(tilt) && _bodyY.Calm(by) && _wingLo.Calm(-(_bodyY.X - by) * 1.7) && _wingRo.Calm(-(_bodyY.X - by) * 1.7)
             && _hatY.Calm(0) && _hatA.Calm(0) && _glassY.Calm(0) && _neckX.Calm(0) && _neckY.Calm(0)
             && _lanPhi.Calm(0) && _watchA.Calm(WingLTotal) && Math.Abs(_vy) + Math.Abs(_vt) + Math.Abs(_vwl) + Math.Abs(_vwr) < 0.5;
-        if (calm) { if (++_calmFrames > 20) { SnapToRest(); SleepPhysics(); } }
+        if (desktop)
+        {
+            _desktopCalmSeconds = calm ? _desktopCalmSeconds + dt : 0;
+            if (_desktopCalmSeconds >= 0.7) { SnapToRest(); SleepPhysics(); }
+        }
+        else if (calm) { if (++_calmFrames > 20) { SnapToRest(); SleepPhysics(); } }
         else _calmFrames = 0;
     }
 

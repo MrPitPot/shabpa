@@ -125,7 +125,7 @@ public partial class MainWindow : Window
             UpdateSide();
             if (++_trimTick % 30 == 0) TrimPages();
         };
-        Activated += (_, _) => _renderCheckSince = Environment.TickCount64;
+        Activated += (_, _) => OnRenderActivated();
         Closed += (_, _) => _renderRetry?.Stop();
         hub.BirthdayChanged += OnBirthdayChanged;
         hub.BirthdayGreet += () => ShowBirthdayGreeting();
@@ -628,13 +628,16 @@ public partial class MainWindow : Window
     private void UpdateSide(SensorSnapshot? sample = null)
     {
         var s = sample ?? Hub.I.Snapshot;
-        var hint = L.T("این نسخه ورودی برق کل سیستم را اندازه نمی‌گیرد.", "This version does not measure whole-system input power.");
+        var input = Hub.I.InputPower.Display(Environment.TickCount64);
+        var hint = input != null
+            ? L.T("توان ورودی کل سیستم از کنتور ویندوز", "System input measured by the Windows power meter")
+            : L.T("خوانش معتبر کنتور ورودی کل سیستم در دسترس نیست.", "No verified system input meter reading.");
         if (!Equals(SideWattRow.ToolTip, hint)) SideWattRow.ToolTip = hint;
         static void Set(System.Windows.Controls.TextBlock block, string text)
         {
             if (block.Text != text) block.Text = text;
         }
-        Set(SideWatts, "—");
+        Set(SideWatts, input ?? "—");
         SideWattRow.Visibility = Hub.I.Settings.ShowSideWatts ? Visibility.Visible : Visibility.Collapsed;
         Set(SideNext, Hub.I.NextText());
         // the game that is running, and for how long

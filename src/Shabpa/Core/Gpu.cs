@@ -184,6 +184,15 @@ public sealed class AmdGpu : IGpuProvider
     private const int SensorGfxClk = 1, SensorMemClk = 2, SensorTempEdge = 8, SensorTempMem = 9, SensorFanRpm = 14, SensorFanPercent = 15,
         SensorActivityGfx = 19, SensorGfxVoltage = 21, SensorAsicPower = 23, SensorTempHotspot = 27, SensorBoardPower = 73;
     private const int SensorSlots = 256;
+    private static readonly byte[] EmptySensors = new byte[4 + SensorSlots * 8];
+
+    // ADL writes into a reused native buffer. Do not inherit a supported flag or watts
+    // from a previous read if the driver omits a slot (especially PMLog 73).
+    internal static void PrepareSensors(IntPtr buffer)
+    {
+        Marshal.Copy(EmptySensors, 0, buffer, EmptySensors.Length);
+        Marshal.WriteInt32(buffer, 0, EmptySensors.Length);
+    }
 
     private delegate IntPtr AdlMalloc(int size);
     private static readonly AdlMalloc Alloc = size => Marshal.AllocHGlobal(Math.Max(size, 1));
@@ -309,7 +318,7 @@ public sealed class AmdGpu : IGpuProvider
                 return supported != 0 ? Marshal.ReadInt32(_sensorBuffer, 4 + id * 8 + 4) : null;
             }
 
-            Marshal.WriteInt32(_sensorBuffer, 0, 4 + SensorSlots * 8);
+            PrepareSensors(_sensorBuffer);
             long at = Environment.TickCount64;
             int result = ADL2_New_QueryPMLogData_Get(_context, _adapter, _sensorBuffer);
             double? board = result == 0 ? Sensor(SensorBoardPower) : null;
@@ -345,7 +354,7 @@ public sealed class AmdGpu : IGpuProvider
         lock (_gate)
         {
             if (_context == IntPtr.Zero) return "";
-            Marshal.WriteInt32(_sensorBuffer, 0, 4 + SensorSlots * 8);
+            PrepareSensors(_sensorBuffer);
             if (ADL2_New_QueryPMLogData_Get(_context, _adapter, _sensorBuffer) != 0) return "";
             var list = new List<string>();
             for (var id = 0; id < SensorSlots; id++)

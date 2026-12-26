@@ -12,12 +12,16 @@ using Shabpa.Core;
 namespace Shabpa.Kit;
 
 // Desktop-only adaptation of Pro's DesktopBoofi. All positions are physical pixels.
-// The animation timer is stopped at rest. Only the lightweight foreground check stays armed.
+// Frame callbacks are subscribed only during motion. The lightweight foreground check also runs at rest.
 internal sealed partial class DesktopBoofi : Window
 {
     private readonly BidarOwl _owl = new() { Width = DeskFootprint.ArtWidth, Height = DeskFootprint.ArtHeight, Cursor = Cursors.Hand };
     private readonly DispatcherTimer _life = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly DispatcherTimer _frame = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(24) };
+    private BoofiRenderCadence _frameCadence;
+    private bool _framesActive;
+#if SHABPA_TESTHOOKS
+    private long _renderedMotionFrames;
+#endif
     private readonly DispatcherTimer _hush = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly Stopwatch _clock = new();
     private readonly DeskBody _body = new();
@@ -101,7 +105,7 @@ internal sealed partial class DesktopBoofi : Window
         _owl.PreviewMouseRightButtonUp += (_, e) => { e.Handled = true; OpenMenu(); };
         _hush.Tick += (_, _) => Hush();
         _life.Tick += (_, _) => Live();
-        _frame.Tick += (_, _) => Frame();
+        IsVisibleChanged += (_, _) => { if (!IsVisible && _framesActive) StopMotion(); };
         Closed += (_, _) =>
         {
             _closed = true;
@@ -197,7 +201,7 @@ internal sealed partial class DesktopBoofi : Window
         }
         if (FullscreenOnMonitor(front))
         {
-            if (!IsVisible && !_frame.IsEnabled && _bubble?.IsVisible != true) return;
+            if (!IsVisible && !_framesActive && _bubble?.IsVisible != true) return;
             if (_menu != null) _menu.IsOpen = false;
             StopMotion();
             Hush();
@@ -213,7 +217,7 @@ internal sealed partial class DesktopBoofi : Window
             Show();
             SetPos(_pos);
         }
-        if (_paused || _pressed || _frame.IsEnabled) return;
+        if (_paused || _pressed || _framesActive) return;
         if (_anger.Forgave(DateTime.Now)) { Stand(); Say(AngerMeter.Forgive(L.En)); return; }
         if (_perch != IntPtr.Zero)
         {
@@ -240,7 +244,7 @@ internal sealed partial class DesktopBoofi : Window
 
     private void StopMotion()
     {
-        _frame.Stop();
+        StopFrames();
         _clock.Stop();
         _plan = null;
         _pressed = false;
@@ -249,7 +253,7 @@ internal sealed partial class DesktopBoofi : Window
 
     private void Stand()
     {
-        _frame.Stop();
+        StopFrames();
         _plan = null;
         var sulk = _anger.Sulking(DateTime.Now);
         _pose = sulk ? DeskPose.Sulking : _perch == IntPtr.Zero ? DeskPose.Standing : DeskPose.Perched;
@@ -275,7 +279,32 @@ internal sealed partial class DesktopBoofi : Window
         _owl.SetMood(BidarMood.Fly);
         _elapsed = 0;
         _clock.Restart();
-        _frame.Start();
+        StartFrames();
+    }
+
+    private void StartFrames()
+    {
+        if (_framesActive || _closed || _paused || !IsVisible) return;
+        _frameCadence = default;
+        _framesActive = true;
+        CompositionTarget.Rendering += RenderFrame;
+    }
+
+    private void StopFrames()
+    {
+        if (!_framesActive) return;
+        _framesActive = false;
+        CompositionTarget.Rendering -= RenderFrame;
+    }
+
+    private void RenderFrame(object? sender, EventArgs e)
+    {
+        if (!_framesActive || _closed || _paused || !IsVisible || e is not RenderingEventArgs rendering ||
+            !_frameCadence.Take(rendering.RenderingTime)) return;
+#if SHABPA_TESTHOOKS
+        _renderedMotionFrames++;
+#endif
+        Frame();
     }
 
     private void Frame()
@@ -369,7 +398,7 @@ internal sealed partial class DesktopBoofi : Window
         _samples.Clear();
         _samples.Add((0,cursor.X,cursor.Y));
         _clock.Restart();
-        _frame.Start();
+        StartFrames();
     }
 
     private void Drag(Pt cursor)
@@ -423,7 +452,7 @@ internal sealed partial class DesktopBoofi : Window
         _body.Throw(vx,vy);
         _elapsed = 0;
         _clock.Restart();
-        _frame.Start();
+        StartFrames();
     }
 
     private void Say(string line)
@@ -459,7 +488,7 @@ internal sealed partial class DesktopBoofi : Window
     {
         _hush.Stop();
         if (_bubble?.IsVisible == true) _bubble.Hide();
-        if (!_frame.IsEnabled && !_closed && !_paused) Stand();
+        if (!_framesActive && !_closed && !_paused) Stand();
     }
 
     private void OpenMenu()
@@ -469,7 +498,7 @@ internal sealed partial class DesktopBoofi : Window
         _paused = true;
         _owl.PauseTurn(true);
         _clock.Stop();
-        _frame.Stop();
+        StopFrames();
         _menu = Menu();
         _menu.PlacementTarget = _owl;
         _menu.Closed += (_, _) =>
@@ -480,7 +509,7 @@ internal sealed partial class DesktopBoofi : Window
             if (!_closed && IsVisible && (_plan != null || _pose is DeskPose.Thrown or DeskPose.Impact))
             {
                 _clock.Start();
-                _frame.Start();
+                StartFrames();
             }
         };
         _menu.IsOpen = true;

@@ -41,7 +41,7 @@ public sealed partial class BidarOwl : Decorator
         HatLiftProperty = Num(nameof(HatLift), 0), HatTiltProperty = Num(nameof(HatTilt), 0), SlideProperty = Num(nameof(Slide), 0), SpinProperty = Num(nameof(Spin), 0);
 
     private static DependencyProperty Num(string name, double def) =>
-        DependencyProperty.Register(name, typeof(double), typeof(BidarOwl), new PropertyMetadata(def, (d, _) => ((BidarOwl)d).Apply()));
+        DependencyProperty.Register(name, typeof(double), typeof(BidarOwl), new PropertyMetadata(def, (d, _) => { var owl = (BidarOwl)d; if (!owl._applyingDesktopFlight) owl.Apply(); }));
 
     public double WingL { get => (double)GetValue(WingLProperty); set => SetValue(WingLProperty, value); }
     public double WingR { get => (double)GetValue(WingRProperty); set => SetValue(WingRProperty, value); }

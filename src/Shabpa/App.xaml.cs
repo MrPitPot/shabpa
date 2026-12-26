@@ -621,11 +621,7 @@ public partial class App : Application
         }
 
         if (!demo && settings.DesktopBoofiEnabled) SetDesktopBoofi(true);
-        _tray = new Tray(ShowWindow, Quit, Motion.ProcessSoftwareRendering ? null : () =>
-        {
-            ShowWindow();
-            _window?.ToggleRenderCompatibility();
-        });
+        _tray = new Tray(ShowWindow, Quit, Motion.ProcessSoftwareRendering ? null : ToggleDisplayCompatibility);
         hub.Notified += (title, text) =>
         {
             if (_window?.ShowToast(title, text) == true) return;
@@ -649,6 +645,12 @@ public partial class App : Application
             hub.Notify(L.T("شب‌پا به‌روز شد", "Shabpa is up to date"),
                 L.T($"نسخه‌ی {Fa.Digits(version)} نصب شد و همه‌ی تنظیماتت سر جاشه.", $"Version {version} is installed and all your settings are kept."));
         }
+    }
+
+    internal void ToggleDisplayCompatibility()
+    {
+        ShowWindow();
+        _window?.ToggleRenderCompatibility();
     }
 
     public void ShowWindow()

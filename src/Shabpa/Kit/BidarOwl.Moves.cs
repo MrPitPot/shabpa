@@ -28,7 +28,7 @@ public sealed partial class BidarOwl
     }
     private static double Env(double t, double total) => Sm(t / .4) * Sm((total - t) / .6);
 
-    private static DoubleAnimationUsingKeyFrames Curve(double seconds, Func<double, double> f)
+    private DoubleAnimationUsingKeyFrames Curve(double seconds, Func<double, double> f)
     {
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromSeconds(seconds), FillBehavior = FillBehavior.Stop };
         Timeline.SetDesiredFrameRate(a, ActFps);

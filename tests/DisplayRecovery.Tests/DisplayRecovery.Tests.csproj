@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- Run the production policy and the same tests without the WindowsDesktop runtime. -->
+    <Compile Include="../../src/Shabpa/Core/DisplayRecovery.cs" />
+    <Compile Include="../../src/Shabpa/Core/RenderSwapChainWatch.cs" />
+    <Compile Include="../../src/Shabpa/Core/RestorePolicy.cs" />
+    <Compile Include="../Shabpa.Tests/DisplayRecoveryTests.cs" />
+    <Compile Include="../Shabpa.Tests/RenderSwapChainWatchTests.cs" />
+  </ItemGroup>
+</Project>

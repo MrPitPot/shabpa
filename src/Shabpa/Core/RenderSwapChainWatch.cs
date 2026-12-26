@@ -6,7 +6,7 @@ internal sealed class RenderSwapChainWatch
     private readonly object _gate = new();
     private (int Width, int Height) _size;
     private double _firstMs, _lastMs;
-    private long _observedAt;
+    private long _firstObservedAt, _observedAt;
     private int _creations;
 
     public void ObserveCreation(int width, int height, double eventMs, long observedAt)
@@ -18,6 +18,7 @@ internal sealed class RenderSwapChainWatch
             {
                 _size = (width, height);
                 _firstMs = eventMs;
+                _firstObservedAt = observedAt;
                 _creations = 0;
             }
             _lastMs = eventMs;
@@ -35,7 +36,10 @@ internal sealed class RenderSwapChainWatch
     {
         lock (_gate)
         {
-            return _creations >= 8 && _lastMs - _firstMs >= 500 && _observedAt >= since && now - _observedAt <= 400
+            // A single new creation must not revive evidence collected before
+            // activation or a render change. A continuing stall can qualify afresh.
+            if (_firstObservedAt < since) _creations = 0;
+            return _creations >= 8 && _lastMs - _firstMs >= 500 && now - _observedAt is >= 0 and <= 400
                 ? _size : null;
         }
     }

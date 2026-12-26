@@ -7,6 +7,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Shabpa.Kit;
+using Shabpa.Core;
+using WF = System.Windows.Forms;
 
 namespace Shabpa.Pages;
 
@@ -67,21 +69,38 @@ internal static class WindowRestoreProbe
                 if (!await SamplePresented(marker, Colors.Orange, Write))
                     throw new InvalidOperationException("The marker was not visible on the desktop before the first tray restore.");
             }
+            using var menu = checkCompatibility
+                ? Tray.BuildMenu(app.ShowWindow, () => { }, new WF.ToolStripMenuItem(), app.ToggleDisplayCompatibility)
+                : null;
+            void ToggleFromMenu() => menu!.Items.OfType<WF.ToolStripMenuItem>().Single(item =>
+                item.Text == L.T("تغییر حالت سازگاری تصویر", "Toggle display compatibility")).PerformClick();
             if (checkCompatibility)
             {
                 if (PresentationSource.FromVisual(window) is not HwndSource { CompositionTarget: { } target } ||
                     target.RenderMode != RenderMode.Default || Motion.ProcessSoftwareRendering)
                     throw new InvalidOperationException("The compatibility check must start on the default render path.");
 
-                window.ToggleRenderCompatibility();
+                // Interrupt automatic recovery with two real menu commands. No
+                // driver, address or route is changed by the synthetic burst.
+                window.RecoverSwapChain((1280, 720));
+                if (!Motion.SoftwareRendering) throw new InvalidOperationException("No temporary recovery");
+                ToggleFromMenu();
+                if (Motion.SoftwareRendering) throw new InvalidOperationException("Manual default lost");
+                ToggleFromMenu();
+                await Task.Run(() => Parallel.For(0, 100000, _ => SensorHub.Changes.Notify(Environment.TickCount64)));
+                await Task.Delay(2100);
+                scene?.VerifySoftwarePoster();
                 if (target.RenderMode != RenderMode.SoftwareOnly || !Motion.SoftwareRendering ||
                     marker is not null && !await SamplePresented(marker, Colors.DeepSkyBlue, Write))
                     throw new InvalidOperationException("Failed to render in window compatibility mode.");
-                window.ToggleRenderCompatibility();
+                ToggleFromMenu();
                 if (target.RenderMode != RenderMode.Default || Motion.SoftwareRendering ||
                     marker is not null && !await SamplePresented(marker, Colors.OrangeRed, Write))
                     throw new InvalidOperationException("Failed to render again on the default path.");
-                Write("PASS compatibility mode rendered in software and returned to hardware");
+                window.RecoverSwapChain((1280, 720));
+                if (Motion.SoftwareRendering) throw new InvalidOperationException("Manual default overridden");
+                if (scene is not null) { await Task.Delay(900); await scene.VerifyRainMotion(); }
+                Write("PASS tray command, stale retry cancellation, synthetic burst, software and default paths");
             }
 
             heartbeat.Start();
@@ -134,9 +153,10 @@ internal static class WindowRestoreProbe
 
                 if (checkCompatibility)
                 {
-                    window.ToggleRenderCompatibility();
+                    ToggleFromMenu();
                     await Task.Delay(350);
                     if (!Motion.SoftwareRendering) throw new InvalidOperationException("Expected software rendering");
+                    scene?.VerifySoftwarePoster();
                 }
                 var previous = window.CurrentPageObject;
                 var priorTitle = title.Text;
@@ -183,9 +203,10 @@ internal static class WindowRestoreProbe
                 }
                 if (checkCompatibility)
                 {
-                    window.ToggleRenderCompatibility();
+                    ToggleFromMenu();
                     await Task.Delay(350);
                     if (Motion.SoftwareRendering) throw new InvalidOperationException("Failed to leave software rendering");
+                    if (scene is not null) { await Task.Delay(800); await scene.VerifyRainMotion(); }
                 }
                 if (scene is not null && !ReferenceEquals(plate, scene.Children[0]))
                     throw new InvalidOperationException("The backdrop was rebuilt on restore.");

@@ -12,6 +12,7 @@ namespace Shabpa.Kit;
 public sealed partial class BidarOwl
 {
     private bool _airborne;
+    private bool _applyingDesktopFlight;
 
     /// <summary>True while flying: the little ground shadow is hidden.</summary>
     public bool Airborne
@@ -51,10 +52,10 @@ public sealed partial class BidarOwl
         Add("confetti", "M-8,-4 L-5,-6 L-3,-3 Z M4,-8 L7,-7 L6,-4 Z M8,0 L10,2 L7,3 Z M-6,3 L-3,2 L-4,6 Z M0,-1 L2,0 L1,2 Z", Hex("#ffd27a"), Hex("#ff8fa3"), 0.6);
     }
 
-    /// <summary>The acts of a 76 px owl look the same at 30 frames a second as at 60, and cost half (a screen that runs 144 Hz would run them at 144).</summary>
-    private const int ActFps = 30;
+    // Only the desktop owl gets the smoother finite gestures; the in-app owl retains its old budget.
+    private int ActFps => _turn is not null ? BoofiRenderCadence.UpdatesPerSecond : 30;
 
-    private static DoubleAnimationUsingKeyFrames Keys(double ms, params (double At, double Value)[] frames)
+    private DoubleAnimationUsingKeyFrames Keys(double ms, params (double At, double Value)[] frames)
     {
         var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(ms), FillBehavior = FillBehavior.Stop };
         Timeline.SetDesiredFrameRate(a, ActFps);
@@ -142,7 +143,9 @@ public sealed partial class BidarOwl
     public void SpinAround()
     {
         if (!Motion.Enabled) return;
-        BeginAnimation(SpinProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop });
+        var spin = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop };
+        if (_turn is not null) Timeline.SetDesiredFrameRate(spin, ActFps);
+        BeginAnimation(SpinProperty, spin);
         BeginAnimation(HatLiftProperty, Keys(1500, (0.3, -9), (0.6, -9), (1, HatLift)));
         BeginAnimation(HatTiltProperty, Keys(1500, (0.3, 20), (0.6, -14), (1, HatTilt)));
         Bounce(true);
@@ -168,10 +171,17 @@ public sealed partial class BidarOwl
             BeginAnimation(dp, null);
             SetValue(dp, v);
         }
-        Set(WingLProperty, f.WingL);
-        Set(WingRProperty, f.WingR);
-        Set(TiltProperty, f.Tilt);
-        Set(SquashProperty, f.Squash);
+        // The desktop driver owns all four values for this frame. Defer the full
+        // rig update until they are coherent, including values changed by clearing a clock.
+        _applyingDesktopFlight = _turn is not null;
+        try
+        {
+            Set(WingLProperty, f.WingL);
+            Set(WingRProperty, f.WingR);
+            Set(TiltProperty, f.Tilt);
+            Set(SquashProperty, f.Squash);
+        }
+        finally { _applyingDesktopFlight = false; }
         Airborne = f.Airborne;
     }
 }
