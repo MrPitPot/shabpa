@@ -11,6 +11,7 @@ public sealed record SensorSnapshot
     public double DownMbps { get; init; }
     public double UpMbps { get; init; }
     public double CpuLoad { get; init; }
+    internal double MainGpuLoad { get; init; }
     public double GpuLoad { get; init; }
     public double IdleSeconds { get; init; }
     public bool GameRunning { get; init; }
@@ -144,6 +145,7 @@ public sealed class SensorHub : IDisposable
             UpMbps = up,
             CpuLoad = cpu,
             GpuLoad = gpuAny,
+            MainGpuLoad = gpuMain,
             IdleSeconds = Native.IdleTime().TotalSeconds,
             GameRunning = game,
             GameProcess = game ? (_watcher.Current?.Process ?? ForegroundProcess()) : "",

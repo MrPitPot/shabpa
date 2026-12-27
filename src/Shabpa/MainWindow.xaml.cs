@@ -120,6 +120,7 @@ public partial class MainWindow : Window
         hub.Second += () =>
         {
             if (!Shown) return;
+            RefreshUpdateOffer();
             CheckRenderHealth();
             PageBase.SafeSecond(_current);
             UpdateSide();
@@ -436,7 +437,35 @@ public partial class MainWindow : Window
         return page;
     }
 
-    /// <summary>"home", "ping", … or "system:rules" for a tab inside «کنترل سیستم».</summary>
+    private string? _offeredVersion;
+    private string? _reviewedVersion;
+    private void RefreshUpdateOffer()
+    {
+        var hub = Hub.I;
+        var version = hub.Updater.Available?.Version.ToString();
+        bool show = !hub.Demo && _current is not UpdatePage &&
+            Updater.ShouldOffer(hub.Settings, hub.Updater.State, version, _reviewedVersion);
+        if (show && _offeredVersion != version)
+            UpdateOfferText.Text = L.T($"نسخهٔ {Fa.Digits(version!)} شب‌پا آمادهٔ نصب است.", $"Shabpa {version} is available.");
+        _offeredVersion = show ? version : null;
+        UpdateOffer.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ReviewOfferedUpdate(object sender, RoutedEventArgs e)
+    {
+        _reviewedVersion = _offeredVersion;
+        Navigate("update");
+        UpdateOffer.Visibility = Visibility.Collapsed;
+    }
+
+    private void DismissOfferedUpdate(object sender, RoutedEventArgs e)
+    {
+        if (_offeredVersion is null) return;
+        Hub.I.Settings.DismissedUpdateOffer = _offeredVersion;
+        Hub.I.Store.Save();
+        RefreshUpdateOffer();
+    }
+
     public void Navigate(string key)
     {
         var parts = key.Split(':');
@@ -628,8 +657,9 @@ public partial class MainWindow : Window
     private void UpdateSide(SensorSnapshot? sample = null)
     {
         var s = sample ?? Hub.I.Snapshot;
-        var input = Hub.I.InputPower.Display(Environment.TickCount64);
-        var hint = input != null
+        var power = Hub.I.PowerFor(s, Environment.TickCount64);
+        var input = power?.Compact;
+        var hint = power?.Estimated == true ? power.Description : input != null
             ? L.T("توان ورودی کل سیستم از کنتور ویندوز", "System input measured by the Windows power meter")
             : L.T("خوانش معتبر کنتور ورودی کل سیستم در دسترس نیست.", "No verified system input meter reading.");
         if (!Equals(SideWattRow.ToolTip, hint)) SideWattRow.ToolTip = hint;

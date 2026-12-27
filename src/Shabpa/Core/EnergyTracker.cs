@@ -20,12 +20,17 @@ public sealed class EnergyTracker(List<EnergyDay> days)
     private readonly object _gate = new();
     private DateTime? _last;
 
-    public void Add(SensorSnapshot s)
+    public void Add(SensorSnapshot s) => Record(s, s.PowerDecision == null &&
+        !(s.GpuSource == EnergySource.Model && s.RestWatts.HasValue) ? s.TotalWatts : null, s.GpuSource);
+
+    internal void AddLive(SensorSnapshot s, SystemPower? power) =>
+        Record(s, power?.Watts, power?.Source ?? EnergySource.None);
+
+    private void Record(SensorSnapshot s, double? watts, EnergySource source)
     {
         lock (_gate)
         {
-            // Component measurements cannot establish whole-system energy.
-            if (s.PowerDecision != null || s.GpuSource == EnergySource.Model && s.RestWatts.HasValue) { _last = null; return; }
+            if (watts is not (>= 0 and <= 100000)) { _last = null; return; }
             var prev = _last;
             _last = s.Time;
             if (prev is null) return;
@@ -43,8 +48,8 @@ public sealed class EnergyTracker(List<EnergyDay> days)
 
             if (day.GpuSources == EnergySource.None && (day.MeasuredSeconds > 0 || day.TotalWh > 0))
                 day.GpuSources = EnergySource.Legacy;
-            day.GpuSources |= s.GpuSource;
-            var wh = s.TotalWatts * step.TotalHours;
+            day.GpuSources |= source;
+            var wh = watts.Value * step.TotalHours;
             if (s.GameRunning) day.GamingWh += wh;
             else if (s.IdleSeconds < ActiveWithin.TotalSeconds) day.ActiveWh += wh;
             else day.IdleWh += wh;

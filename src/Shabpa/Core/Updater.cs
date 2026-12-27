@@ -52,6 +52,10 @@ public sealed class Updater
         State = Feed.Length == 0 ? UpdateState.NotConfigured : UpdateState.Idle;
     }
 
+    internal static bool ShouldOffer(Settings settings, UpdateState state, string? version, string? reviewed) =>
+        settings.AutoUpdateCheck && state == UpdateState.Available && version != null &&
+        version != settings.DismissedUpdateOffer && version != reviewed;
+
     public static Version Current
     {
         get

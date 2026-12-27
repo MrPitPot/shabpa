@@ -158,6 +158,7 @@ public sealed class Settings
     public string Theme { get; set; } = Palette.Default;
     /// <summary>Trim working sets automatically when RAM use passes this percentage; 0 = off.</summary>
     public int AutoTrimPercent { get; set; }
+    public string DismissedUpdateOffer { get; set; } = "";
     public bool AutoUpdateCheck { get; set; } = true;
     /// <summary>The newest version the user was already told about, so each release is announced once.</summary>
     public string AnnouncedVersion { get; set; } = "";

@@ -24,7 +24,8 @@ public class InputLayerTests
                 var grid = new Grid { Children = { target, layer } };
                 grid.Measure(new Size(120, 60));
                 grid.Arrange(new Rect(0, 0, 120, 60));
-                DependencyObject Hit() => VisualTreeHelper.HitTest(grid, new Point(20, 20))!.VisualHit;
+                // InputHitTest honors IsHitTestVisible during the fade, as mouse input does.
+                DependencyObject Hit() => (DependencyObject)grid.InputHitTest(new Point(20, 20));
                 InputLayer.Show(layer);
                 Assert.Same(layer, Hit());
                 Assert.True(InputLayer.BeginClose(layer));

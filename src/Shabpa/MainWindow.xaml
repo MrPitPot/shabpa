@@ -179,6 +179,13 @@
                 <Grid>
                     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <StackPanel x:Name="PageStack" Margin="30,22,24,76" MaxWidth="1240" HorizontalAlignment="Stretch">
+                            <Border x:Name="UpdateOffer" Visibility="Collapsed" Background="{DynamicResource MainBg}" BorderBrush="{DynamicResource CardRim}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpdateOfferText" Style="{StaticResource Body}" VerticalAlignment="Center" Margin="4"/>
+                                    <Button Style="{StaticResource BtnPrimary}" Margin="6,0" Click="ReviewOfferedUpdate" Content="{s:Tr 'مشاهده و نصب', 'Review and install'}"/>
+                                    <Button Style="{StaticResource Btn}" Click="DismissOfferedUpdate" Content="{s:Tr 'فعلاً نه', 'Not now'}"/>
+                                </WrapPanel>
+                            </Border>
                             <Grid x:Name="HeaderGrid" Margin="0,0,0,22">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition/>

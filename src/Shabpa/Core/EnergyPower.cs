@@ -1,7 +1,7 @@
 namespace Shabpa.Core;
 
 [Flags]
-public enum EnergySource { None = 0, Model = 1, Asic = 2, Board = 4, Driver = 8, Legacy = 16 }
+public enum EnergySource { None = 0, Model = 1, Asic = 2, Board = 4, Driver = 8, Legacy = 16, Meter = 32 }
 
 internal sealed record LhmPower(string Card, string Device, string Sensor, string Label, double Watts, int Cards)
 {

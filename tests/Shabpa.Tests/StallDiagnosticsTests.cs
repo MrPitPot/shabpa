@@ -44,6 +44,9 @@ public class StallEvidenceTests
 [Collection("log")]
 public class StallStackRealTests
 {
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void BlockForStackCapture() => Thread.Sleep(TimeSpan.FromSeconds(6));
+
     [Fact]
     public void The_real_snapshot_reader_finds_the_method_a_thread_is_stuck_in_without_administrator_rights()
     {
@@ -53,13 +56,13 @@ public class StallStackRealTests
         {
             id = Environment.CurrentManagedThreadId;
             inside.Set();
-            StallTestSpot.Block(TimeSpan.FromSeconds(6));
+            BlockForStackCapture();
         }) { IsBackground = true };
         stuck.Start();
         Assert.True(inside.Wait(3000));
         Thread.Sleep(200);
         var lines = StallStack.Capture(id);
-        Assert.True(lines.Any(l => l.Contains("StallTestSpot.Block")), "stack was: " + string.Join(" | ", lines));
+        Assert.True(lines.Any(l => l.Contains(nameof(BlockForStackCapture))), "stack was: " + string.Join(" | ", lines));
     }
 
     [Fact]

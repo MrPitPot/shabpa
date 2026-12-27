@@ -172,7 +172,7 @@ public sealed class SettingsPage : PageBase
                 "A small owl sits in the corner of every page; click it to type a command. Turn it off and the shortcut and the tray menu still work.")));
         AssistantDockCheck.Click += (_, _) => Hub.SetAssistantDock(AssistantDockCheck.IsChecked == true);
         behaviourBody.Children.Add(SwitchRow(SideWattsCheck, L.T("ردیف توان کل سیستم کنار منو", "System power row beside the menu"),
-            L.T("بدون خوانش مستقیم توان کل، خط تیره نشان داده می‌شود.", "A dash indicates there is no direct whole-system reading.")));
+            L.T("علامت ≈ یعنی توان تخمینی است.", "≈ indicates estimated power.")));
         SideWattsCheck.Click += (_, _) => { Hub.Settings.ShowSideWatts = SideWattsCheck.IsChecked == true; Hub.Store.Save(); };
         behaviourBody.Children.Add(SwitchRow(BidarLifeCheck, L.T("زندگی و پرواز جغد", "Idle life & flights"),
             L.T("جغد خودش نفس می‌کشه، پلک می‌زنه، اطراف رو نگاه می‌کنه، چرت می‌زنه، به اتفاق‌های برنامه واکنش نشون می‌ده و گاهی به یه گوشه‌ی خالی دیگه پرواز می‌کنه. وسط بازی، تایپ یا وقتی پنجره پنهونه ساکت می‌مونه؛ با «رم کمتر» یا خاموش بودن انیمیشن‌ها کاملاً ثابته.",

@@ -74,7 +74,10 @@ public sealed partial class Hub
     public volatile bool WindowShown;
     public SensorSnapshot Snapshot => Sensors.Latest;
     private readonly InputSampler _inputMeter = new(WindowsInputMeter.Read);
-    internal SystemInput InputPower { get; private set; } = SystemInput.Empty;
+    private volatile SystemInput _inputPower = SystemInput.Empty;
+    internal SystemInput InputPower => _inputPower;
+    internal SystemPower? PowerFor(SensorSnapshot s, long now) =>
+        SystemPower.Resolve(InputPower, s, Settings, now);
     public static string ExePath => Environment.ProcessPath ?? "Shabpa.exe";
 
     /// <summary>Queue, rule or schedules changed.</summary>
@@ -450,7 +453,7 @@ public sealed partial class Hub
             TrayTrace.Signal($"state-save bytes={GC.GetAllocatedBytesForCurrentThread() - saveBytes} gc-ms={(long)(GC.GetTotalPauseDuration() - savePause).TotalMilliseconds}");
             if (!Store.ReadOnly && !Demo) Usage.Save(UsageFile, background: true);
         }
-        InputPower = _inputMeter.Tick(!Demo && WindowShown && (Settings.ShowSideWatts || Telemetry.HasDemand),
+        _inputPower = _inputMeter.Tick(!Demo,
             Environment.TickCount64);
         Second?.Invoke();
     }
@@ -459,7 +462,7 @@ public sealed partial class Hub
 
     private void OnSensors(SensorSnapshot s)
     {
-        if (!Demo) Energy.Add(s);
+        if (!Demo) Energy.AddLive(s, PowerFor(s, Environment.TickCount64));
         var netStart = Stopwatch.GetTimestamp();
         var prior = TrayTrace.NetworkStage;
         try { UpdateNet(s); }
@@ -790,7 +793,7 @@ public sealed partial class Hub
     {
         if (await Updater.CheckAsync() is not { } info) return;
         var version = info.Version.ToString(3);
-        if (Settings.AnnouncedVersion == version) return;
+        if (Settings.AnnouncedVersion == version || Settings.DismissedUpdateOffer == version) return;
         Settings.AnnouncedVersion = version;
         Store.Save();
         Notify(L.T("نسخه‌ی جدید شب‌پا", "New Shabpa version"), L.T($"نسخه‌ی {Fa.Digits(version)} اومده. از «به‌روزرسانی» نصبش کن.", $"Version {version} is out. Install it from Updates."));
@@ -2129,7 +2132,7 @@ public sealed partial class Hub
         var lines = new List<string>
         {
             L.T("🖥 سیستم روشنه", "🖥 The PC is on"),
-            L.T("توان کل سیستم ناموجود", "System power unavailable"),
+            PowerFor(s, Environment.TickCount64) is { } power ? L.T("توان سیستم ", "System power ") + power.Display : L.T("توان کل سیستم ناموجود", "System power unavailable"),
             L.T($"⬇️ {Fa.Speed(s.DownMbps)}  ⬆️ {Fa.Speed(s.UpMbps)} مگابیت", $"⬇️ {Fa.Speed(s.DownMbps)}  ⬆️ {Fa.Speed(s.UpMbps)} Mbit"),
             L.T($"🧠 پردازنده {Fa.N(s.CpuLoad, 0)}٪ · گرافیک {Fa.N(s.GpuLoad, 0)}٪", $"🧠 CPU {Fa.N(s.CpuLoad, 0)}% · GPU {Fa.N(s.GpuLoad, 0)}%"),
         };
