@@ -124,6 +124,73 @@ public class PageRebuildTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Comfort_cards_are_compact_independent_stacks_in_both_languages(bool english)
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+            var old = L.En;
+            try
+            {
+                L.En = english;
+                var page = new ComfortPage
+                {
+                    FlowDirection = english ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                };
+                var root = Assert.IsType<BlockGrid>(page.Content);
+                var groups = root.Children.OfType<StackPanel>().ToArray();
+                Assert.Equal(2, groups.Length);
+                Assert.Equal(2, groups[0].Children.Count);
+                Assert.Equal(4, groups[1].Children.Count);
+                var keys = Assert.IsType<GlassCard>(groups[1].Children[2]);
+                var game = Assert.IsType<GlassCard>(groups[1].Children[3]);
+                Assert.Equal(english ? "Shortcuts" : "میانبرها",
+                    ((TextBlock)((StackPanel)keys.Child).Children[0]).Text);
+                var rows = ((StackPanel)keys.Child).Children.OfType<Grid>().ToArray();
+                Assert.Equal(3, rows.Length);
+                Assert.All(rows, row =>
+                {
+                    Assert.Equal(36d, row.MinHeight);
+                    Assert.Single(row.Children.OfType<HotkeyBox>());
+                });
+                // Exercise the same responsive Grid used by the actual page, not a
+                // separate model. Resize twice with the same control instances.
+                var host = OffScreen(new ScrollViewer { Content = page, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+                try
+                {
+                    host.Width = 1200;
+                    host.Show();
+                    void Layout(double width)
+                    {
+                        host.Width = width;
+                        host.UpdateLayout();
+                        StaRunner.Pump(100);
+                        host.UpdateLayout();
+                    }
+                    Layout(1200);
+                    Assert.Equal(0, Grid.GetRow(groups[1]));
+                    Assert.Equal(7, Grid.GetColumn(groups[1]));
+                    Assert.Equal(5, Grid.GetColumnSpan(groups[1]));
+                    Assert.Equal(16d, game.TranslatePoint(new Point(0, 0), groups[1]).Y
+                        - (keys.TranslatePoint(new Point(0, 0), groups[1]).Y + keys.ActualHeight), 2);
+                    Layout(650);
+                    Assert.Equal(1, Grid.GetRow(groups[1]));
+                    Assert.Equal(0, Grid.GetColumn(groups[1]));
+                    Assert.Equal(12, Grid.GetColumnSpan(groups[1]));
+                    Assert.Same(keys, groups[1].Children[2]);
+                    Assert.Same(game, groups[1].Children[3]);
+                    Layout(1200);
+                    Assert.Equal(7, Grid.GetColumn(groups[1]));
+                }
+                finally { host.Close(); }
+            }
+            finally { L.En = old; }
+        });
+    }
+
     [Fact]
     public void Every_page_class_is_in_the_list_above()
     {

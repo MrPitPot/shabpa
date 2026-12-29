@@ -353,6 +353,7 @@ public sealed partial class Hub
     }
 
     private bool _down;
+    internal bool IsShuttingDown => Volatile.Read(ref _down);
 
     public void Shutdown()
     {

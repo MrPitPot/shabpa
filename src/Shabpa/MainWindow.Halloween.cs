@@ -42,6 +42,7 @@ public partial class MainWindow
     /// <summary>Shows the scare and then the card. <paramref name="scare"/> false shows the card alone (used by the settings preview of a quiet run).</summary>
     public void ShowHalloween(bool scare = true)
     {
+        ClosePotioPromo();
         if (_halloween is not null) return;
         var dark = new SolidColorBrush(Color.FromRgb(0x0B, 0x04, 0x10));
         dark.Freeze();

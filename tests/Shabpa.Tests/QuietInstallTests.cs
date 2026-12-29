@@ -59,7 +59,7 @@ public class SetupArgsTests
     public void Exit_codes_are_distinct()
     {
         int[] codes = [ExitCodes.Ok, ExitCodes.Failed, ExitCodes.RuntimeMissing, ExitCodes.WriteFailed, ExitCodes.RegistryFailed,
-                       ExitCodes.PayloadDamaged, ExitCodes.UninstallFailed, ExitCodes.Timeout, ExitCodes.Unhandled];
+                       ExitCodes.PayloadDamaged, ExitCodes.UninstallFailed, ExitCodes.Timeout, ExitCodes.Unhandled, ExitCodes.DeltaBaseMismatch];
         Assert.Equal(codes.Length, codes.Distinct().Count());
     }
 }

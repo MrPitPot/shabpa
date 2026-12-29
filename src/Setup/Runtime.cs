@@ -80,10 +80,11 @@ public static class Runtime
 
     /// <summary>Downloads, verifies and installs the runtime. <paramref name="progress"/> gets 0..1 for the
     /// download; returns an error message or null. Every step goes to the setup log.</summary>
-    public static async Task<string?> InstallAsync(Action<double> progress, Func<string, string, string> t)
+    public static async Task<string?> InstallAsync(Action<double> progress, Func<string, string, string> t, Action<InstallStage, double>? details = null)
     {
         var file = Path.Combine(Path.GetTempPath(), "shabpa-dotnet-desktop-runtime.exe");
         SetupLog.Info("runtime: downloading " + Url + " to " + file);
+        details?.Invoke(InstallStage.RuntimeDownload, 0);
         try
         {
             using var handler = new HttpClientHandler { UseProxy = true, DefaultProxyCredentials = CredentialCache.DefaultCredentials };
@@ -92,7 +93,7 @@ public static class Runtime
                 using var headerCts = new CancellationTokenSource(HeaderTimeout);
                 using var response = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, headerCts.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
-                var total = response.Content.Headers.ContentLength ?? 60_000_000;
+                var total = response.Content.Headers.ContentLength;
                 SetupLog.Info("runtime: connected, " + total + " bytes");
                 using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
                 using var output = File.Create(file);
@@ -104,9 +105,16 @@ public static class Runtime
                     if (read <= 0) break;
                     await output.WriteAsync(buffer, 0, read).ConfigureAwait(false);
                     done += read;
-                    progress(Math.Min(1, (double)done / total));
+                    if (total is > 0)
+                    {
+                        var fraction = Math.Min(.999, (double)done / total.Value);
+                        progress(fraction);
+                        details?.Invoke(InstallStage.RuntimeDownload, fraction);
+                    }
                 }
                 SetupLog.Info("runtime: downloaded " + done + " bytes");
+                progress(1);
+                details?.Invoke(InstallStage.RuntimeDownload, 1);
             }
         }
         catch (Exception ex)
@@ -117,6 +125,7 @@ public static class Runtime
                 $"Could not download .NET from Microsoft ({ex.Message}). Check the internet connection and try again.");
         }
 
+        details?.Invoke(InstallStage.RuntimeVerify, 0);
         if (!IsSignedByMicrosoft(file))
         {
             SetupLog.Error("runtime: the downloaded file has no valid Microsoft signature");
@@ -124,6 +133,8 @@ public static class Runtime
             return t("فایل دانلودشده امضای معتبر مایکروسافت رو نداشت و اجرا نشد.", "The downloaded file did not carry a valid Microsoft signature and was not run.");
         }
 
+        details?.Invoke(InstallStage.RuntimeVerify, 1);
+        details?.Invoke(InstallStage.RuntimeInstall, 0);
         try
         {
             // 1618 = another installation is running (for instance winget's own dependency step finishing): wait and retry.
@@ -146,9 +157,12 @@ public static class Runtime
                     continue;
                 }
                 // 0 = done, 3010/1641 = done but Windows wants a restart (not needed for the app to start).
-                return code is 0 or 3010 or 1641 || IsInstalled()
-                    ? null
-                    : t($"نصب ‎.NET انجام نشد (کد {code}).", $".NET installation failed (code {code}).");
+                if (code is 0 or 3010 or 1641 || IsInstalled())
+                {
+                    details?.Invoke(InstallStage.RuntimeInstall, 1);
+                    return null;
+                }
+                return t($"نصب ‎.NET انجام نشد (کد {code}).", $".NET installation failed (code {code}).");
             }
         }
         catch (Exception ex)

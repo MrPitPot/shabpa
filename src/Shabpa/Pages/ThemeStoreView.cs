@@ -10,7 +10,7 @@ namespace Shabpa.Pages;
 
 /// <summary>The premium themes: a live preview of the chosen one (its palette and its moving backdrop) above a grid of small
 /// mock-ups. Buying spends feathers; applying uses the same circle reveal as the colour chips in Settings.
-/// Only the big preview animates; the tiles are still pictures: the theme's painting under a mock-up in its colours.</summary>
+/// The inline preview and tiles are still pictures; an explicit modal preview animates: the theme's painting under a mock-up in its colours.</summary>
 internal sealed class ThemeStoreView : StackPanel
 {
     private readonly Hub _hub;
@@ -88,7 +88,7 @@ internal sealed class ThemeStoreView : StackPanel
         var frame = Mock(sel.Palette, previewWidth, 250);
         var host = (Grid)((Border)frame).Child;
         
-        _live = new ThemeScene(sel.Scene) { IsHitTestVisible = false, Width = previewWidth, Height = 250 };
+        _live = new ThemeScene(sel.Scene) { IsHitTestVisible = false, Width = previewWidth, Height = 250, MotionAllowed = false };
         host.Children.Insert(0, _live);
         frame.HorizontalAlignment = HorizontalAlignment.Center;
         frame.Margin = new Thickness(0, 4, 0, 10);
@@ -111,8 +111,14 @@ internal sealed class ThemeStoreView : StackPanel
         var note = BoofiArt.Text(sel.Note, 12.5, "Muted");
         note.Margin = new Thickness(0, 3, 0, 0);
         text.Children.Add(note);
+        if (ThemeMediaAssets.Find(sel.Key) is { } asset)
+            text.Children.Add(BoofiArt.Text(L.T($"حجم ویدیو: {ThemeMediaDownloadWindow.Size(asset)} · دانلود با اینترنت", $"Video size: {ThemeMediaDownloadWindow.Size(asset)} · Internet needed"), 11.5, "Muted"));
         info.Children.Add(text);
         _stage.Children.Add(info);
+        var preview = BoofiArt.Button(L.T("پیش‌نمایش تم", "Preview theme"), BoofiArt.Kind.Primary, () => OwnedThemeGallery.ShowPreview(_hub, sel, this), 34);
+        preview.HorizontalAlignment = HorizontalAlignment.Center;
+        preview.Margin = new Thickness(0,0,0,12);
+        _stage.Children.Add(preview);
 
         var wrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var t in PremiumTheme.All)
@@ -141,6 +147,7 @@ internal sealed class ThemeStoreView : StackPanel
     {
         if (!ConfirmWindow.Ask(L.T($"تم «{t.Name}» رو بخری؟", $"Buy the “{t.Name}” theme?"),
                 L.T($"{Fa.N(t.Price)} پَر از موجودیت کم می‌شه. سطحت پایین نمی‌آد.", $"{t.Price} feathers will be taken from your balance. Your level does not go down."), L.T("بخر", "Buy"), null, false, null)) return;
+        if (Window.GetWindow(this) is MainWindow main && !ThemeMediaDownloadWindow.Ensure(_hub, t, main)) return;
         if (e.BuyTheme(t.Key) == RewardsEngine.BuyResult.Ok)
         {
             _hub.Notify(L.T("خریدی!", "Bought!"), L.T($"تم «{t.Name}» مال توئه.", $"The “{t.Name}” theme is yours."), "rewards");
@@ -151,7 +158,11 @@ internal sealed class ThemeStoreView : StackPanel
 
     private void Apply(PremiumTheme t)
     {
-        if (Application.Current.MainWindow is MainWindow main) main.SwitchTheme(t.Key, this);
+        if (Application.Current.MainWindow is MainWindow main)
+        {
+            if (!ThemeMediaDownloadWindow.Ensure(_hub, t, main)) return;
+            main.SwitchTheme(t.Key, this);
+        }
         else { _hub.Settings.Theme = t.Key; _hub.Store.Save(); }
         Refresh(true);
     }

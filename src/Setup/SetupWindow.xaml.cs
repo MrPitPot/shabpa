@@ -27,6 +27,7 @@ public partial class SetupWindow : Window
     private bool _en;
     private bool _runtimeReady = Runtime.IsInstalled();
     private double _progress;
+    private InstallUpdate? _installUpdate;
     private bool _leaving;
     private readonly Segmented _language;
 
@@ -39,11 +40,11 @@ public partial class SetupWindow : Window
         _uninstall = uninstall;
         _installed = Installer.InstalledVersion(_target);
         _en = ReadLanguage() == "en";
-        if (!uninstall)
-        {
-            try { _version = Payload.Unpack(Installer.EmbeddedPayload()).version; }
-            catch (Exception ex) { _stage = Stage.Failed; _error = ex.Message; SetupLog.Error("payload could not be read", ex); }
-        }
+        // The packer sets matching setup and package versions. Full integrity
+        // validation now runs with visible progress before touching the installed app,
+        // rather than decompressing the entire package on the UI thread at startup.
+        if (!uninstall && System.Reflection.Assembly.GetExecutingAssembly().GetName().Version is { } version)
+            _version = version.ToString(3);
 
         _language = new Segmented(new[] { "فارسی", "English" }, _en ? 1 : 0);
         _language.Changed += i =>
@@ -56,7 +57,7 @@ public partial class SetupWindow : Window
         Fx.SetLift(CloseWindowButton, 0);
         Fx.SetPress(MinButton, 0.92);
         Fx.SetPress(CloseWindowButton, 0.92);
-        RingCtl.FractionChanged += f => PercentText.Text = Digits(((int)Math.Round(f * 100)).ToString()) + (_en ? "%" : "٪");
+        RingCtl.FractionChanged += f => PercentText.Text = Digits(Percent(f).ToString()) + (_en ? "%" : "٪");
 
         Render();
         Loaded += (_, __) => Enter(first: true);
@@ -199,7 +200,8 @@ public partial class SetupWindow : Window
         {
             RingCtl.Width = RingCtl.Height = 116;
             PercentText.FlowDirection = _en ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
-            PercentText.Text = Digits(((int)Math.Round(RingCtl.Fraction * 100)).ToString()) + (_en ? "%" : "٪");
+            PercentText.Text = Digits(Percent(RingCtl.Fraction).ToString()) + (_en ? "%" : "٪");
+            if (_installUpdate is { } report) StatusText.Text = StageText(report.Stage);
         }
         else
         {
@@ -394,12 +396,46 @@ public partial class SetupWindow : Window
 
     // ---- behaviour (unchanged) --------------------------------------------------------------------------------
 
+    private static int Percent(double fraction) => fraction >= 1 ? 100 : (int)Math.Floor(Math.Max(0, fraction) * 100);
+
     private void SetProgress(double v)
     {
-        _progress = Math.Max(_progress, v);
-        Progress.GlideTo(_progress);
-        RingCtl.GlideTo(_progress);
+        _progress = Math.Max(_progress, Math.Min(1, v));
+        // Real checkpoints arrive frequently. Repeatedly restarting a 450 ms
+        // glide hid progress; paint the newest measured value directly.
+        Progress.Value = _progress;
+        RingCtl.Fraction = _progress;
     }
+
+    private void SetInstallProgress(InstallUpdate report)
+    {
+        if (_stage != Stage.Working) return;
+        _installUpdate = report;
+        StatusText.Text = StageText(report.Stage);
+        SetProgress(report.Fraction);
+    }
+
+    private string StageText(InstallStage stage) => stage switch
+    {
+        InstallStage.ReadPackage => T("در حال خواندن بسته نصب…", "Reading the installation package…"),
+        InstallStage.Extract => T("در حال استخراج فایل‌ها…", "Extracting files…"),
+        InstallStage.Verify => T("در حال بررسی سلامت فایل‌ها…", "Checking package integrity…"),
+        InstallStage.Index => T("در حال آماده‌سازی فایل‌های استخراج‌شده…", "Preparing extracted files…"),
+        InstallStage.CloseApp => T("بستن نسخه‌ی در حال اجرا…", "Closing the running copy…"),
+        InstallStage.RuntimeDownload => T("دانلود ‎.NET 10 از سایت مایکروسافت…", "Downloading .NET 10 from Microsoft…"),
+        InstallStage.RuntimeVerify => T("بررسی امضای ‎.NET…", "Verifying the .NET signature…"),
+        InstallStage.RuntimeInstall => T("در حال نصب ‎.NET…", "Installing .NET…"),
+        InstallStage.Checkpoint => T("ذخیره نقطه بازیابی تنظیمات…", "Saving a settings recovery checkpoint…"),
+        InstallStage.Prepare => T("آماده‌سازی پوشه نصب…", "Preparing the installation folder…"),
+        InstallStage.WriteFiles => T("در حال کپی فایل‌ها…", "Copying files…"),
+        InstallStage.Manifest => T("ثبت فهرست فایل‌ها…", "Recording installed files…"),
+        InstallStage.Uninstaller => T("نصب ابزار حذف برنامه…", "Installing the uninstaller…"),
+        InstallStage.Registry => T("ثبت برنامه در ویندوز…", "Registering Shabpa in Windows…"),
+        InstallStage.Shortcuts => T("آماده‌سازی میان‌برها…", "Preparing shortcuts…"),
+        InstallStage.Autostart => T("تنظیم اجرا همراه ویندوز…", "Setting up start with Windows…"),
+        InstallStage.Complete => T("نصب کامل شد.", "Installation complete."),
+        _ => "",
+    };
 
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
@@ -424,15 +460,15 @@ public partial class SetupWindow : Window
         var removeData = RemoveDataCheck.IsChecked == true;
         _stage = Stage.Working;
         _progress = 0;
+        _installUpdate = null;
         RingCtl.Fraction = 0;
-        Progress.Value = 0.02;
-        _progress = 0.02;
-        RingCtl.Fraction = 0.02;
-        StatusText.Text = T("بستن نسخه‌ی در حال اجرا…", "Closing the running copy…");
+        Progress.Value = 0;
+        StatusText.Text = StageText(_uninstall ? InstallStage.CloseApp : InstallStage.ReadPackage);
         MainButton.IsEnabled = false;
         Go();
 
         var progress = new Progress<double>(SetProgress);
+        IProgress<InstallUpdate> updates = new Progress<InstallUpdate>(SetInstallProgress);
         try
         {
 #if DEBUG || SHABPA_PREVIEW
@@ -444,23 +480,30 @@ public partial class SetupWindow : Window
 #endif
             await Task.Run(() =>
             {
-                Installer.StopRunningApp();
                 if (_uninstall)
                 {
+                    Installer.StopRunningApp();
+                    Dispatcher.Invoke(() => StatusText.Text = T("در حال حذف فایل‌ها و میان‌برها…", "Removing files and shortcuts…"));
                     Installer.Uninstall(_target, removeData, scheduleFolderRemoval: true);
-                    ((IProgress<double>)progress).Report(1);
                     return;
                 }
-                if (!Runtime.IsInstalled())
+                var needsRuntime = !Runtime.IsInstalled();
+                var plan = new InstallProgressPlan(needsRuntime, updates.Report);
+                // Validate first so a corrupt installer does not stop the existing app.
+                var decoded = Installer.DecodeForTarget(_target, Installer.EmbeddedPayload(plan.Report), plan.Report);
+                plan.Report(InstallStage.CloseApp);
+                Installer.StopRunningApp();
+                plan.Report(InstallStage.CloseApp, 1);
+                if (needsRuntime)
                 {
-                    Dispatcher.Invoke(() => StatusText.Text = T("دانلود ‎.NET 10 از سایت مایکروسافت (حدود ۶۰ مگابایت)…", "Downloading .NET 10 from Microsoft (about 60 MB)…"));
-                    var runtimeError = Runtime.InstallAsync(v => ((IProgress<double>)progress).Report(0.05 + 0.6 * v), T).GetAwaiter().GetResult();
+                    var runtimeError = Runtime.InstallAsync(_ => { }, T, plan.Report).GetAwaiter().GetResult();
                     if (runtimeError is not null) throw new InvalidOperationException(runtimeError);
                 }
-                Dispatcher.Invoke(() => StatusText.Text = T("کپی فایل‌ها…", "Copying files…"));
-                Installer.Install(_target, Installer.EmbeddedPayload(), new InstallOptions(desktop, autostart), App.SelfPath, ((IProgress<double>)progress).Report);
-                Dispatcher.Invoke(() => StatusText.Text = T("تنظیم اجرا همراه ویندوز…", "Setting up start with Windows…"));
+                Installer.InstallDecoded(_target, decoded, new InstallOptions(desktop, autostart), App.SelfPath, plan.Report);
+                plan.Report(InstallStage.Autostart);
                 Installer.SetAutostart(_target, autostart);
+                plan.Report(InstallStage.Autostart, 1);
+                plan.Complete();
             });
             _stage = Stage.Done;
             StatusText.Text = "";

@@ -27,7 +27,7 @@ public partial class MainWindow
     public void SwitchTheme(string key, FrameworkElement? origin = null)
     {
         var chosen = Palette.Find(key);
-        if (chosen.Key == Ui.BaseTheme.Key) return;
+        if (chosen.Key == Ui.BaseTheme.Key) { RefreshThemeMotion(); return; }
         Hub.I.Settings.Theme = chosen.Key;
         Hub.I.Store.Save();
         // on the birthday the festive version of the new theme is shown; the saved choice stays the plain one

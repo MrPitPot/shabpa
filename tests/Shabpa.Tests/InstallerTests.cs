@@ -72,6 +72,22 @@ public sealed class InstallerTests : IDisposable
         Payload.Pack(version, files.Select(f => new PayloadFile(f.path, Encoding.UTF8.GetBytes(f.text))));
 
     [Fact]
+    public void Measured_write_reports_cover_a_single_large_file_and_final_milestones()
+    {
+        var data = new byte[3 * 1024 * 1024];
+        var payload = Payload.Pack("3.20.33", [new PayloadFile("Shabpa.exe", data)]);
+        var reports = new List<(InstallStage Stage, double Fraction)>();
+        var decoded = Installer.DecodePayload(payload, (stage, fraction) => reports.Add((stage, fraction)));
+        Installer.InstallDecoded(_target, decoded, new InstallOptions(false, false), null,
+            (stage, fraction) => reports.Add((stage, fraction)));
+        Assert.Equal(data, File.ReadAllBytes(_target.Exe));
+        Assert.True(reports.Count(r => r.Stage == InstallStage.WriteFiles && r.Fraction > 0 && r.Fraction < 1) >= 8);
+        Assert.Contains((InstallStage.Registry, 1d), reports);
+        Assert.Contains((InstallStage.Shortcuts, 1d), reports);
+        Assert.DoesNotContain(reports, r => r.Stage == InstallStage.Complete);
+    }
+
+    [Fact]
     public void Install_writes_files_entry_and_shortcuts()
     {
         var version = Installer.Install(_target, Build("2.0.0", ("Shabpa.exe", "app"), ("amd64/KernelTraceControl.dll", "native")),

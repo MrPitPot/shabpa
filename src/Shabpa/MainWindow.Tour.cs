@@ -74,6 +74,7 @@ public partial class MainWindow : ITourHost
     /// <summary>Starts the tour from its first step (first run, the offer card, or the button in Settings).</summary>
     public void StartTour()
     {
+        ClosePotioPromo();
         if (_tour is not null) return;
         HideTourOffer();
         _tourScrolled.Clear();

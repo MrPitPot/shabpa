@@ -71,13 +71,25 @@ public static class Installer
     public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Shabpa";
     private const string Manifest = "install.manifest";
 
-    public static byte[] EmbeddedPayload()
+    public static byte[] EmbeddedPayload() => EmbeddedPayload(null);
+
+    internal static byte[] EmbeddedPayload(Action<InstallStage, double>? details)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.bin")
                            ?? throw new InvalidDataException("this build has no payload; run build-installer.sh");
-        using var copy = new MemoryStream();
-        stream.CopyTo(copy);
-        return copy.ToArray();
+        details?.Invoke(InstallStage.ReadPackage, 0);
+        if (stream.Length <= 0 || stream.Length > int.MaxValue)
+            throw new InvalidDataException("invalid embedded package length");
+        var data = new byte[(int)stream.Length];
+        for (var offset = 0; offset < data.Length;)
+        {
+            var read = stream.Read(data, offset, Math.Min(256 * 1024, data.Length - offset));
+            if (read <= 0) throw new InvalidDataException("embedded package truncated");
+            offset += read;
+            details?.Invoke(InstallStage.ReadPackage, Math.Min(.999, (double)offset / data.Length));
+        }
+        details?.Invoke(InstallStage.ReadPackage, 1);
+        return data;
     }
 
     /// <summary>Version currently installed at <paramref name="target"/>, or null.</summary>
@@ -188,18 +200,41 @@ public static class Installer
     /// Failures carry an exit code (<see cref="SetupException"/>); a shortcut that cannot be made is only logged.</summary>
     public static string Install(InstallTarget target, byte[] payload, InstallOptions options, string? uninstallerSource, Action<double>? progress = null)
     {
-        SetupLog.Info("install to " + target.Dir);
-        string version;
-        System.Collections.Generic.List<PayloadFile> files;
-        try { (version, files) = Payload.Unpack(payload); }
+        return InstallDecoded(target, DecodeForTarget(target, payload, null), options, uninstallerSource, null, progress);
+    }
+
+    internal static (string version, System.Collections.Generic.List<PayloadFile> files) DecodePayload(
+        byte[] payload, Action<InstallStage, double>? details)
+    {
+        try { return Payload.Unpack(payload, details); }
         catch (InvalidDataException ex) { throw new SetupException(ExitCodes.PayloadDamaged, ex.Message, ex); }
+    }
+
+    internal static (string version, System.Collections.Generic.List<PayloadFile> files) DecodeForTarget(
+        InstallTarget target, byte[] payload, Action<InstallStage, double>? details)
+    {
+        var decoded = DecodePayload(payload, details);
+        try { return DeltaPayload.IsDelta(decoded.files) ? DeltaPayload.Expand(target.Dir, InstalledVersion(target), decoded) : decoded; }
+        catch (InvalidDataException ex) { throw new SetupException(ExitCodes.DeltaBaseMismatch, ex.Message, ex); }
+    }
+
+    internal static string InstallDecoded(InstallTarget target,
+        (string version, System.Collections.Generic.List<PayloadFile> files) decoded,
+        InstallOptions options, string? uninstallerSource, Action<InstallStage, double>? details, Action<double>? progress = null)
+    {
+        SetupLog.Info("install to " + target.Dir);
+        var (version, files) = decoded;
+        if (DeltaPayload.IsDelta(files)) throw new SetupException(ExitCodes.DeltaBaseMismatch, "Delta was not expanded.");
         SetupLog.Info("payload: version " + version + ", " + files.Count + " files");
+        details?.Invoke(InstallStage.Checkpoint, 0);
         if (!TestHooks.Active)
         {
             var checkpoint = Shabpa.Persistence.ProfileCheckpoint.CaptureForInstaller(Environment.GetEnvironmentVariable("SHABPA_DATA"));
             SetupLog.Info(checkpoint is null ? "local recovery checkpoint: absent or unavailable" : "local recovery checkpoint: saved");
         }
 
+        details?.Invoke(InstallStage.Checkpoint, 1);
+        details?.Invoke(InstallStage.Prepare, 0);
         long total = files.Sum(f => (long)f.Data.Length), done = 0;
         try
         {
@@ -214,23 +249,33 @@ public static class Installer
             foreach (var stale in old.Where(p => !current.Contains(p)))
                 TryDelete(Path.Combine(target.Dir, stale));
 
+            details?.Invoke(InstallStage.Prepare, 1);
+            details?.Invoke(InstallStage.WriteFiles, 0);
             foreach (var file in files)
             {
                 var path = Path.Combine(target.Dir, file.Path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                WriteWithRetry(path, file.Data);
+                WriteWithRetry(path, file.Data, n =>
+                    details?.Invoke(InstallStage.WriteFiles, Math.Min(.999, (done + n) / (double)Math.Max(1, total))));
                 done += file.Data.Length;
                 progress?.Invoke(0.9 * done / Math.Max(1, total));
             }
+            details?.Invoke(InstallStage.WriteFiles, 1);
+            details?.Invoke(InstallStage.Manifest, 0);
             File.WriteAllLines(manifest, current.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
             SetupLog.Info("files written (" + total + " bytes)");
 
+            details?.Invoke(InstallStage.Manifest, 1);
+            details?.Invoke(InstallStage.Uninstaller, 0);
             if (uninstallerSource is not null && File.Exists(uninstallerSource) &&
                 !string.Equals(Path.GetFullPath(uninstallerSource), Path.GetFullPath(target.Uninstaller), StringComparison.OrdinalIgnoreCase))
             {
-                WriteWithRetry(target.Uninstaller, File.ReadAllBytes(uninstallerSource));
+                var data = File.ReadAllBytes(uninstallerSource);
+                WriteWithRetry(target.Uninstaller, data, n =>
+                    details?.Invoke(InstallStage.Uninstaller, Math.Min(.999, n / (double)Math.Max(1, data.Length))));
                 SetupLog.Info("uninstaller copied to " + target.Uninstaller);
             }
+            details?.Invoke(InstallStage.Uninstaller, 1);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
         {
@@ -239,7 +284,9 @@ public static class Installer
 
         try
         {
+            details?.Invoke(InstallStage.Registry, 0);
             WriteUninstallEntry(target, version, total);
+            details?.Invoke(InstallStage.Registry, 1);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or ArgumentException)
         {
@@ -247,10 +294,14 @@ public static class Installer
         }
 
         // Shortcuts are a convenience: the install is complete without them (a stripped image may have no shell folders).
+        details?.Invoke(InstallStage.Shortcuts, 0);
         TryShortcut(target.StartMenuLink, target.Exe, target.Dir);
+        details?.Invoke(InstallStage.Shortcuts, 1.0 / 3);
         TryShortcut(target.SafeModeLink, target.Exe, target.Dir, "--safe-mode");
+        details?.Invoke(InstallStage.Shortcuts, 2.0 / 3);
         if (options.DesktopShortcut) TryShortcut(target.DesktopLink, target.Exe, target.Dir);
         else TryDelete(target.DesktopLink);
+        details?.Invoke(InstallStage.Shortcuts, 1);
         progress?.Invoke(1);
         SetupLog.Info("install finished");
         return version;
@@ -444,13 +495,22 @@ public static class Installer
     }
 
     /// <summary>A just-closed app can hold its files for a moment; retry instead of failing the install.</summary>
-    private static void WriteWithRetry(string path, byte[] data)
+    private static void WriteWithRetry(string path, byte[] data, Action<int>? bytesWritten = null)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                File.WriteAllBytes(path, data);
+                using (var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read))
+                {
+                    for (var offset = 0; offset < data.Length;)
+                    {
+                        var count = Math.Min(256 * 1024, data.Length - offset);
+                        output.Write(data, offset, count);
+                        offset += count;
+                        bytesWritten?.Invoke(offset);
+                    }
+                } // report stage success only after close/flush succeeds
                 return;
             }
             catch (IOException) when (attempt < 20)

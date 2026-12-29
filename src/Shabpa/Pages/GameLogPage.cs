@@ -53,7 +53,6 @@ public sealed class GameLogPage : PageBase
         row.Children.Add(new TextBlock { Text = L.T("همه‌ی بازی‌ها", "All games"), VerticalAlignment = VerticalAlignment.Center });
         _back.Content = row;
         _back.Click += (_, _) => Open(null, true);
-        Fx.Attach(_back, press: 0.96);
         Content = _root;
         Loaded += (_, _) =>
         {

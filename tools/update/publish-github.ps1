@@ -102,6 +102,14 @@ try {
     git push $remoteUrl "${commit}:refs/tags/$tag"
     $assets = @('ShabpaSetup.exe','ShabpaSetup.exe.sha256','latest.json','latest.json.sig','ShabpaUpdate.zip' | ForEach-Object { Join-Path $releaseFolder $_ })
     $assets += @($env:SHABPA_NOTES_FA, $env:SHABPA_NOTES_EN)
+    $manifest = Get-Content -LiteralPath (Join-Path $releaseFolder "latest.json") -Raw | ConvertFrom-Json
+    foreach ($delta in @($manifest.deltas)) {
+        if (!$delta) { continue }
+        $name = [IO.Path]::GetFileName(([Uri]$delta.urls[0]).AbsolutePath)
+        $file = Get-Item -LiteralPath (Join-Path $releaseFolder $name)
+        if ($file.Length -ne $delta.size -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne $delta.sha256) { throw "Delta asset does not match signed manifest: $name" }
+        $assets += $file.FullName
+    }
     gh release create $tag @assets --repo $repo --verify-tag --draft --title "Shabpa $Version" --notes-file $body
     $draft = gh release view $tag --repo $repo --json isDraft,assets | ConvertFrom-Json
     if (!$draft.isDraft -or $draft.assets.Count -ne $assets.Count) { throw 'Release upload is incomplete.' }

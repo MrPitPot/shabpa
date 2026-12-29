@@ -34,6 +34,29 @@ cat > "$out/latest.json" <<JSON
 }
 JSON
 
+# Optional alternate artifacts are included in the exact bytes signed by the same release key.
+# Verify every delta executable before including it; old clients simply ignore the optional field.
+delta_file="${SHABPA_DELTAS_FILE:-$out/deltas.json}"
+if [ -f "$delta_file" ]; then
+  python - "$out/latest.json" "$delta_file" "$out" <<'PYDELTA'
+import hashlib,json,pathlib,sys,urllib.parse
+manifest,delta_path,folder=map(pathlib.Path,sys.argv[1:])
+m=json.loads(manifest.read_text()); entries=json.loads(delta_path.read_text()); seen=set()
+assert isinstance(entries,list) and len(entries)<=20
+for d in entries:
+    assert d['from'] not in seen; seen.add(d['from'])
+    assert 0<d['size']<m['size'] and d['baseFiles']
+    name=urllib.parse.urlsplit(d['urls'][0]).path.rsplit('/',1)[-1]
+    assert name==f"ShabpaDelta-{d['from']}-to-{m['version']}.exe"
+    file=folder/name
+    assert file.stat().st_size==d['size'] and hashlib.sha256(file.read_bytes()).hexdigest()==d['sha256']
+m['deltas']=entries
+encoded=(json.dumps(m,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
+assert len(encoded)<=128*1024
+manifest.write_bytes(encoded)
+PYDELTA
+fi
+
 if [ -n "${SHABPA_SIGN_KEY:-}" ]; then
   [ -f "$SHABPA_SIGN_KEY" ] || { echo "SHABPA_SIGN_KEY points to a missing file" >&2; exit 1; }
   # Signature = base64 of the DER ECDSA/SHA-256 signature over the exact bytes of latest.json.

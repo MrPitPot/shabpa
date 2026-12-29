@@ -46,6 +46,8 @@ public sealed partial class ThemeScene : Canvas
     /// <summary>True for the backdrop of the real window, where the sidebar, the page title and the footer put text straight on the painting: a veil keeps it readable.
     /// The small store preview shows the bare painting.</summary>
     public bool Veiled { get; init; }
+    /// <summary>Only an explicitly opened, modal preview may decode cinematic media.</summary>
+    public bool PreviewVideo { get; init; }
 
     public ThemeScene(Scene scene)
     {
@@ -79,6 +81,7 @@ public sealed partial class ThemeScene : Canvas
         }
         _animations.Clear();
         ReleaseRain();
+        ReleaseCinematic();
         _playing = false;
         Children.Clear();
     }
@@ -117,10 +120,11 @@ public sealed partial class ThemeScene : Canvas
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _host = Window.GetWindow(this);
-        if (_scene == Scene.Rain && Hub.I is { } hub)
+        if (IsCinematicPlayback) SystemParameters.StaticPropertyChanged += CinematicSystemMotionChanged;
+        if ((_scene == Scene.Rain || IsCinematicPlayback) && Hub.I is { } hub)
         {
             _rainHub = hub;
-            _inGame = hub.Snapshot.GameRunning;
+            _inGame = hub.Snapshot.GameRunning || (IsCinematicPlayback && hub.Snapshot.GameIdentity is not null);
             hub.Tick += RainGameChanged;
         }
         if (_host is { } window)
@@ -134,6 +138,7 @@ public sealed partial class ThemeScene : Canvas
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (IsCinematicPlayback) SystemParameters.StaticPropertyChanged -= CinematicSystemMotionChanged;
         if (_rainHub != null) { _rainHub.Tick -= RainGameChanged; _rainHub = null; }
         if (_host is { } window)
         {
@@ -167,9 +172,18 @@ public sealed partial class ThemeScene : Canvas
             Suspend();
             return;
         }
-        SetPlaying(ShouldAnimate);
-        if (_needsLayout || WantsAnimatedArt != _animateArt) QueueBuild();
-        if (MotionAllowed && Hub.I?.Settings.LowMemory != true) _motionWatch.Start();
+        if (IsCinematicScene)
+        {
+            // A visible poster already exists on restore; no rebuild or decoder in the hidden window.
+            if (_needsLayout || _cinematicLayer is null) QueueBuild();
+            RefreshCinematic();
+        }
+        else
+        {
+            SetPlaying(ShouldAnimate);
+            if (_needsLayout || WantsAnimatedArt != _animateArt) QueueBuild();
+        }
+        if (!IsCinematicScene && !SceneArtworkPolicy.IsStatic(_scene) && MotionAllowed && Hub.I?.Settings.LowMemory != true) _motionWatch.Start();
         else _motionWatch.Stop();
     }
 
@@ -180,6 +194,7 @@ public sealed partial class ThemeScene : Canvas
         // Keep the existing visuals and their current positions across hide and minimize.
         // Rebuilding them while the WPF window is restoring competes with its first layout and draw.
         SetPlaying(false);
+        ReleaseCinematicPlayer();
         BeginAnimation(OpacityProperty, null);
     }
 
@@ -192,8 +207,8 @@ public sealed partial class ThemeScene : Canvas
     }
 
     // Keep the existing clocks while the main window temporarily switches to software.
-    private bool WantsAnimatedArt => MotionAllowed && Motion.Enabled && !Motion.ProcessSoftwareRendering;
-    private bool ShouldAnimate => RestorePolicy.Animate(MotionAllowed, _inGame, _rainFallback,
+    private bool WantsAnimatedArt => !SceneArtworkPolicy.IsStatic(_scene) && MotionAllowed && Motion.Enabled && !Motion.ProcessSoftwareRendering;
+    private bool ShouldAnimate => !SceneArtworkPolicy.IsStatic(_scene) && RestorePolicy.Animate(MotionAllowed, _inGame, _rainFallback,
         Motion.RichEnabled, _scene == Scene.Rain && Veiled, WantsAnimatedArt,
         _host is MainWindow { AutomaticRainRecovery: true });
 
@@ -202,6 +217,14 @@ public sealed partial class ThemeScene : Canvas
         if (!CanDraw) return;
         double w = ActualWidth, h = ActualHeight;
         if (w < 80 || h < 80) return;
+        if (IsCinematicScene)
+        {
+            _needsLayout = false;
+            if (_cinematicLayer is not null) LayoutCinematic(w, h);
+            else { Clear(); BuildCinematic(w, h); }
+            RefreshCinematic();
+            return;
+        }
         if (_scene == Scene.Rain && _rainLayer != null && WantsAnimatedArt == _animateArt)
         {
             LayoutRain(w, h);

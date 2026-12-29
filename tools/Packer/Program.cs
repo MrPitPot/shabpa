@@ -1,15 +1,31 @@
 using Shabpa.Setup;
+using System.Text.Json;
 
+static List<PayloadFile> Files(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+    .Order(StringComparer.Ordinal)
+    .Select(f => new PayloadFile(Path.GetRelativePath(folder, f).Replace('\\','/'), File.ReadAllBytes(f))).ToList();
+
+// Packer delta <base app folder> <base version> <target app folder> <target version> <output payload.bin> <base-files.json>
+if (args.Length == 7 && args[0] == "delta")
+{
+    var from = Files(args[1]); var to = Files(args[3]);
+    var delta = DeltaPayload.Build(args[2], args[4], from, to);
+    var deltaBytes = Payload.Pack(args[4], [new(DeltaPayload.Marker, delta.Data)]);
+    var identical = DeltaPayload.Expand(args[1], args[2], Payload.Unpack(deltaBytes));
+    if (identical.files.Count != to.Count || identical.files.Any(f => !to.Single(t => t.Path == f.Path).Data.SequenceEqual(f.Data)))
+        throw new InvalidDataException("Delta self-test failed.");
+    File.WriteAllBytes(args[5], deltaBytes);
+    File.WriteAllText(args[6], JsonSerializer.Serialize(delta.BaseFiles, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true }));
+    Console.WriteLine($"Verified {to.Count} target files; delta payload {deltaBytes.Length:N0} bytes");
+    return 0;
+}
 // Packer <published app folder> <version> <output payload.bin>
 if (args.Length != 3)
 {
-    Console.Error.WriteLine("usage: Packer <app folder> <version> <payload.bin>");
+    Console.Error.WriteLine("usage: Packer <app folder> <version> <payload.bin> OR Packer delta <base folder> <base version> <target folder> <target version> <payload.bin> <base-files.json>");
     return 2;
 }
-var files = Directory.EnumerateFiles(args[0], "*", SearchOption.AllDirectories)
-    .Order(StringComparer.Ordinal)
-    .Select(f => new PayloadFile(Path.GetRelativePath(args[0], f), File.ReadAllBytes(f)))
-    .ToList();
+var files = Files(args[0]);
 var payload = Payload.Pack(args[1], files);
 File.WriteAllBytes(args[2], payload);
 var raw = files.Sum(f => (long)f.Data.Length);

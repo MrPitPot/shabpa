@@ -16,8 +16,9 @@ public sealed partial class ThemeScene
 
     private void RainGameChanged(SensorSnapshot snapshot)
     {
-        if (_inGame == snapshot.GameRunning) return;
-        _inGame = snapshot.GameRunning;
+        var game = snapshot.GameRunning || (IsCinematicPlayback && snapshot.GameIdentity is not null);
+        if (_inGame == game) return;
+        _inGame = game;
         Refresh();
     }
 

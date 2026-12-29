@@ -479,6 +479,7 @@ public sealed class RewardsEngine
     {
         if (PremiumTheme.Find(key) is not { } t) return BuyResult.Unknown;
         if (OwnsTheme(key)) return BuyResult.AlreadyOwned;
+        if (!PremiumTheme.IsAvailable(key)) return BuyResult.Unknown;
         if (!State.Unlimited && State.Feathers < t.Price) return BuyResult.NotEnough;
         if (!State.Unlimited) State.Feathers -= t.Price;
         State.Owned.Add(t.OwnedId);

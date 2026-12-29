@@ -51,11 +51,11 @@ public static class Payload
         return output.ToArray();
     }
 
-    public static (string version, List<PayloadFile> files) Unpack(byte[] payload)
+    public static (string version, List<PayloadFile> files) Unpack(byte[] payload, Action<InstallStage, double>? progress = null)
     {
         try
         {
-            return UnpackUnchecked(payload);
+            return UnpackUnchecked(payload, progress);
         }
         catch (Exception ex) when (ex is EndOfStreamException or ArgumentException or OverflowException or OutOfMemoryException)
         {
@@ -63,7 +63,7 @@ public static class Payload
         }
     }
 
-    private static (string version, List<PayloadFile> files) UnpackUnchecked(byte[] payload)
+    private static (string version, List<PayloadFile> files) UnpackUnchecked(byte[] payload, Action<InstallStage, double>? progress)
     {
         var input = new MemoryStream(payload);
         var reader = new BinaryReader(input, Encoding.UTF8);
@@ -72,18 +72,34 @@ public static class Payload
         if (length < 0 || length > 1 << 30) throw new InvalidDataException("the installer is damaged");
         var hash = reader.ReadBytes(32);
 
+        progress?.Invoke(InstallStage.Extract, 0);
         var plain = new byte[length];
         using (var deflate = new DeflateStream(input, CompressionMode.Decompress))
         {
             var read = 0;
             while (read < length)
             {
-                var n = deflate.Read(plain, read, length - read);
+                var n = deflate.Read(plain, read, Math.Min(256 * 1024, length - read));
                 if (n <= 0) throw new InvalidDataException("the installer is damaged (truncated)");
                 read += n;
+                progress?.Invoke(InstallStage.Extract, (double)read / length);
             }
         }
-        if (!Hash(plain).SequenceEqual(hash)) throw new InvalidDataException("the installer is damaged (checksum mismatch)");
+        progress?.Invoke(InstallStage.Verify, 0);
+        using (var sha = SHA256.Create())
+        {
+            for (int offset = 0; offset < length;)
+            {
+                var chunk = Math.Min(256 * 1024, length - offset);
+                sha.TransformBlock(plain, offset, chunk, plain, offset);
+                offset += chunk;
+                progress?.Invoke(InstallStage.Verify, Math.Min(.999, (double)offset / length));
+            }
+            sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            if (!sha.Hash!.SequenceEqual(hash)) throw new InvalidDataException("the installer is damaged (checksum mismatch)");
+        }
+        progress?.Invoke(InstallStage.Verify, 1);
+        progress?.Invoke(InstallStage.Index, 0);
 
         var body = new BinaryReader(new MemoryStream(plain), Encoding.UTF8);
         var version = body.ReadString();
@@ -95,8 +111,20 @@ public static class Payload
             // Never write outside the install folder, whatever the archive says.
             if (path.Length == 0 || System.IO.Path.IsPathRooted(path) || path.IndexOf(':') >= 0 || path.IndexOf((char)92) >= 0 || path.Split('/').Contains(".."))   // a backslash separates folders on Windows: a path like dotdot-backslash-x must not slip through
                 throw new InvalidDataException($"bad path in payload: {path}");
-            files.Add(new PayloadFile(path, body.ReadBytes(body.ReadInt32())));
+            var size = body.ReadInt32();
+            if (size < 0 || size > body.BaseStream.Length - body.BaseStream.Position)
+                throw new InvalidDataException("the installer is damaged (file length)");
+            var data = new byte[size];
+            for (int offset = 0; offset < size;)
+            {
+                var read = body.Read(data, offset, Math.Min(256 * 1024, size - offset));
+                if (read <= 0) throw new InvalidDataException("the installer is damaged (file truncated)");
+                offset += read;
+                progress?.Invoke(InstallStage.Index, Math.Min(.999, (double)body.BaseStream.Position / length));
+            }
+            files.Add(new PayloadFile(path, data));
         }
+        progress?.Invoke(InstallStage.Index, 1);
         return (version, files);
     }
 

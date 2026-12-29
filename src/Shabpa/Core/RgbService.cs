@@ -225,7 +225,29 @@ public sealed class RgbService : IDisposable
     /// <summary>Capture the chosen look and timing on the lighting loop. The lane receives an immutable
     /// renderer, not the live mutable settings or device dictionary. Draw directly at the real LED count
     /// (including unsynchronised zones) so a sparse preview gradient never gets averaged into a pale mix.</summary>
-    private Func<double, Rgb[]?>? PrepareFrame(RgbDevice device, RgbSettings rgb, double t, double music, double temp)
+    // Independent fan/cooler/motherboard controllers must not all pick the middle hue of
+    // the same rainbow. Assign a stable three-colour phase layout from advertised controllers,
+    // never from a guessed count of physical fans on an electrically mirrored header.
+    internal static IReadOnlyDictionary<int, double> RainbowControllerOffsets(IReadOnlyList<RgbDevice> devices, RgbSettings rgb)
+    {
+        var eligible = devices.Where(d =>
+        {
+            var setting = rgb.FindDevice(d.Key);
+            if (setting is { Enabled: false } or { Own: true }) return false;
+            var zone = setting is { Zone.Length: > 0 } ? setting.Zone : d.Zone;
+            if (zone is not ("fans" or "cooler" or "board")) return false;
+            var look = LookOf(rgb, zone);
+            return (look.CustomPattern ?? look.Effect.Pattern) == RgbPattern.Rainbow && look.Brightness > 0;
+        }).OrderBy(d => d.Key, StringComparer.Ordinal).ThenBy(d => d.Index).ToArray();
+        var offsets = new Dictionary<int, double>();
+        if (eligible.Length < 2) return offsets;
+        int bands = Math.Min(3, eligible.Length);
+        for (int i = 0; i < eligible.Length; i++)
+            offsets[eligible[i].Index] = (i % bands - (bands - 1) / 2.0) * 0.16;
+        return offsets;
+    }
+
+    private Func<double, Rgb[]?>? PrepareFrame(RgbDevice device, RgbSettings rgb, double t, double music, double temp, double rainbowHueOffset)
     {
         if (_identify.ContainsKey(device.Index)) return _ => IdentifyOnly(device);
         var setting = rgb.FindDevice(device.Key);
@@ -246,7 +268,7 @@ public sealed class RgbService : IDisposable
             // rainbow while the nearby fan is showing its opposite. Still compensate short delays.
             if (pattern == RgbPattern.Rainbow)
                 advance = Math.Min(advance, 0.035 / (0.12 * Math.Clamp(look.Speed, 0.1, 5) * look.Effect.Speed));
-            var frame = RgbEngine.DeviceFrame(look, device, oneColour, t + advance, level);
+            var frame = RgbEngine.DeviceFrame(look, device, oneColour, t + advance, level, rainbowHueOffset);
             return transitionActive ? RgbTransitions.Apply(frame, transition, visibility) : frame;
         };
     }
@@ -410,7 +432,8 @@ public sealed class RgbService : IDisposable
                     SetLink(RgbLink.Off);
                     if (_client.Connected && _driving && TransitionRunning)
                     {
-                        _client.UpdatePrepared(d => PrepareFrame(d, rgb, t, music, temp), force: true, wait: false);
+                        var hueOffsets = RainbowControllerOffsets(_client.Devices, rgb);
+                        _client.UpdatePrepared(d => PrepareFrame(d, rgb, t, music, temp, hueOffsets.GetValueOrDefault(d.Index)), force: true, wait: false);
                         continue;
                     }
                     if (_driving) { _driving = false; _transStart = 0; _blackLeft = 3; }
@@ -457,7 +480,8 @@ public sealed class RgbService : IDisposable
                     if (rgb.StartupEffect && rgb.Transition != "none") PlayTransition(true);   // the lights come on with the chosen effect
                 }
                 _driving = true;
-                if (!_client.UpdatePrepared(device => PrepareFrame(device, rgb, t, music, temp), wait: false))
+                var offsets = RainbowControllerOffsets(_client.Devices, rgb);
+                if (!_client.UpdatePrepared(device => PrepareFrame(device, rgb, t, music, temp, offsets.GetValueOrDefault(device.Index)), wait: false))
                 {
                     SetLink(RgbLink.NoServer, _client.LastError);
                     _nextConnect = Environment.TickCount64 + 2000;

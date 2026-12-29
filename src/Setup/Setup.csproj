@@ -13,7 +13,7 @@
     <ApplicationIcon>shabpa.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>Shabpa.Setup.Program</StartupObject>
-    <Version>3.20.29</Version>
+    <Version>3.20.42</Version>
     <Product>Shabpa Setup</Product>
     <AssemblyTitle>Shabpa Setup</AssemblyTitle>
     <Company>Mr.PitPot</Company>
@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shabpa\Core\ProfileCheckpoint.cs" Link="ProfileCheckpoint.cs" />
+    <Compile Include="..\Shabpa\Core\DeltaFileSafety.cs" Link="DeltaFileSafety.cs" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />
     <Resource Include="shabpa.ico" />

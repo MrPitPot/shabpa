@@ -7,5 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\Setup\Payload.cs" Link="Payload.cs" />
+    <Compile Include="..\..\src\Setup\DeltaPayload.cs" Link="DeltaPayload.cs" />
+    <Compile Include="..\..\src\Shabpa\Core\DeltaFileSafety.cs" Link="DeltaFileSafety.cs" />
+    <Compile Include="..\..\src\Setup\InstallProgress.cs" Link="Setup/InstallProgress.cs" />
   </ItemGroup>
 </Project>

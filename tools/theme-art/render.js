@@ -17,6 +17,8 @@ fs.mkdirSync(tmp, { recursive: true });
 
 // These five shipped plates and thumbnails are directly authored assets.
 const authoredPlates = new Set(['rainglass', 'dunes', 'lanternfest', 'persepolis', 'matrix']);
+// Approved video-backed and static themes use hand-approved matching posters; never regenerate their legacy painted versions.
+const approvedArt = new Set(['christmas', 'snowfall', 'storm', 'tropicalstorm', 'galaxy', 'yalda', 'teahouse', 'orbit', 'sakura', 'battlefield', 'meteors', 'cyrus', 'mistmorn', 'prism', 'inkwash', 'embers', 'tilework', 'fireflies']);
 const only = (process.argv[2] || '').split(',').filter(Boolean);
 const themeDir = path.join(__dirname, 'themes');
 const builders = fs.readdirSync(themeDir).filter((n) => n.endsWith('.js')).sort()
@@ -31,6 +33,7 @@ const builders = fs.readdirSync(themeDir).filter((n) => n.endsWith('.js')).sort(
   for (const build of builders) {
     const probe = build.key;
     if (only.length && !only.includes(probe)) continue;
+    if (approvedArt.has(probe)) continue;
     const t0 = Date.now();
     const th = detailedLayers(build());
     const { key, W, H } = th;
@@ -71,7 +74,7 @@ const builders = fs.readdirSync(themeDir).filter((n) => n.endsWith('.js')).sort(
     await route.fulfill({ path: source });
   });
   await page.setViewportSize({ width: 480, height: 240 });
-  const cardTimes = { arcade: 1.6, inkwash: 1.6, koi: 0, warzone: 2.4, meteors: 1.6, radiant: 1.2, synthwave: 1, bauhaus: 1 };
+  const cardTimes = { arcade: 1.6, inkwash: 1.6, koi: 0, meteors: 1.6, radiant: 1.2, synthwave: 1, bauhaus: 1 };
   for (const key of rendered) {
     await page.goto(`${previewOrigin}/tools/theme-art/preview.html?key=${key}&w=480&h=240`);
     await page.evaluate(async ({ key, time }) => {

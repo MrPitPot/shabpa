@@ -25,6 +25,8 @@ public static class ExitCodes
     public const int Timeout = 15;
     /// <summary>An exception nobody caught.</summary>
     public const int Unhandled = 16;
+    /// <summary>Delta base did not match; existing installation is untouched.</summary>
+    public const int DeltaBaseMismatch = 17;
 }
 
 /// <summary>A failure with a stable exit code.</summary>

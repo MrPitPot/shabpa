@@ -94,8 +94,7 @@ public static class Quiet
             if (!SetupLog.IsAdministrator() && TestHooks.Root is null)
                 SetupLog.Warn("not running as administrator: writing to Program Files and HKLM will probably fail");
 
-            env.StopApp();
-            if (args.Uninstall) Uninstall(args, env);
+            if (args.Uninstall) { env.StopApp(); Uninstall(args, env); }
             else Install(args, env);
         }
         catch (SetupException ex)
@@ -123,13 +122,10 @@ public static class Quiet
         var desktop = args.Update ? System.IO.File.Exists(target.DesktopLink) : !args.NoDesktop;
 
         // Read the payload first: a damaged installer must fail before anything is downloaded or touched.
-        byte[] payload;
-        try
-        {
-            payload = env.Payload();
-            Payload.Unpack(payload);
-        }
+        (string version, List<PayloadFile> files) decoded;
+        try { decoded = Installer.DecodeForTarget(target, env.Payload(), null); }
         catch (InvalidDataException ex) { throw new SetupException(ExitCodes.PayloadDamaged, ex.Message, ex); }
+        env.StopApp();
 
         if (env.RuntimeInstalled())
         {
@@ -142,7 +138,7 @@ public static class Quiet
             if (error is not null) throw new SetupException(ExitCodes.RuntimeMissing, error);
         }
 
-        Installer.Install(target, payload, new InstallOptions(desktop, args.Autostart), env.SelfPath);
+        Installer.InstallDecoded(target, decoded, new InstallOptions(desktop, args.Autostart), env.SelfPath, null);
         // Starting the app is a courtesy: if it fails the install is still complete.
         try { if (args.Autostart) env.Autostart?.Invoke(target, true); }
         catch (Exception ex) { SetupLog.Warn("autostart setting failed: " + ex.Message); }

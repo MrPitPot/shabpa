@@ -140,7 +140,7 @@ public sealed partial class ThemeScene
         Children.Add(bg);
         // A painted backdrop is enough in the resource-saving mode. No hidden sprite image decodes,
         // grids, transforms or animations are created merely to hold their first frame.
-        if (LowMemoryArt)
+        if (LowMemoryArt || SceneArtworkPolicy.IsStatic(_scene))
         {
             if (Veiled) Scrim(key, w, h);
             return true;
@@ -381,8 +381,8 @@ public sealed partial class ThemeScene
     /// Worked out per theme from screenshots of every page (the muted text against the brightest 5 % of the backdrop); bright, busy paintings need more.</summary>
     private static readonly Dictionary<string, double> Dim = new()
     {
-        ["sakura"] = .14, ["synthwave"] = .14, ["dunes"] = .18, ["rainglass"] = .36, ["storm"] = .22, ["orbit"] = .22, ["battlefield"] = .22, ["prism"] = .26, ["embers"] = .30,
-        ["christmas"] = .36, ["snowfall"] = .36, ["teahouse"] = .38, ["yalda"] = .40, ["fireflies"] = .42, ["koi"] = .44, ["tilework"] = .46, ["persepolis"] = .46, ["deep"] = .46,
+        ["sakura"] = .66, ["synthwave"] = .14, ["dunes"] = .18, ["rainglass"] = .36, ["storm"] = .64, ["tropicalstorm"] = .68, ["galaxy"] = .20, ["orbit"] = .50, ["battlefield"] = .55, ["meteors"] = .15, ["mistmorn"] = .62, ["prism"] = .35, ["inkwash"] = .25, ["embers"] = .30,
+        ["christmas"] = .66, ["snowfall"] = .55, ["teahouse"] = .64, ["yalda"] = .55, ["cyrus"] = .64, ["fireflies"] = .64, ["koi"] = .44, ["tilework"] = .60, ["persepolis"] = .46, ["deep"] = .46,
         ["arcade"] = .45, ["radiant"] = .38, ["blocky"] = .50,
     };
 

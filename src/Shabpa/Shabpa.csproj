@@ -11,7 +11,7 @@
     <RootNamespace>Shabpa</RootNamespace>
     <ApplicationIcon>Assets\shabpa.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>3.20.29</Version>
+    <Version>3.20.42</Version>
     <Product>Shabpa</Product>
     <Company>Mr.PitPot</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -24,12 +24,12 @@
   <PropertyGroup Condition="'$(PrivateQaBuild)' == 'true'">
     <DefineConstants>$(DefineConstants);SHABPA_PRIVATE_QA</DefineConstants>
     <Product>Shabpa Private QA</Product>
-    <InformationalVersion>3.20.29-PrivateQA-Diagnostics2</InformationalVersion>
+    <InformationalVersion>3.20.42-PrivateQA</InformationalVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(PrivateNormalTest)' == 'true'">
     <DefineConstants>$(DefineConstants);SHABPA_PRIVATE_NORMAL</DefineConstants>
-    <InformationalVersion>3.20.29-Experimental</InformationalVersion>
+    <InformationalVersion>3.20.42-Experimental</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
@@ -39,6 +39,11 @@
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Runtime" Version="4.2.751201" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <!-- Public source checkout contains static artwork and the pinned theme components are hosted separately. -->
+    <SlimThemeInstaller Condition="'$(SlimThemeInstaller)' == '' and !Exists('Assets\christmas-cinematic-v1.mp4')">true</SlimThemeInstaller>
+  </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Fonts\*.ttf" />
@@ -53,7 +58,40 @@
     <Resource Include="Assets\bidar\*.png" />
     <Resource Include="Assets\boofi\*.png" />
     <Resource Include="Assets\themes\*.*" />
+    <Resource Include="Assets\potio-logo.png" />
     <Content Include="Assets\rainglass-v3-fa2e0593.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Approved adapted cinematic motion artwork; copied as content for the WPF video decoder. -->
+    <Content Include="Assets\christmas-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\snowfall-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\christmas-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\snowfall-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\tropicalstorm-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\tropicalstorm-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\storm-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\storm-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\galaxy-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\galaxy-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\teahouse-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\teahouse-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\orbit-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\orbit-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\sakura-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\sakura-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\battlefield-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\battlefield-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\meteors-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\meteors-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\mistmorn-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\mistmorn-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\prism-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\prism-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\inkwash-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\inkwash-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\embers-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\embers-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\fireflies-cinematic-v1.mp4" Condition="'$(SlimThemeInstaller)' != 'true'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\fireflies-cinematic-v1.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\winter-art-credits.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Shabpa.Tests" />
   </ItemGroup>
 

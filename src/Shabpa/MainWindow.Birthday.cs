@@ -54,6 +54,7 @@ public partial class MainWindow
     /// <summary>Shows the greeting card and the shower. Used on the birthday and for the preview in Settings (with the name typed there).</summary>
     public void ShowBirthdayGreeting(string? name = null)
     {
+        ClosePotioPromo();
         if (_birthday is not null) return;
         name = Birthday.CleanName(name ?? Hub.I.Settings.Birthday.Name);
 

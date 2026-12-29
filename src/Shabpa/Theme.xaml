@@ -112,13 +112,15 @@
     <!-- ===== Buttons ===== -->
     <!-- Secondary / danger: rounded translucent face, rim light, cheap layered shadow. -->
     <ControlTemplate x:Key="ButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-            <kit:Shadow Radius="12" Blur="16" Spread="-7" OffsetY="7" Layers="8" Color="{DynamicResource ShadowSoftC}" IsHitTestVisible="False"/>
-            <Border x:Name="face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <Border x:Name="glow" Background="{DynamicResource Hi}" Opacity="0" IsHitTestVisible="False"
-                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+        <Grid Background="Transparent">
+            <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                <kit:Shadow Radius="12" Blur="16" Spread="-7" OffsetY="7" Layers="8" Color="{DynamicResource ShadowSoftC}" IsHitTestVisible="False"/>
+                <Border x:Name="face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <Border x:Name="glow" Background="{DynamicResource Hi}" Opacity="0" IsHitTestVisible="False"
+                        CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+            </Grid>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -135,10 +137,12 @@
 
     <!-- Icon-only / ghost buttons: no shadow. -->
     <ControlTemplate x:Key="FlatButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-            <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="14"/>
-            <Border x:Name="glow" Background="{DynamicResource Line}" Opacity="0" CornerRadius="14" IsHitTestVisible="False"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+        <Grid Background="Transparent">
+            <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="14"/>
+                <Border x:Name="glow" Background="{DynamicResource Line}" Opacity="0" CornerRadius="14" IsHitTestVisible="False"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+            </Grid>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -155,14 +159,16 @@
 
     <!-- Primary: accent gradient, top rim light, and restrained static hover/press highlight. -->
     <ControlTemplate x:Key="PrimaryButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-            <kit:Shadow Radius="12" Blur="20" Spread="-8" OffsetY="8" Layers="14" Color="{DynamicResource AccentGlowC}" IsHitTestVisible="False"/>
-            <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <Border BorderBrush="{StaticResource PrimaryRim}" BorderThickness="1" IsHitTestVisible="False"
-                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <Border x:Name="sheen" IsHitTestVisible="False" Background="{DynamicResource Hi}" Opacity="0"
-                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+        <Grid Background="Transparent">
+            <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                <kit:Shadow Radius="12" Blur="20" Spread="-8" OffsetY="8" Layers="14" Color="{DynamicResource AccentGlowC}" IsHitTestVisible="False"/>
+                <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <Border BorderBrush="{StaticResource PrimaryRim}" BorderThickness="1" IsHitTestVisible="False"
+                        CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <Border x:Name="sheen" IsHitTestVisible="False" Background="{DynamicResource Hi}" Opacity="0"
+                        CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
+            </Grid>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -220,14 +226,16 @@
 
     <!-- ===== Selectable things: chips, segments (use kit:Segmented for the sliding pill), tiles, day toggles ===== -->
     <ControlTemplate x:Key="ToggleTemplate" TargetType="ToggleButton">
-        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-            <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
-                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <Border x:Name="sel" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="False"
-                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+        <Grid Background="Transparent">
+            <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                <Border x:Name="sel" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                        CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"/>
+                <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="False"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Grid>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -269,21 +277,23 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Grid kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                        <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-                        <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}">
-                            <Border x:Name="box" Width="18" Height="18" CornerRadius="6" BorderBrush="{DynamicResource Faint}" BorderThickness="1.5"
-                                    Margin="0,0,9,0" VerticalAlignment="Center">
-                                <Grid>
-                                    <Border x:Name="fill" Background="{DynamicResource AccentGradient}" CornerRadius="4" Opacity="0" Margin="-1.5" RenderTransformOrigin="0.5,0.5"/>
-                                    <!-- never mirrored (LeftToRight is forced inside), draws from the left short stroke to the top right -->
-                                    <kit:TickMark x:Name="tick" Width="12" Height="12" Weight="2.6" Foreground="{DynamicResource White}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                  PopTarget="{Binding ElementName=fill}"
-                                                  IsOn="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
-                                </Grid>
-                            </Border>
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
-                        </StackPanel>
+                    <Grid Background="Transparent">
+                        <Grid kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                            <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}">
+                                <Border x:Name="box" Width="18" Height="18" CornerRadius="6" BorderBrush="{DynamicResource Faint}" BorderThickness="1.5"
+                                        Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Grid>
+                                        <Border x:Name="fill" Background="{DynamicResource AccentGradient}" CornerRadius="4" Opacity="0" Margin="-1.5" RenderTransformOrigin="0.5,0.5"/>
+                                        <!-- never mirrored (LeftToRight is forced inside), draws from the left short stroke to the top right -->
+                                        <kit:TickMark x:Name="tick" Width="12" Height="12" Weight="2.6" Foreground="{DynamicResource White}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      PopTarget="{Binding ElementName=fill}"
+                                                      IsOn="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+                                    </Grid>
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -313,17 +323,19 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="kit:Switch">
-                    <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0" RecognizesAccessKey="False"/>
-                        <Grid Grid.Column="1" Width="42" Height="22" VerticalAlignment="Center">
-                            <Border x:Name="track" CornerRadius="11" Background="{DynamicResource Line}" BorderBrush="{DynamicResource Faint}" BorderThickness="1.5"/>
-                            <Border x:Name="fill" CornerRadius="11" Background="{DynamicResource AccentGradient}" Opacity="0"/>
-                            <Border x:Name="PART_Knob" Width="14" Height="14" CornerRadius="7" Background="{DynamicResource Faint}"
-                                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5.5,0,0,0"/>
+                    <Grid Background="Transparent">
+                        <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0" RecognizesAccessKey="False"/>
+                            <Grid Grid.Column="1" Width="42" Height="22" VerticalAlignment="Center">
+                                <Border x:Name="track" CornerRadius="11" Background="{DynamicResource Line}" BorderBrush="{DynamicResource Faint}" BorderThickness="1.5"/>
+                                <Border x:Name="fill" CornerRadius="11" Background="{DynamicResource AccentGradient}" Opacity="0"/>
+                                <Border x:Name="PART_Knob" Width="14" Height="14" CornerRadius="7" Background="{DynamicResource Faint}"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="5.5,0,0,0"/>
+                            </Grid>
                         </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -371,9 +383,11 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="14" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
-                    </Border>
+                    <Grid Background="Transparent">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="14" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -400,11 +414,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                        <StackPanel Orientation="Horizontal" Margin="14,0" VerticalAlignment="Center">
-                            <kit:Icon x:Name="ico" Glyph="{TemplateBinding Tag}" Width="20" Height="20"/>
-                            <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0" RecognizesAccessKey="False"/>
-                        </StackPanel>
+                    <Grid Background="Transparent">
+                        <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                            <StackPanel Orientation="Horizontal" Margin="14,0" VerticalAlignment="Center">
+                                <kit:Icon x:Name="ico" Glyph="{TemplateBinding Tag}" Width="20" Height="20"/>
+                                <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0" RecognizesAccessKey="False"/>
+                            </StackPanel>
+                        </Grid>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -433,15 +449,17 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="rim" CornerRadius="15" Padding="{TemplateBinding Padding}" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
-                            Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Red}" BorderThickness="1">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ContentPresenter VerticalAlignment="Center"/>
-                            <Path Data="{StaticResource SupportHeartGeometry}"
-                                  Stroke="{DynamicResource Red}" StrokeThickness="1.25" Stretch="Uniform"
-                                  Width="12" Height="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
+                    <Grid Background="Transparent">
+                        <Border x:Name="rim" CornerRadius="15" Padding="{TemplateBinding Padding}" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
+                                Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Red}" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                                <Path Data="{StaticResource SupportHeartGeometry}"
+                                      Stroke="{DynamicResource Red}" StrokeThickness="1.25" Stretch="Uniform"
+                                      Width="12" Height="12" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="rim" Property="Background" Value="{DynamicResource RedSoft}"/>

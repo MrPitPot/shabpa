@@ -119,6 +119,8 @@ internal sealed class OwnedThemeGallery : StackPanel
         actions.Children.Add(apply);
         actions.Children.Add(status);
         body.Children.Add(actions);
+        if (ThemeMediaAssets.Find(theme.Key) is { } asset)
+            body.Children.Add(new TextBlock { Text = L.T("ویدیوی تم: " + ThemeMediaDownloadWindow.Size(asset), "Theme video: " + ThemeMediaDownloadWindow.Size(asset)), FontSize = 11, Foreground = Ui.Live("Muted"), TextWrapping = TextWrapping.Wrap });
         var frame = new Border
         {
             Child = panel, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
@@ -130,13 +132,21 @@ internal sealed class OwnedThemeGallery : StackPanel
 
     private void Apply(PremiumTheme theme, Button origin)
     {
-        if (_hub.Rewards.OwnsTheme(theme.Key) && Window.GetWindow(this) is MainWindow main)
+        if (_hub.Rewards.OwnsTheme(theme.Key) && Window.GetWindow(this) is MainWindow main && ThemeMediaDownloadWindow.Ensure(_hub, theme, main))
             main.SwitchTheme(theme.Key, origin);
     }
 
     private void Preview(PremiumTheme theme, Button origin)
     {
-        if (!_hub.Rewards.OwnsTheme(theme.Key) || Window.GetWindow(this) is not MainWindow main) return;
+        ShowPreview(_hub, theme, origin);
+    }
+
+    internal static void ShowPreview(Hub hub, PremiumTheme theme, FrameworkElement origin)
+    {
+        if (Window.GetWindow(origin) is not MainWindow main) return;
+        var owned = hub.Rewards.OwnsTheme(theme.Key);
+        var asset = ThemeMediaAssets.Find(theme.Key);
+        bool cached = asset is null || ThemeMediaAssets.Local(hub.Store.Folder, asset, AppContext.BaseDirectory) is not null;
 
         var palette = theme.Palette;
         var window = new Window
@@ -145,7 +155,7 @@ internal sealed class OwnedThemeGallery : StackPanel
             Owner = main, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = Math.Clamp(main.ActualWidth - 36, 380, 670),
             SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            FlowDirection = FlowDirection, FontFamily = main.FontFamily, FontSize = 13,
+            FlowDirection = Ui.Flow, FontFamily = main.FontFamily, FontSize = 13,
             Background = Paint(palette, "Bg"), Foreground = Paint(palette, "Text"),
         };
         var panel = new StackPanel { Margin = new Thickness(16) };
@@ -155,8 +165,8 @@ internal sealed class OwnedThemeGallery : StackPanel
             Text = theme.Note, TextWrapping = TextWrapping.Wrap, Foreground = Paint(palette, "Muted"),
             Margin = new Thickness(0, 4, 0, 12),
         });
-        var art = new Grid { Height = 220, ClipToBounds = true, Background = Paint(palette, "Bg2") };
-        if (theme.Scene == Scene.Rain) art.MaxWidth = 220d * 16 / 9;
+        var art = new Grid { Height = 280, ClipToBounds = true, Background = Paint(palette, "Bg2") };
+        if (theme.Scene == Scene.Rain) art.MaxWidth = 280d * 16 / 9;
         // The thumbnail is present while the scene decodes its full painting.
         art.Children.Add(new Image
         {
@@ -164,9 +174,27 @@ internal sealed class OwnedThemeGallery : StackPanel
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             FlowDirection = FlowDirection.LeftToRight,
         });
-        var scene = new ThemeScene(theme.Scene);
+        var scene = new ThemeScene(theme.Scene) { PreviewVideo = true };
         art.Children.Add(scene);
         panel.Children.Add(art);
+        if (!cached && asset is not null)
+        {
+            var downloadLine = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var downloadLabel = new TextBlock { Text = L.T($"برای پیش‌نمایش متحرک به اینترنت نیاز داری · {ThemeMediaDownloadWindow.Size(asset)}",
+                $"Internet needed for animated preview · {ThemeMediaDownloadWindow.Size(asset)}"), TextWrapping = TextWrapping.Wrap, Foreground = Paint(palette, "Muted") };
+            downloadLine.Children.Add(downloadLabel);
+            var download = ActionButton(L.T("دانلود و پخش تم", "Download and play"), primary: true);
+            download.Margin = new Thickness(0, 6, 0, 0);
+            download.Click += (_, _) =>
+            {
+                if (!ThemeMediaDownloadWindow.Ensure(hub, theme, window)) return;
+                cached = true;
+                downloadLine.Visibility = Visibility.Collapsed;
+                scene.RefreshRenderingMode();
+            };
+            downloadLine.Children.Add(download);
+            panel.Children.Add(downloadLine);
+        }
 
         var paletteRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
         foreach (var color in new[] { "Side", "Panel3", "Accent1", "Accent2", "Text" })
@@ -184,15 +212,15 @@ internal sealed class OwnedThemeGallery : StackPanel
         close.Margin = new Thickness(0, 0, 6, 0);
         close.Click += (_, _) => window.DialogResult = false;
         actions.Children.Add(close);
-        if (_hub.Settings.Theme != theme.Key)
+        if (owned && hub.Settings.Theme != theme.Key)
         {
             var apply = ActionButton(L.T("اعمال تم", "Apply theme"), primary: true);
             AutomationProperties.SetAutomationId(apply, "ApplyPreviewTheme");
             apply.Margin = new Thickness(0, 0, 6, 0);
-            apply.Click += (_, _) => window.DialogResult = true;
+            apply.Click += (_, _) => { if (cached || ThemeMediaDownloadWindow.Ensure(hub, theme, window)) window.DialogResult = true; };
             actions.Children.Add(apply);
         }
-        else
+        else if (owned)
         {
             actions.Children.Add(new TextBlock
             {
@@ -200,18 +228,23 @@ internal sealed class OwnedThemeGallery : StackPanel
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4),
             });
         }
-        if (Motion.RichEnabled)
+        if (!SceneArtworkPolicy.IsStatic(theme.Scene) && Motion.RichEnabled && !Motion.SoftwareRendering && !hub.Settings.LowMemory &&
+            !hub.Snapshot.GameRunning && hub.Snapshot.GameIdentity is null)
         {
             var still = new CheckBox
             {
-                Content = L.T("تصویر ثابت", "Still image"), Foreground = Paint(palette, "Text"),
+                Content = L.T("تصویر ثابت", "Still image"), IsChecked = !scene.MotionAllowed, Foreground = Paint(palette, "Text"),
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4),
             };
             AutomationProperties.SetAutomationId(still, "StillThemePreview");
-            still.Checked += (_, _) => scene.MotionAllowed = false;
-            still.Unchecked += (_, _) => scene.MotionAllowed = true;
+            void SyncStill() => scene.MotionAllowed = CinematicVideoPolicy.PreviewMotionAllowed(still.IsChecked);
+            still.Checked += (_, _) => SyncStill();
+            still.Unchecked += (_, _) => SyncStill();
+            SyncStill();
             actions.Children.Add(still);
         }
+        else if (!SceneArtworkPolicy.IsStatic(theme.Scene))
+            panel.Children.Add(new TextBlock { Text = L.T("حرکت به دلیل تنظیمات کارایی، سازگاری یا بازی فعال غیرفعال است.", "Motion is unavailable due to performance settings, compatibility mode, or a running game."), Foreground = Paint(palette, "Muted"), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(actions);
         window.Content = panel;
         window.SourceInitialized += (_, _) =>
@@ -221,7 +254,8 @@ internal sealed class OwnedThemeGallery : StackPanel
             Native.DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
         };
         window.ContentRendered += (_, _) => close.Focus();
-        if (window.ShowDialog() == true) Apply(theme, origin);
+        if (window.ShowDialog() == true && owned) main.SwitchTheme(theme.Key, origin);
+        else main.RefreshThemeMotion();
     }
 
     private static Color ColorFor(Palette palette, string key)

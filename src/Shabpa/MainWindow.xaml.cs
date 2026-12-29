@@ -134,6 +134,7 @@ public partial class MainWindow : Window
         UpdateBirthdayDecor();
         UpdateScene();
         InitTour();
+        InitPotioPromo();
         IsVisibleChanged += (_, _) => OnShownChanged();
         StateChanged += (_, _) => OnShownChanged();
         _release.Tick += (_, _) =>
@@ -213,6 +214,11 @@ public partial class MainWindow : Window
 
     private void OnShortcut(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (_potioOverlay is not null)
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) { ClosePotioPromo(); e.Handled = true; }
+            return; // leave Tab/Enter/copy to the focused control within the modal
+        }
         // hidden: Ctrl+Shift+K opens the design kit
         if (e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift))
         {
@@ -701,6 +707,7 @@ public partial class MainWindow : Window
         // Closing the window keeps the app running in the tray; schedules and rules need it alive.
         var hub = Hub.I;
         e.Cancel = true;
+        ResetPotioVisibility();
         TrayTrace.Hiding();
         DismissBoofi();
         SavePlacement();

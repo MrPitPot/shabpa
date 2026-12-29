@@ -292,7 +292,7 @@ public static class RgbEngine
 {
     /// <summary>One frame: <paramref name="leds"/> colours at time <paramref name="t"/> seconds. <paramref name="level"/> is the live number the music and
     /// temperature effects follow (0 to 1).</summary>
-    public static Rgb[] Frame(RgbLook look, int leds, double t, double level = 0)
+    public static Rgb[] Frame(RgbLook look, int leds, double t, double level = 0, double rainbowHueOffset = 0)
     {
         leds = Math.Clamp(leds, 1, 1024);
         var effect = look.Effect;
@@ -309,7 +309,7 @@ public static class RgbEngine
         var phase = rainbow ? 2 * Math.PI * t * 0.24 * speed : 0;
         var left = rainbow ? 1.0 / 3 + 0.085 * Math.Sin(phase) : 0;
         var right = rainbow ? 2.0 / 3 + 0.085 * Math.Sin(phase + 0.7) : 0;
-        var center = rainbow ? 0.5 + t * 0.12 * speed : 0;
+        var center = rainbow ? 0.5 + t * 0.12 * speed + rainbowHueOffset : 0;
         for (var i = 0; i < leds; i++)
         {
             var x = leds == 1 ? 0.5 : i / (double)(leds - 1);
@@ -350,30 +350,67 @@ public static class RgbEngine
         return Rgb.FromHsv(center + offset * Math.Clamp(spread, 0.05, 0.42) / 2, 1, 1);
     }
 
+    // An ARGB header may advertise its maximum capacity (e.g. 240) even when
+    // only a few LEDs are physically attached. Three bands across the full capacity
+    // leave the real LEDs all inside the first band. Repeat a moving pattern in LED
+    // space instead, without assuming a fan count or physical fan boundaries.
+    private static Rgb[] HeaderRainbow(RgbLook look, int count, double t, double hueOffset)
+    {
+        var result = new Rgb[count];
+        var speed = Math.Clamp(look.Speed, 0.1, 5) * look.Effect.Speed;
+        var center = 0.5 + t * 0.12 * speed + hueOffset;
+        var spread = Math.Clamp(look.Spread * look.Effect.Span, 0.20, 0.42);
+        var brightness = Math.Clamp(look.Brightness, 0, 1);
+        var period = Math.Min(12d, count);
+        for (int i = 0; i < count; i++)
+        {
+            // Circular spatial phase moves the same three saturated bands through
+            // the physical LEDs; no assumed fan count or grouping.
+            var x = Frac((i + 0.5) / period - t * speed * 0.18);
+            var c = RainbowBand(x, center, 1.0 / 3, 2.0 / 3, spread);
+            if (x < 0.06 || x > 0.94)
+            {
+                var edge = x < 0.06 ? x / 0.06 * 0.5 + 0.5 : (x - 0.94) / 0.06 * 0.5;
+                c = Rgb.Blend(Rgb.FromHsv(center + spread / 2, 1, 1), Rgb.FromHsv(center - spread / 2, 1, 1), edge);
+            }
+            result[i] = c.Scale(brightness);
+        }
+        if (look.Reverse) Array.Reverse(result);
+        return result;
+    }
+
     /// <summary>Keep every known addressable group colourful at its own LED count. Physical single
     /// colour zones can only display a single colour; independent ones share the three-band stream.
     /// When metadata is incomplete, do not guess LED boundaries.</summary>
-    internal static Rgb[] DeviceFrame(RgbLook look, RgbDevice device, bool oneColour, double t, double level = 0)
+    internal static Rgb[] DeviceFrame(RgbLook look, RgbDevice device, bool oneColour, double t, double level = 0, double rainbowHueOffset = 0)
     {
         var count = Math.Max(1, device.Leds);
-        if (oneColour) return Frame(look, 1, t, level);
-        if ((look.CustomPattern ?? look.Effect.Pattern) != RgbPattern.Rainbow ||
-            count > 1024 || device.Zones.Count == 0 ||
-            device.Zones.Any(z => z.Count < 0 || z.Type is < 0 or > 2) ||
+        if (oneColour) return Frame(look, 1, t, level, rainbowHueOffset);
+        if ((look.CustomPattern ?? look.Effect.Pattern) != RgbPattern.Rainbow || count > 1024)
+            return Frame(look, count, t, level, rainbowHueOffset);
+        bool fanController = device.Zone is "board" or "fans" or "cooler";
+        bool Repeating(RgbZoneInfo zone) => !look.Starry && zone.Type != 0 &&
+            zone.Count >= 3 && (zone.Resizable || (fanController && zone.Count >= 24));
+        if (device.Zones.Count == 0 || device.Zones.Any(z => z.Count < 0 || z.Type is < 0 or > 2) ||
             device.Zones.Sum(z => (long)z.Count) != count)
-            return Frame(look, count, t, level);
+            return fanController && count >= 24 && !look.Starry
+                ? HeaderRainbow(look, count, t, rainbowHueOffset)
+                : Frame(look, count, t, level, rainbowHueOffset);
         var zones = device.Zones.Where(z => z.Count > 0).ToArray();
-        if (zones.Length == 1 && zones[0].Type != 0) return Frame(look, count, t, level);
+        if (zones.Length == 1 && zones[0].Type != 0 && !Repeating(zones[0]))
+            return Frame(look, count, t, level, rainbowHueOffset);
         var frame = new Rgb[count];
-        var zoneColours = Frame(look, zones.Length, t, level);
+        var zoneColours = Frame(look, zones.Length, t, level, rainbowHueOffset);
         var index = 0;
         for (var i = 0; i < zones.Length; i++)
         {
             var zone = zones[i];
             if (zone.Type == 0 || zone.Count == 1)
                 Array.Fill(frame, zoneColours[i], index, zone.Count);
+            else if (Repeating(zone))
+                HeaderRainbow(look, zone.Count, t, rainbowHueOffset).CopyTo(frame, index);
             else
-                Frame(look, zone.Count, t, level).CopyTo(frame, index);
+                Frame(look, zone.Count, t, level, rainbowHueOffset).CopyTo(frame, index);
             index += zone.Count;
         }
         return frame;

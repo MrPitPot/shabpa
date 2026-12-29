@@ -9,10 +9,10 @@ public class TactileProfileTests
     {
         Assert.InRange(TactileProfile.PressMs, 70, 110);
         Assert.InRange(TactileProfile.ReleaseMs, 100, 150);
-        Assert.InRange(TactileProfile.PressScale, .96, .99);
-        Assert.InRange(TactileProfile.PressDepth, 0, 2);
-        Assert.Equal((.99, .4), TactileProfile.ReleaseStart(1, 0));
-        Assert.Equal((.975, 1.25), TactileProfile.ReleaseStart(.975, 1.25));
+        Assert.InRange(TactileProfile.PressScale, .94, .97);
+        Assert.InRange(TactileProfile.PressDepth, 2, 3);
+        Assert.Equal((.965, 2d), TactileProfile.ReleaseStart(1, 0));
+        Assert.Equal((.95, 3d), TactileProfile.ReleaseStart(.95, 3));
     }
 
     [Theory]
@@ -28,8 +28,8 @@ public class TactileProfileTests
     [Theory]
     [InlineData(0, true)]
     [InlineData(100, true)]
-    [InlineData(214, true)]
-    [InlineData(215, false)]
+    [InlineData(219, true)]
+    [InlineData(220, false)]
     [InlineData(-1, false)]
     public void Physical_click_does_not_trigger_second_keyboard_pulse(double elapsed, bool expected) =>
         Assert.Equal(expected, TactileProfile.IsDuplicateClick(elapsed));

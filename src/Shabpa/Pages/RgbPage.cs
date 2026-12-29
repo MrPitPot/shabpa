@@ -124,8 +124,8 @@ public sealed class RgbPage : PageBase
         controls.Children.Add(_basic);
         controls.Children.Add(new TextBlock
         {
-            Text = L.T("رنگین‌کمان: سه نوار رنگی در هر بخش آدرس‌پذیر. قطعات تک‌رنگ یا دورنگ فقط به‌اندازهٔ تعداد رنگ‌های قابل‌کنترلشان نمایش می‌دهند. پیش‌نمایش شماتیک است.",
-                "Rainbow: three bands per addressable zone. One- or two-colour hardware can only show its available colours. The preview is schematic."),
+            Text = L.T("رنگین‌کمان: سه نوار در هر بخش آدرس‌پذیر و رنگ‌های هم‌زمان در کنترلرهای مستقل فن. فن‌های موازی یا متصل به یک خروجی تک‌رنگ نمی‌توانند جداگانه رنگ بگیرند. پیش‌نمایش شماتیک است.",
+                "Rainbow: three bands per addressable zone and simultaneous hues across independent fan controllers. Mirrored fans or a single-colour output cannot show separate colours. The preview is schematic."),
             Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
         });
         controls.Children.Add(Ui2.Label(L.T("افکت‌های ویژه", "Special looks"), 14, 6));

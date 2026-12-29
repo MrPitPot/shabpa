@@ -35,13 +35,26 @@ public sealed class ComfortPage : PageBase
     /// <summary>Cards one under another, 16 px apart (one block of the page grid).</summary>
     private static StackPanel Column(params FrameworkElement[] cards)
     {
-        var column = new StackPanel();
+        var column = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         for (var i = 0; i < cards.Length; i++)
         {
             cards[i].Margin = new Thickness(0, i == 0 ? 0 : 16, 0, 0);
             column.Children.Add(cards[i]);
         }
         return column;
+    }
+
+    // Scope the denser settings rows to this small card; the shared 44-DIP settings
+    // rows elsewhere keep their normal spacing and the hotkey recorder stays intact.
+    private static Grid CompactKeyRow(string label, HotkeyBox key, bool first = false)
+    {
+        key.Padding = new Thickness(10, 5, 10, 5);
+        System.Windows.Automation.AutomationProperties.SetName(key, label);
+        var row = K.SettingRow(label, key, first: first);
+        row.MinHeight = 36;
+        if (row.Children[0] is StackPanel texts)
+            texts.Margin = new Thickness(0, 4, 10, 4);
+        return row;
     }
 
     public ComfortPage()
@@ -93,17 +106,18 @@ public sealed class ComfortPage : PageBase
 
         // ---- shortcuts ----------------------------------------------------------------------------
         var (keyCard, keys) = Ui2.Card(L.T("میانبرها", "Shortcuts"),
-            L.T("کلیک کن و ترکیب جدید رو بزن؛ Backspace خاموش می‌کنه", "Click and press the new keys; Backspace turns one off"));
-        var firstKey = K.SettingRow(L.T("روشن / خاموش", "On / off"), _toggleKey, first: true);
+            L.T("کلیک کن و ترکیب جدید رو بزن؛ Backspace خاموش می‌کنه", "Click to set; Backspace turns it off."));
+        keyCard.Padding = new Thickness(18, 16, 18, 16);
+        var firstKey = CompactKeyRow(L.T("روشن / خاموش", "On / off"), _toggleKey, first: true);
         firstKey.Margin = new Thickness(0, 8, 0, 0);
         keys.Children.Add(firstKey);
-        keys.Children.Add(K.SettingRow(L.T("تیره‌تر", "Darker"), _darkerKey));
-        keys.Children.Add(K.SettingRow(L.T("روشن‌تر", "Lighter"), _lighterKey));
+        keys.Children.Add(CompactKeyRow(L.T("تیره‌تر", "Darker"), _darkerKey));
+        keys.Children.Add(CompactKeyRow(L.T("روشن‌تر", "Lighter"), _lighterKey));
         _keyNote.Style = St("Label");
         _keyNote.TextWrapping = TextWrapping.Wrap;
         _keyNote.Margin = new Thickness(0, 8, 0, 0);
         keys.Children.Add(_keyNote);
-        root.Add(Column(dimCard, BuildPresets(), keyCard), 0, 0, 7);
+        root.Add(Column(dimCard, BuildPresets()), 0, 0, 7);
 
         // ---- break reminders ----------------------------------------------------------------------
         var (breakCard, brk) = Ui2.Card(L.T("یادآور استراحت", "Break reminders"),
@@ -146,7 +160,6 @@ public sealed class ComfortPage : PageBase
         _sleepStatus.TextWrapping = TextWrapping.Wrap;
         _sleepStatus.Margin = new Thickness(0, 8, 0, 0);
         sleep.Children.Add(_sleepStatus);
-        root.Add(Column(breakCard, sleepCard), 0, 7, 5);
 
         // ---- game mode ----------------------------------------------------------------------------
         var (gameCard, game) = Ui2.Card(L.T("حالت بازی", "Game mode"),
@@ -176,7 +189,11 @@ public sealed class ComfortPage : PageBase
         SystemArtwork.Apply(dimCard, "comfort", .68);
         SystemArtwork.Apply(sleepCard, "sleep", .52);
         SystemArtwork.Apply(gameCard, "playtime", .32);
-        root.Add(gameCard, 1, 0, 12);
+        // Independent column stacks let each card follow its own previous card instead
+        // of waiting for the tallest card in the other column. BlockGrid mirrors the
+        // start/end columns with the inherited language flow, and stacks both groups
+        // full-width below its existing breakpoint without reparenting controls.
+        root.Add(Column(breakCard, sleepCard, keyCard, gameCard), 0, 7, 5);
 
         Content = root;
 

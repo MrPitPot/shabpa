@@ -88,6 +88,46 @@ public class RgbLookTests
     }
 
     [Fact]
+    public void Oversized_argb_header_shows_multiple_hues_in_actual_first_leds()
+    {
+        var look = new RgbLook(RgbEffects.Find("rainbowwide"), Rgb.Black, 1, 1);
+        var d = new RgbDevice(0, "MSI header", "MSI", 0, 240, "board")
+            { Zones = [new(0, "ARGB", 1, 1, 240, 240)] };
+        foreach (var t in new[] { 0.0, .25, 2.0, 6.0 })
+        {
+            var f = RgbEngine.DeviceFrame(look,d,false,t);
+            Assert.Equal(240,f.Length);
+            Assert.True(f.Take(8).Distinct().Count() >= 2);
+            Assert.All(f.Take(12),c => { Assert.True(c.Saturation > .99); Assert.Equal(1,c.Value); });
+        }
+        Assert.NotEqual(RgbEngine.DeviceFrame(look,d,false,0)[0], RgbEngine.DeviceFrame(look,d,false,1)[0]);
+        Assert.True(RgbEngine.DeviceFrame(look,d with {Zones=[]},false,0).Take(8).Distinct().Count()>=2);
+        var fixedHeader=d with {Zones=[new(0,"ARGB",1,240,240,240)]};
+        Assert.True(RgbEngine.DeviceFrame(look,fixedHeader,false,0).Take(8).Distinct().Count()>=2);
+
+    }
+
+    [Fact]
+    public void Independent_fan_controllers_get_simultaneous_hues_without_touching_ram_or_own_look()
+    {
+        var settings = new RgbSettings();
+        settings.All.Effect = "rainbow";
+        RgbDevice[] devices = [new(0,"Fan A","",3,1,"fans"){Key="fan-a"},
+            new(1,"Fan B","",3,1,"fans"){Key="fan-b"},
+            new(2,"Pump","",3,1,"cooler"){Key="pump"},
+            new(3,"DIMM","",1,8,"ram"){Key="ram"},
+            new(4,"Disabled","",3,1,"fans"){Key="off"}];
+        settings.DeviceSetting("off").Enabled=false;
+        var offsets=RgbService.RainbowControllerOffsets(devices,settings);
+        Assert.Equal(3,offsets.Count); Assert.False(offsets.ContainsKey(3));Assert.False(offsets.ContainsKey(4));
+        var look=RgbService.LookOf(settings,"fans");
+        var colors=devices.Take(3).Select(d=>RgbEngine.DeviceFrame(look,d,true,2,0,offsets[d.Index])[0]).ToArray();
+        Assert.Equal(3,colors.Distinct().Count());
+        Assert.All(colors,c=>Assert.True(c.Saturation>.99));
+        Assert.Empty(RgbService.RainbowControllerOffsets([devices[0]],settings));
+    }
+
+    [Fact]
     public void Every_builtin_palette_has_visible_chromatic_stops_not_near_white_or_black()
     {
         foreach (var effect in RgbEffects.All)

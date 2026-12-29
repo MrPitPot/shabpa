@@ -13,6 +13,7 @@ public sealed record UpdateInfo(Version Version, string Notes, string DownloadUr
     /// <summary>The verified manifest this came from (all installer addresses) and the source that served it.</summary>
     public UpdateManifest? Manifest { get; init; }
     public UpdateSource? Source { get; init; }
+    public DeltaUpdate? Delta { get; init; }
 }
 
 public enum UpdateState { NotConfigured, Idle, Checking, UpToDate, Available, Downloading, Installing, Error }
@@ -155,7 +156,7 @@ public sealed class Updater
                 Persist?.Invoke();
             }
             LastSourceName = result.Source?.Name ?? "";
-            Available = result.Manifest is { } m ? ToInfo(m, result.Source) : null;
+            Available = result.Manifest is { } m ? await Task.Run(() => ToInfo(m, result.Source)) : null;
             Set(Available is null ? UpdateState.UpToDate : UpdateState.Available);
             return Available;
         }
@@ -168,8 +169,17 @@ public sealed class Updater
         }
     }
 
-    private static UpdateInfo ToInfo(UpdateManifest m, UpdateSource? source) =>
-        new(m.Version, m.Notes, m.Urls.FirstOrDefault() ?? "", m.Sha256, m.Size, m.Published) { Manifest = m, Source = source };
+    private static UpdateInfo ToInfo(UpdateManifest m, UpdateSource? source)
+    {
+        var delta = DeltaUpdates.Choose(m, Current, AppContext.BaseDirectory);
+        var selected = delta?.AsDownload(m) ?? m;
+        return new(m.Version, m.Notes, selected.Urls.FirstOrDefault() ?? "", selected.Sha256, selected.Size, m.Published)
+            { Manifest = m, Source = source, Delta = delta };
+    }
+
+    private static UpdateInfo FullInfo(UpdateInfo info, UpdateManifest full) => info with
+        { Delta = null, Size = full.Size, Sha256 = full.Sha256, DownloadUrl = full.Urls.FirstOrDefault() ?? "" };
+
 
     /// <summary>Downloads and verifies the installer, then starts it. Returns an error message, or null when
     /// the installer is running (it will close this app).</summary>
@@ -181,10 +191,29 @@ public sealed class Updater
         TransferProgress = new UpdateDownloadProgress(0, info.Size > 0 ? info.Size : null);
         _lastProgressEventAt = Environment.TickCount64;
         Set(UpdateState.Downloading);
-        string file;
+        var ct = _cts.Token;
         try
         {
-            file = await Download(info, _cts.Token);
+            var full = info.Manifest ?? throw new InvalidDataException("Missing verified update manifest.");
+            if (info.Delta is { } delta && await Task.Run(() => delta.Compatible(Current, AppContext.BaseDirectory), ct))
+            {
+                try
+                {
+                    var file = await Download(info, ct, delta.AsDownload(full));
+                    var failedBase = await LaunchDeltaAsync(file, delta.Sha256, elevated, ct);
+                    if (!failedBase) return State == UpdateState.Installing ? null : Error;
+                    Log.Write("delta base changed before installation; falling back to full setup");
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception ex) when (ex is IOException or HttpRequestException or UpdateRejectedException or InvalidDataException or UnauthorizedAccessException)
+                { Log.Write("delta download failed; falling back to full setup: " + ex.Message); }
+            }
+            info = FullInfo(info, full);
+            Available = info;
+            ReportDownloadProgress(new UpdateDownloadProgress(0, full.Size > 0 ? full.Size : null));
+            Set(UpdateState.Downloading);
+            var complete = await Download(info, ct, full);
+            return Launch(complete, full.Sha256, elevated, UpdateState.Available);
         }
         catch (Exception ex)
         {
@@ -194,7 +223,37 @@ public sealed class Updater
             Set(UpdateState.Error, message);
             return message;
         }
-        return Launch(file, info.Sha256, elevated, UpdateState.Available);
+    }
+
+    // A delta setup validates all base hashes and expands the complete target before it stops Shabpa.
+    // Exit 17 from that preflight means no installed file was touched: retry with the signed full installer.
+    private async Task<bool> LaunchDeltaAsync(string file, string sha256, bool elevated, CancellationToken ct)
+    {
+        Set(UpdateState.Installing);
+        try
+        {
+            using var hold = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var check = SHA256.Create();
+            if (!string.Equals(Convert.ToHexString(check.ComputeHash(hold)), sha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Delta installer changed before launch.");
+            using var process = Process.Start(new ProcessStartInfo(file, "--quiet --update --launch")
+                { UseShellExecute = true, Verb = elevated ? "" : "runas" });
+            if (process is null) throw new IOException("Delta setup could not start.");
+            // Successful setup closes this running application. If the preflight fails first, it returns while we are still alive.
+            await process.WaitForExitAsync(ct);
+            if (process.ExitCode == 17) return true;
+            if (process.ExitCode != 0)
+            {
+                if (Available is { Manifest: { } full } offer) Available = FullInfo(offer, full);
+                Set(UpdateState.Error, L.T("نصب دلتا انجام نشد؛ نصب کامل در دسترس است.", "Delta installation failed; the full installer is available."));
+            }
+            return false;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Set(UpdateState.Available, L.T("نصب به تأیید ادمین نیاز داشت و انجام نشد.", "Installing needed administrator approval and was cancelled."));
+            return false;
+        }
     }
 
     /// <summary>Installs a file the person picked: it must be a Shabpa installer and match <paramref name="sha256"/>
@@ -273,7 +332,7 @@ public sealed class Updater
         }
     }
 
-    private async Task<string> Download(UpdateInfo info, CancellationToken ct)
+    private async Task<string> Download(UpdateInfo info, CancellationToken ct, UpdateManifest? selected = null)
     {
         // a fresh folder with a random name for every download: a predictable, shared folder let another program of the same user put a DLL beside the installer that then runs elevated
         var root = Path.Combine(Path.GetTempPath(), "Shabpa-update");
@@ -283,7 +342,7 @@ public sealed class Updater
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* nothing old, or still in use */ }
         var folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
-        var manifest = info.Manifest ?? throw new InvalidDataException(L.T("اطلاعات به‌روزرسانی کامل نیست.", "The update details are incomplete."));
+        var manifest = selected ?? info.Manifest ?? throw new InvalidDataException(L.T("اطلاعات به‌روزرسانی کامل نیست.", "The update details are incomplete."));
         using var http = Http();
         var urls = UpdateSources.OrderUrls(manifest, info.Source);
         string file;

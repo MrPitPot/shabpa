@@ -94,3 +94,21 @@ The command tests, builds, signs locally, uploads the installer, checksum, offli
 and publishes the GitHub release. The GitHub release workflow verifies the public assets and syncs
 the signed update feed. The website reads that feed and picks up new releases without another deploy.
 The private signing key stays on the release machine.
+
+## Differential updates (3.20.42+)
+
+A first full install is still required for versions predating the delta-aware updater. Later signed manifests can add
+an optional `deltas` array. Each descriptor lists exact source version, signed installer SHA-256/size, HTTPS URLs and
+required base file hashes. The updater checks installed hashes off the UI thread and selects a smaller compatible
+delta; when no match or transfer error occurs it uses the full installer. The delta installer reconstructs and
+verifies the entire target inventory in memory before it stops the existing app or writes a file. A preflight
+mismatch returns code 17, allowing the updater to download the full setup. Base files and target files are bounded,
+paths cannot escape the install directory or follow reparse points, and neither an arbitrary patch nor an unsigned
+manifest is executed. Deltas use copy/literal binary differences and the existing compressed setup payload; no extra
+runtime is downloaded. A signed full installer remains published for every version.
+
+Keep the exact `obj/installer/app` inventory for each release in a trusted release workspace. On the next release, set
+`SHABPA_DELTA_BASE_DIR` and `SHABPA_DELTA_BASE_VERSION` to the previous published inventory and version. The build
+self-tests byte-for-byte reconstruction; if the delta installer is not smaller than full it is omitted. Package hashes
+are checked before signing, and each delta installer is uploaded before publishing the signed manifest. Never use a
+private QA build as the purported base of an official delta. Version 3.20.42 is the first delta-capable official base.

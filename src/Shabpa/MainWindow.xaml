@@ -25,9 +25,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                            <kit:Icon Glyph="{TemplateBinding Tag}" Width="16" Height="16" Weight="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid Background="Transparent">
+                            <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                                <kit:Icon Glyph="{TemplateBinding Tag}" Width="16" Height="16" Weight="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="{DynamicResource Line}"/>
@@ -48,9 +50,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
-                            <kit:Icon Glyph="{TemplateBinding Tag}" Width="16" Height="16" Weight="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid Background="Transparent">
+                            <Border x:Name="b" CornerRadius="10" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                                <kit:Icon Glyph="{TemplateBinding Tag}" Width="16" Height="16" Weight="1.6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="#C42B1C"/>

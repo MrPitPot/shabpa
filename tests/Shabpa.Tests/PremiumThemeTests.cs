@@ -87,6 +87,23 @@ public class PremiumThemeTests
     }
 
     [Fact]
+    public void Removed_warzone_is_unavailable_and_prior_purchase_record_is_preserved()
+    {
+        var hub = new Hub(new Store(Path.Combine(Path.GetTempPath(), "shabpa-retired-" + Guid.NewGuid().ToString("N"))) { ReadOnly = true }, dryRun: true, demo: true);
+        hub.State.Rewards = new RewardsState { Feathers = 5000, TotalFeathers = 5000 };
+        var e = new RewardsEngine(hub, () => new DateTime(2026, 11, 2, 12, 0, 0));
+        Assert.DoesNotContain(PremiumTheme.All, t => t.Key == "warzone");
+        Assert.Equal(RewardsEngine.BuyResult.Unknown, e.BuyTheme("warzone"));
+        Assert.Equal(5000, e.State.Feathers);
+        e.State.Owned.Add("theme:warzone");
+        Assert.False(e.OwnsTheme("warzone"));
+        Assert.Null(PremiumTheme.Find("warzone"));
+        Assert.Contains("theme:warzone", e.State.Owned);
+        Assert.Equal(Palette.All[0], Palette.Find("warzone"));
+        Assert.Equal(RewardsEngine.BuyResult.Unknown, e.BuyTheme("warzone"));
+    }
+
+    [Fact]
     public void Every_backdrop_runs_at_a_low_frame_rate_so_a_weak_graphics_card_is_not_taxed()
     {
         foreach (var scene in Enum.GetValues<Scene>().Where(s => s != Scene.None))
@@ -123,6 +140,9 @@ public class PremiumThemeTests
     public void The_veil_that_keeps_text_readable_stays_between_a_whisper_and_half(string key)
     {
         // too little leaves labels lost on a bright painting, too much hides the painting the theme is bought for
-        Assert.InRange(Shabpa.Kit.ThemeScene.DimFor(key), .1, .5);
+        if (key is "christmas" or "snowfall" or "storm" or "tropicalstorm" or "yalda" or "teahouse" or "sakura" or "battlefield" or "cyrus" or "mistmorn" or "tilework" or "fireflies")
+            Assert.InRange(Shabpa.Kit.ThemeScene.DimFor(key), .55, .68); // cinematic video needs a stronger veil for bright moving frames
+        else
+            Assert.InRange(Shabpa.Kit.ThemeScene.DimFor(key), .1, .5);
     }
 }

@@ -9,7 +9,63 @@ public sealed record UpdateManifest(
     Version Version, Version MinApp, DateTime Published, string Sha256, long Size,
     IReadOnlyList<string> Urls, string NotesFa, string NotesEn)
 {
+    public IReadOnlyList<DeltaUpdate> Deltas { get; init; } = [];
     public string Notes => L.En ? (NotesEn.Length > 0 ? NotesEn : NotesFa) : (NotesFa.Length > 0 ? NotesFa : NotesEn);
+}
+
+public sealed record DeltaBaseFile(string Path, long Size, string Sha256);
+public sealed record DeltaUpdate(Version From, string Sha256, long Size, IReadOnlyList<string> Urls, IReadOnlyList<DeltaBaseFile> BaseFiles)
+{
+    internal UpdateManifest AsDownload(UpdateManifest full) => full with { Sha256 = Sha256, Size = Size, Urls = Urls, Deltas = [] };
+    internal bool Compatible(Version current, string root) => From == current && BaseFiles.Count > 0 &&
+        BaseFiles.All(f => DeltaFileSafety.Matches(root, f.Path, f.Size, f.Sha256));
+}
+
+internal static class DeltaUpdates
+{
+    internal static DeltaUpdate? Choose(UpdateManifest full, Version current, string root) =>
+        full.Deltas.Where(d => d.From == current && d.Size > 0 && d.Size < full.Size)
+            .OrderBy(d => d.Size).FirstOrDefault(d => d.Compatible(current, root));
+
+    // A malformed optional delta must never make a valid full installer unavailable.
+    internal static IReadOnlyList<DeltaUpdate> Parse(JsonElement root, Version target, long fullSize, Uri? baseUri, bool allowLocal)
+    {
+        var valid = new List<DeltaUpdate>();
+        if (!root.TryGetProperty("deltas", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > 20)
+            return valid;
+        foreach (var item in list.EnumerateArray())
+        {
+            try
+            {
+                var fromText = item.GetProperty("from").GetString();
+                if (!Version.TryParse(fromText, out var from) || from.Build < 0 || from.Revision != -1 || from >= target) continue;
+                var hash = item.GetProperty("sha256").GetString()?.ToLowerInvariant();
+                var size = item.GetProperty("size").GetInt64();
+                if (!DeltaFileSafety.IsSha(hash) || size <= 0 || size >= fullSize || size > UpdateManifestReader.MaxSetupBytes) continue;
+                var urls = item.GetProperty("urls").EnumerateArray().Select(e => UpdateManifestReader.Resolve(e.GetString() ?? "", baseUri, allowLocal))
+                    .Where(x => x is not null).Cast<string>().Distinct().ToArray();
+                var files = item.GetProperty("baseFiles");
+                if (urls.Length == 0 || urls.Length > 10 || files.ValueKind != JsonValueKind.Array ||
+                    files.GetArrayLength() == 0 || files.GetArrayLength() > DeltaFileSafety.MaxFiles) continue;
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var required = new List<DeltaBaseFile>();
+                long total = 0;
+                foreach (var f in files.EnumerateArray())
+                {
+                    var path = f.GetProperty("path").GetString();
+                    var bytes = f.GetProperty("size").GetInt64();
+                    var sha = f.GetProperty("sha256").GetString()?.ToLowerInvariant();
+                    if (!DeltaFileSafety.IsPath(path) || !names.Add(path!) || bytes < 0 || bytes > DeltaFileSafety.MaxFileBytes ||
+                        (total += bytes) > DeltaFileSafety.MaxTotalBytes || !DeltaFileSafety.IsSha(sha))
+                        throw new FormatException("Invalid delta base file.");
+                    required.Add(new(path!, bytes, sha!));
+                }
+                valid.Add(new(from, hash!, size, urls, required));
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException or ArgumentException) { }
+        }
+        return valid;
+    }
 }
 
 /// <summary>Why a manifest or installer was refused.</summary>
@@ -104,7 +160,7 @@ public static class UpdateManifestReader
                     en = n.TryGetProperty("en", out var e) ? e.GetString() ?? "" : "";
                 }
             }
-            return new UpdateManifest(version, min, published, sha, size, urls, fa, en);
+            return new UpdateManifest(version, min, published, sha, size, urls, fa, en) { Deltas = DeltaUpdates.Parse(root, version, size, baseUri, allowLocal) };
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
