@@ -174,6 +174,10 @@ public sealed partial class Hub
                 Store.Save();
                 ComfortChanged();
                 return Reply(true, command.On ? L.T("حالت بازی روشن شد.", "Game mode is on.") : L.T("حالت بازی خاموش شد.", "Game mode is off."));
+            case CommandIntent.Info when command.Value == SupportOwnerCommand.Kind:
+                // A command can only offer a local masked support login, never authenticate remotely or carry a key.
+                return Reply(false, L.T("برای ورود مدیر پشتیبانی، در خود برنامه به بوفی بگو «ادمین پشتیبانی» و کلید را فقط در کادر رمز وارد کن؛ نه چت.",
+                    "To sign in as support administrator, type “support owner” to Boofi in the desktop app and enter the key only in the masked field, not the chat."));
             case CommandIntent.Info:
                 return Reply(true, InfoText(command.Value, now, origin));
             default:
@@ -219,6 +223,7 @@ public sealed partial class Hub
         if (command.Value == "off")
         {
             rgb.Enabled = false;
+            rgb.RestoreSavedState = true;
             Store.Save();
             Rgb.Refresh();
             Rgb.BlackOut();

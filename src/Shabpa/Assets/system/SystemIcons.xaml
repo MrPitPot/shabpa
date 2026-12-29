@@ -17,4 +17,5 @@
     <StreamGeometry x:Key="I.system-playtime" po:Freeze="True">M12 5a7 7 0 1 0 7 7m-7-3v4l2 1m1-9 5 3-5 3z</StreamGeometry>
     <StreamGeometry x:Key="I.system-ping" po:Freeze="True">M3 13h4l2-5 3 9 3-6 2 2h4M4 5h16M4 20h16</StreamGeometry>
     <StreamGeometry x:Key="I.system-usage" po:Freeze="True">M4 20h16M5 17v-5m5 5V8m5 9V5m5 12v-7</StreamGeometry>
+    <StreamGeometry x:Key="I.system-connection-check" po:Freeze="True">M3 8c3-3 8-4 12-1M6 11c2-2 5-2 7-1M9 14h.1M16 12a4 4 0 1 0 0 8 4 4 0 1 0 0-8zm3 7 3 3</StreamGeometry>
 </ResourceDictionary>

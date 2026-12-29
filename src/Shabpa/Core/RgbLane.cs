@@ -77,20 +77,28 @@ internal sealed class RgbLane : IDisposable
         {
             _wake.Wait();
             if (_stop) return;
-            Func<double, byte[]?>? frame;
-            bool force;
-            int minInterval;
-            long offeredAt;
+            Func<double, byte[]?>? frame = null;
+            bool force = false;
+            int minInterval = 0;
+            long offeredAt = 0;
+            int wait = 0;
             lock (_gate)
             {
-                frame = _pending;
-                offeredAt = _offeredAt;
-                force = _force;
-                minInterval = _minIntervalMs;
-                _pending = null;
-                _force = false;
-                _wake.Reset();
+                // Until the actual send slot, keep a single latest request in the lane.
+                // Do not compute discarded slow-bus frames, but don't drop the final offered frame either.
+                wait = _pending is null ? 0 : DelayBeforeSend(_force, _minIntervalMs);
+                if (wait == 0)
+                {
+                    frame = _pending;
+                    offeredAt = _offeredAt;
+                    force = _force;
+                    minInterval = _minIntervalMs;
+                    _pending = null;
+                    _force = false;
+                    _wake.Reset();
+                }
             }
+            if (wait > 0) { Thread.Sleep(Math.Min(20, wait)); continue; } // a forced blackout/new offer can supersede it within 20ms
             if (frame is null) { lock (_gate) _busy = _pending is not null; continue; }
             try
             {
@@ -109,6 +117,9 @@ internal sealed class RgbLane : IDisposable
             }
         }
     }
+
+    private int DelayBeforeSend(bool force, int minIntervalMs) => force || _lastColours is null ? 0 :
+        (int)Math.Max(0, Math.Ceiling(Math.Max(minIntervalMs, Math.Min(400, CostMs * 1.2)) - (Environment.TickCount64 - _lastAt)));
 
     private void Send(byte[]? colours, bool force, int minIntervalMs)
     {

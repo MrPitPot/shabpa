@@ -97,20 +97,35 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <!-- Keyboard-only focus cue; the rounded adorner stays fixed when the face is pressed. -->
+    <Style x:Key="RoundedFocus" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border CornerRadius="15" BorderBrush="{DynamicResource Accent}" BorderThickness="2"
+                            Margin="-2" IsHitTestVisible="False"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== Buttons ===== -->
-    <!-- Secondary / danger: translucent face, rim light, cheap layered shadow. Hover lift and press come from kit:Fx (spring). -->
+    <!-- Secondary / danger: rounded translucent face, rim light, cheap layered shadow. -->
     <ControlTemplate x:Key="ButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root">
+        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
             <kit:Shadow Radius="12" Blur="16" Spread="-7" OffsetY="7" Layers="8" Color="{DynamicResource ShadowSoftC}" IsHitTestVisible="False"/>
             <Border x:Name="face" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
             <Border x:Name="glow" Background="{DynamicResource Hi}" Opacity="0" IsHitTestVisible="False"
                     CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="glow" Property="Opacity" Value="0.7"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="glow" Property="Opacity" Value="1"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.4"/>
@@ -120,14 +135,17 @@
 
     <!-- Icon-only / ghost buttons: no shadow. -->
     <ControlTemplate x:Key="FlatButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root">
-            <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="10"/>
-            <Border x:Name="glow" Background="{DynamicResource Line}" Opacity="0" CornerRadius="10" IsHitTestVisible="False"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+            <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="14"/>
+            <Border x:Name="glow" Background="{DynamicResource Line}" Opacity="0" CornerRadius="14" IsHitTestVisible="False"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="glow" Property="Opacity" Value="1"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="glow" Property="Opacity" Value="0.7"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.4"/>
@@ -135,38 +153,23 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
-    <!-- Primary: accent gradient, top rim light, accent glow, and a sheen that sweeps across on hover. -->
+    <!-- Primary: accent gradient, top rim light, and restrained static hover/press highlight. -->
     <ControlTemplate x:Key="PrimaryButtonTemplate" TargetType="ButtonBase">
-        <Grid x:Name="root">
+        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
             <kit:Shadow Radius="12" Blur="20" Spread="-8" OffsetY="8" Layers="14" Color="{DynamicResource AccentGlowC}" IsHitTestVisible="False"/>
             <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
             <Border BorderBrush="{StaticResource PrimaryRim}" BorderThickness="1" IsHitTestVisible="False"
                     CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
-            <Border x:Name="sheen" IsHitTestVisible="False" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}">
-                <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.35">
-                        <LinearGradientBrush.RelativeTransform>
-                            <TranslateTransform x:Name="sheenT" X="-1.3"/>
-                        </LinearGradientBrush.RelativeTransform>
-                        <GradientStop Color="#00FFFFFF" Offset="0.35"/>
-                        <GradientStop Color="#66FFFFFF" Offset="0.5"/>
-                        <GradientStop Color="#00FFFFFF" Offset="0.65"/>
-                    </LinearGradientBrush>
-                </Border.Background>
-            </Border>
-            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+            <Border x:Name="sheen" IsHitTestVisible="False" Background="{DynamicResource Hi}" Opacity="0"
+                    CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="False"/>
         </Grid>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation Storyboard.TargetName="sheenT" Storyboard.TargetProperty="X" From="-1.3" To="1.3" Duration="0:0:0.7" FillBehavior="Stop">
-                                <DoubleAnimation.EasingFunction><QuarticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                            </DoubleAnimation>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </Trigger.EnterActions>
+                <Setter TargetName="sheen" Property="Opacity" Value="0.35"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="sheen" Property="Opacity" Value="0.65"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.4"/>
@@ -184,11 +187,11 @@
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
-        <Setter Property="kit:Skin.Corner" Value="12"/>
-        <Setter Property="kit:Fx.Lift" Value="2"/>
-        <Setter Property="kit:Fx.Press" Value="0.96"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="kit:Skin.Corner" Value="16"/>
     </Style>
     <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource Btn}">
         <Setter Property="Template" Value="{StaticResource PrimaryButtonTemplate}"/>
@@ -213,12 +216,11 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-        <Setter Property="kit:Fx.Lift" Value="0"/>
     </Style>
 
     <!-- ===== Selectable things: chips, segments (use kit:Segmented for the sliding pill), tiles, day toggles ===== -->
     <ControlTemplate x:Key="ToggleTemplate" TargetType="ToggleButton">
-        <Grid x:Name="root">
+        <Grid x:Name="root" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
             <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
                     CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
             <Border x:Name="sel" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
@@ -235,13 +237,9 @@
             <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
                 <Setter TargetName="sel" Property="Opacity" Value="1"/>
-                <Trigger.EnterActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation Storyboard.TargetName="sel" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.25" FillBehavior="Stop"/>
-                        </Storyboard>
-                    </BeginStoryboard>
-                </Trigger.EnterActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bg" Property="Background" Value="{DynamicResource AccentSoft}"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45"/>
@@ -259,21 +257,20 @@
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="HorizontalContentAlignment" Value="Center"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="kit:Skin.Corner" Value="15"/>
-        <Setter Property="kit:Fx.Press" Value="0.95"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+        <Setter Property="kit:Skin.Corner" Value="16"/>
     </Style>
     <Style x:Key="Chip" TargetType="RadioButton" BasedOn="{StaticResource ToggleBase}"/>
 
     <!-- Checkbox chip: box with a drawn tick, in a pill. For a settings row use kit:Switch instead. -->
     <Style x:Key="Check" TargetType="CheckBox" BasedOn="{StaticResource ToggleBase}">
         <Setter Property="Padding" Value="12,8,15,8"/>
-        <Setter Property="kit:Skin.Corner" Value="12"/>
+        <Setter Property="kit:Skin.Corner" Value="16"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Grid>
-                        <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"/>
+                    <Grid kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                        <Border x:Name="bg" Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="{Binding (kit:Skin.Corner), RelativeSource={RelativeSource TemplatedParent}}"/>
                         <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}">
                             <Border x:Name="box" Width="18" Height="18" CornerRadius="6" BorderBrush="{DynamicResource Faint}" BorderThickness="1.5"
                                     Margin="0,0,9,0" VerticalAlignment="Center">
@@ -311,12 +308,12 @@
     <Style x:Key="Switch" TargetType="kit:Switch">
         <Setter Property="Foreground" Value="{DynamicResource Text}"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="kit:Switch">
-                    <Grid Background="Transparent">
+                    <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -356,13 +353,12 @@
         <Setter Property="Margin" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="kit:Skin.Corner" Value="16"/>
-        <Setter Property="kit:Fx.Lift" Value="2"/>
     </Style>
     <Style x:Key="Tab" TargetType="RadioButton" BasedOn="{StaticResource ToggleBase}">
         <Setter Property="Padding" Value="4,11"/>
         <Setter Property="Margin" Value="2"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="kit:Skin.Corner" Value="12"/>
+        <Setter Property="kit:Skin.Corner" Value="16"/>
     </Style>
     <!-- Flat tab for a sliding-thumb track (TabsPage draws the one thumb behind the row, like kit:Segmented). -->
     <Style x:Key="SegTab" TargetType="RadioButton">
@@ -371,12 +367,11 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="16,7"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="kit:Fx.Press" Value="0.95"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="14" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -401,13 +396,11 @@
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Margin" Value="0,1"/>
         <Setter Property="Height" Value="42"/>
-        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-        <Setter Property="kit:Fx.Nudge" Value="3"/>
-        <Setter Property="kit:Fx.Press" Value="0.97"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Grid Background="Transparent">
+                    <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
                         <StackPanel Orientation="Horizontal" Margin="14,0" VerticalAlignment="Center">
                             <kit:Icon x:Name="ico" Glyph="{TemplateBinding Tag}" Width="20" Height="20"/>
                             <ContentPresenter VerticalAlignment="Center" Margin="12,0,0,0" RecognizesAccessKey="False"/>
@@ -436,10 +429,11 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="rim" CornerRadius="15" Padding="{TemplateBinding Padding}"
+                    <Border x:Name="rim" CornerRadius="15" Padding="{TemplateBinding Padding}" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}"
                             Background="{DynamicResource CardFill}" BorderBrush="{DynamicResource Red}" BorderThickness="1">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ContentPresenter VerticalAlignment="Center"/>
@@ -456,7 +450,7 @@
                             <Setter TargetName="rim" Property="Background" Value="{DynamicResource RedSoft}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="rim" Property="BorderThickness" Value="2"/>
+                            <Setter TargetName="rim" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -479,9 +473,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Grid>
-                        <Border x:Name="b" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10"/>
-                        <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="10" Opacity="0" IsHitTestVisible="False"/>
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        <Border x:Name="b" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14"/>
+                        <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="14" Opacity="0" IsHitTestVisible="False"/>
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -507,14 +501,15 @@
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="Medium"/>
         <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
                     <Grid>
-                        <Border x:Name="b" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10"/>
-                        <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="10" Opacity="0" IsHitTestVisible="False"/>
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+                        <Border x:Name="b" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14"/>
+                        <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" CornerRadius="14" Opacity="0" IsHitTestVisible="False"/>
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -543,6 +538,95 @@
         <Setter Property="FlowDirection" Value="LeftToRight"/>
     </Style>
 
+    <!-- Native selector: keep standard Popup/EditableTextBox parts and selection semantics. -->
+    <Style x:Key="RoundedComboBoxItem" TargetType="ComboBoxItem">
+        <Setter Property="Padding" Value="10,7"/>
+        <Setter Property="Margin" Value="2,1"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBoxItem">
+                    <Border x:Name="item" CornerRadius="10" Padding="{TemplateBinding Padding}" Background="Transparent">
+                        <ContentPresenter/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="item" Property="Background" Value="{DynamicResource Card2Fill}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="item" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="RoundedComboBox" TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+        <Setter Property="Padding" Value="12,8,36,8"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+        <Setter Property="ItemContainerStyle" Value="{StaticResource RoundedComboBoxItem}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton x:Name="drop" Focusable="False" IsTabStop="False" ClickMode="Press"
+                                      Margin="0" Padding="0" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="face" CornerRadius="14" Background="{DynamicResource FieldFill}"
+                                            BorderBrush="{DynamicResource Line}" BorderThickness="1" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <TextBlock Text="▾" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="BorderBrush" Value="{DynamicResource Faint}"/></Trigger>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="face" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="selection" Margin="{TemplateBinding Padding}" IsHitTestVisible="False"
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="PART_EditableTextBox" Style="{StaticResource Input}" Margin="3,2,34,2"
+                                 Padding="8,4" Visibility="Collapsed" IsReadOnly="{TemplateBinding IsReadOnly}"/>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                            <Border MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    CornerRadius="14" Background="{DynamicResource FlyoutFill}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="4" Margin="0,3,0,0">
+                                <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEditable" Value="True">
+                            <Setter TargetName="selection" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Default native controls, including ordinary confirmation/dialog buttons and fields. -->
+    <Style TargetType="Button" BasedOn="{StaticResource Btn}"/>
+    <Style TargetType="ToggleButton" BasedOn="{StaticResource ToggleBase}"/>
+    <Style TargetType="RadioButton" BasedOn="{StaticResource Chip}"/>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource Check}"/>
+    <Style TargetType="TextBox" BasedOn="{StaticResource Input}"/>
+    <Style TargetType="PasswordBox" BasedOn="{StaticResource InputPass}"/>
+    <Style TargetType="ComboBox" BasedOn="{StaticResource RoundedComboBox}"/>
+    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource RoundedComboBoxItem}"/>
+
     <!-- ===== Progress: 8 px track, accent gradient fill (give Foreground a colour brush for a plain tint, or WarnGradientH) ===== -->
     <Style x:Key="Bar" TargetType="ProgressBar">
         <Setter Property="Height" Value="8"/>
@@ -556,6 +640,37 @@
                         <Border x:Name="PART_Track"/>
                         <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left"/>
                     </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- The updater's unknown-length state is deliberately a pulsing track, not a filled percentage. -->
+    <Style x:Key="UpdateBar" TargetType="ProgressBar" BasedOn="{StaticResource Bar}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border Background="{DynamicResource Line}" CornerRadius="4"/>
+                        <Border x:Name="PART_Track"/>
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left"/>
+                        <Border x:Name="UnknownTrack" Background="{TemplateBinding Foreground}" CornerRadius="4" Visibility="Collapsed" Opacity="0.3"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="UnknownTrack" Property="Visibility" Value="Visible"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard Name="Pulse">
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="UnknownTrack" Storyboard.TargetProperty="Opacity" From="0.2" To="0.65" Duration="0:0:0.8" AutoReverse="True" RepeatBehavior="Forever"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <RemoveStoryboard BeginStoryboardName="Pulse"/>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -688,7 +803,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
-                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10"
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="14"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter/>
                     </Border>

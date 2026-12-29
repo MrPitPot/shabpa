@@ -18,7 +18,7 @@ public enum RgbLink
 }
 
 /// <summary>Runs the lighting: works out the frame of every zone about 30 times a second from the page's settings and sends it to the lighting server.
-/// The loop only runs while the preview is open or while the lights are switched on, so a PC that never uses lighting pays nothing.</summary>
+/// Unconfigured PCs remain untouched; a configured OFF state runs only a low-frequency connection/blackout watchdog.</summary>
 public sealed class RgbService : IDisposable
 {
     private readonly Func<Settings> _settings;
@@ -37,37 +37,38 @@ public sealed class RgbService : IDisposable
 
     private readonly Func<bool>? _gameRunning;
     private volatile bool _suspended;
-    private int _blackLeft;
+    private volatile int _blackLeft;
+    private long _nextOffReassert;
     private long _transStart;
     private bool _wasEnabled, _startupPlayed;
     private long _nextRivalCheck;
-    private Dictionary<int, Rgb[]>? _slices;
+    private readonly Func<bool> _hardwareAllowed;
 
-    public RgbService(Func<Settings> settings, Func<double?> cpuTemp, Func<double> cpuLoad, Func<bool>? gameRunning = null)
+    public RgbService(Func<Settings> settings, Func<double?> cpuTemp, Func<double> cpuLoad, Func<bool>? gameRunning = null, Func<bool>? hardwareAllowed = null)
     {
         _settings = settings;
         _cpuTemp = cpuTemp;
         _cpuLoad = cpuLoad;
         _gameRunning = gameRunning;
+        _hardwareAllowed = hardwareAllowed ?? (() => true);
         try
         {
             Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerMode;
             Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* no Windows events here (tests) */ }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException) { /* no Windows events here (tests) */ }
     }
 
     private void OnPowerMode(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
-        if (!_settings().Rgb.OffOnSleep) return;
-        if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
+        if (e.Mode == Microsoft.Win32.PowerModes.Suspend && _settings().Rgb.OffOnSleep && WantsHardware)
         {
             _suspended = true;
             if (_client.Connected)
             {
-                using var done = new ManualResetEventSlim();
-                _jobs.Enqueue(c => { c.Update(Dark, force: true); done.Set(); });
-                done.Wait(600);                                 // the lights go out before the PC does
+                var done = new TaskCompletionSource();
+                _jobs.Enqueue(c => { c.Update(Dark, force: true); done.TrySetResult(); });
+                done.Task.Wait(600);                                 // the lights go out before the PC does
             }
         }
         else if (e.Mode == Microsoft.Win32.PowerModes.Resume)
@@ -75,6 +76,7 @@ public sealed class RgbService : IDisposable
             _jobs.Enqueue(c => c.Close());                      // the devices may have reset: connect again and send everything anew
             _nextConnect = 0;
             _suspended = false;
+            if (WantsHardware) EnsureRunning();
         }
     }
 
@@ -100,14 +102,19 @@ public sealed class RgbService : IDisposable
     private bool _transOn;
     private long _connectedAt, _nextReload;
 
-    /// <summary>For the first three minutes after connecting, every few seconds: has the server found more devices since? (It listens before it has finished looking, and on a slow PC the
-    /// memory and the motherboard turn up last.) New devices get their header sizes at once.</summary>
-    private void MaybeReload(RgbSettings rgb)
+    /// <summary>Check topology often during boot discovery and periodically thereafter. Newly found or replugged devices get the saved settings without toggling.</summary>
+    private void MaybeReload(RgbSettings rgb, bool managed)
     {
         var now = Environment.TickCount64;
         if (!_client.Connected || now < _nextReload) return;
-        _nextReload = now - _connectedAt < 180_000 ? now + 6000 : _client.Devices.Count == 0 ? now + 30_000 : long.MaxValue;     // a server that is still empty after three minutes (slow boot) keeps being asked
-        if (_client.Reload()) { QueueHeaderSizes(rgb); Log.Write($"lighting: the server now has {_client.Devices.Count} devices"); }
+        _nextReload = now - _connectedAt < 180_000 ? now + 6000 : now + 30_000;
+        if (_client.Reload(inspectSameCount: true))
+        {
+            if (managed) QueueHeaderSizes(rgb);
+            _driving = false;
+            if (managed && !rgb.Enabled) _blackLeft = 3;
+            Log.Write($"lighting: the server now has {_client.Devices.Count} devices");
+        }
     }
 
     /// <summary>0 to 1: how much of the lights shows while a fade in or out is running; 1 when none is.</summary>
@@ -152,13 +159,13 @@ public sealed class RgbService : IDisposable
     /// <summary>Settings changed (switch, effect, address): start or stop the loop as needed.</summary>
     public void Refresh() => EnsureRunning();
 
-    private bool WantsHardware => _settings().Rgb.Enabled;
+    private bool WantsHardware => _hardwareAllowed() && (_settings().Rgb.Enabled || _settings().Rgb.RestoreSavedState);
 
     private void EnsureRunning()
     {
         lock (_gate)
         {
-            if (_cts is not null || (!WantsHardware && _previewUsers <= 0)) return;
+            if (_disposed || _cts is not null || (!WantsHardware && _previewUsers <= 0 && _blackLeft <= 0 && !_driving)) return;
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
             _ = Task.Run(() => Loop(token), token);
@@ -197,7 +204,12 @@ public sealed class RgbService : IDisposable
     public void ResizeZone(int deviceIndex, int zoneIndex, int count, Action<bool>? done = null)
     {
         if (!_client.Connected) { done?.Invoke(false); return; }
-        _jobs.Enqueue(client => done?.Invoke(client.ResizeZone(deviceIndex, zoneIndex, count)));
+        _jobs.Enqueue(client =>
+        {
+            var changed = client.ResizeZone(deviceIndex, zoneIndex, count);
+            if (changed) { _driving = false; if (WantsHardware && !_settings().Rgb.Enabled) _blackLeft = 3; }
+            done?.Invoke(changed);
+        });
         EnsureRunning();
     }
 
@@ -210,70 +222,34 @@ public sealed class RgbService : IDisposable
 
     private static Rgb[] Blink(RgbDevice device) => [.. Enumerable.Repeat(Environment.TickCount64 / 250 % 2 == 0 ? new Rgb(255, 255, 255) : Rgb.Black, Math.Max(1, device.Leds))];
 
-    /// <summary>What one device shows now: a white blink while being identified, nothing when the person left it out, its own look when it has one, otherwise its zone's frame.</summary>
-    private Rgb[]? FrameFor(RgbDevice device, RgbSettings rgb, Dictionary<string, Rgb[]> frames, double t, double music, double temp, double late = 0)
+    /// <summary>Capture the chosen look and timing on the lighting loop. The lane receives an immutable
+    /// renderer, not the live mutable settings or device dictionary. Draw directly at the real LED count
+    /// (including unsynchronised zones) so a sparse preview gradient never gets averaged into a pale mix.</summary>
+    private Func<double, Rgb[]?>? PrepareFrame(RgbDevice device, RgbSettings rgb, double t, double music, double temp)
     {
-        if (_identify.ContainsKey(device.Index)) return IdentifyOnly(device);
+        if (_identify.ContainsKey(device.Index)) return _ => IdentifyOnly(device);
         var setting = rgb.FindDevice(device.Key);
         if (setting is { Enabled: false }) return null;
-        Rgb[]? frame;
-        if (setting is { Own: true })
-        {
-            var look = LookOf(rgb, setting.Look);
-            var pattern = look.CustomPattern ?? look.Effect.Pattern;
-            frame = RgbEngine.Frame(look, Math.Max(1, device.Leds), t + Ahead(device) + late, pattern == RgbPattern.Music ? music : temp);
-        }
-        else if (_slices is not null && _slices.ContainsKey(device.Index)) frame = SyncFrame(device, rgb, t + late, music, temp);
-        else
-        {
-            var zone = setting is { Zone.Length: > 0 } ? setting.Zone : device.Zone;
-            frame = frames.TryGetValue(zone, out var f) ? f : null;
-            var ahead = Ahead(device) + late;
-            if (frame is not null && ahead >= 0.004)
-            {
-                // a device that takes time to show a frame gets the effect as it will be when the frame arrives (and as late as it really is when the frame goes out)
-                var look = LookOf(rgb, zone);
-                var pattern = look.CustomPattern ?? look.Effect.Pattern;
-                frame = RgbEngine.Frame(look, RgbZones.Find(zone).Leds, t + ahead, pattern == RgbPattern.Music ? music : temp);
-            }
-        }
-        return frame is null || _transStart == 0 ? frame : RgbTransitions.Apply(RgbEngine.Resample(frame, Math.Max(1, device.Leds)), rgb.Transition, TransitionVisible());
-    }
-
-    /// <summary>Synchronised lights: every light of the PC shows the same effect at the same moment, so the whole case moves as one. Each device lays the effect along its own LEDs
-    /// (a rainbow is two or three neighbouring colours on every fan, strip and keyboard, not a different colour on each device), and every device is shown as far ahead as it needs, so
-    /// they all change together. The preview frames of the zones are filled the same way, so the picture matches the hardware.</summary>
-    private Dictionary<int, Rgb[]> SyncFrames(RgbSettings rgb, double t, double music, double temp, Dictionary<string, Rgb[]> zoneFrames)
-    {
-        var look = LookOf(rgb, rgb.All);
+        var look = setting is { Own: true } ? LookOf(rgb, setting.Look)
+            : LookOf(rgb, setting is { Zone.Length: > 0 } ? setting.Zone : device.Zone);
         var pattern = look.CustomPattern ?? look.Effect.Pattern;
+        var oneColour = setting is { OneColour: true };
         var level = pattern == RgbPattern.Music ? music : temp;
-        foreach (var zone in RgbZones.All) zoneFrames[zone.Key] = RgbEngine.Frame(look, zone.Leds, t, level);
-
-        var slices = new Dictionary<int, Rgb[]>();
-        var cache = new Dictionary<(int Leds, int Shift), Rgb[]>();            // devices of the same length and delay share one frame
-        foreach (var d in _client.Devices.Where(d => rgb.FindDevice(d.Key) is not { Enabled: false } and not { Own: true }))
+        var ahead = Math.Clamp(_client.CostMs(device.Index), 0, 800) / 1000.0;
+        var transition = rgb.Transition;
+        var transitionActive = _transStart != 0;
+        var visibility = TransitionVisible();
+        return late =>
         {
-            var n = Math.Max(1, d.Leds);
-            var shift = (int)Math.Round(Ahead(d) * 1000 / 20.0) * 20;          // in steps of 20 ms
-            if (!cache.TryGetValue((n, shift), out var frame)) cache[(n, shift)] = frame = RgbEngine.Frame(look, n, t + shift / 1000.0, level);
-            slices[d.Index] = rgb.FindDevice(d.Key) is { OneColour: true } ? [.. Enumerable.Repeat(frame[frame.Length / 2], n)] : frame;
-        }
-        return slices;
+            var advance = ahead + late;
+            // Large latency estimates must not put a slow DIMM on an unrelated hue of the
+            // rainbow while the nearby fan is showing its opposite. Still compensate short delays.
+            if (pattern == RgbPattern.Rainbow)
+                advance = Math.Min(advance, 0.035 / (0.12 * Math.Clamp(look.Speed, 0.1, 5) * look.Effect.Speed));
+            var frame = RgbEngine.DeviceFrame(look, device, oneColour, t + advance, level);
+            return transitionActive ? RgbTransitions.Apply(frame, transition, visibility) : frame;
+        };
     }
-
-    /// <summary>What one device shows when the lights are synchronised: the one shared effect laid along its own LEDs, as far ahead as it needs (see <see cref="SyncFrames"/>).</summary>
-    private Rgb[] SyncFrame(RgbDevice device, RgbSettings rgb, double t, double music, double temp)
-    {
-        var look = LookOf(rgb, rgb.All);
-        var pattern = look.CustomPattern ?? look.Effect.Pattern;
-        var n = Math.Max(1, device.Leds);
-        var frame = RgbEngine.Frame(look, n, t + Ahead(device), pattern == RgbPattern.Music ? music : temp);
-        return rgb.FindDevice(device.Key) is { OneColour: true } ? [.. Enumerable.Repeat(frame[frame.Length / 2], n)] : frame;
-    }
-
-    /// <summary>Seconds this device runs behind (the measured time to put a frame on it, at most 0.8): the effect is shown that far ahead, so every light changes at the same moment.</summary>
-    private double Ahead(RgbDevice device) => Math.Clamp(_client.CostMs(device.Index), 0, 800) / 1000.0;
 
     private void CloseRivals()
     {
@@ -287,14 +263,19 @@ public sealed class RgbService : IDisposable
     /// <summary>After connecting: every header whose size can be set is set to the size the person typed, or to its maximum, so the whole fan chain or strip lights.</summary>
     private void QueueHeaderSizes(RgbSettings rgb)
     {
-        _jobs.Enqueue(client => client.ApplySizes((device, zone) => rgb.ZoneSizes.TryGetValue(SizeKey(device, zone), out var typed) ? typed : zone.Max));
+        _jobs.Enqueue(client =>
+        {
+            if (client.ApplySizes((device, zone) => rgb.FindDevice(device.Key) is { Enabled: false } ? null : rgb.ZoneSizes.TryGetValue(SizeKey(device, zone), out var typed) ? typed : zone.Max) == 0) return;
+            _driving = false;
+            if (!rgb.Enabled) _blackLeft = 3;
+        });
     }
 
     /// <summary>The key a header size is remembered under.</summary>
     public static string SizeKey(RgbDevice device, RgbZoneInfo zone) => device.Key + "|" + zone.Name;
 
     /// <summary>Starts the hidden lighting server when it has been fetched, then connects. <paramref name="silent"/> leaves the link state alone (the lights are off in Shabpa).</summary>
-    private void Connect(RgbSettings rgb, bool silent)
+    private void Connect(RgbSettings rgb, bool silent, bool managed)
     {
         if (Environment.TickCount64 < _nextConnect) return;
         if (!silent) SetLink(RgbLink.Connecting);
@@ -309,7 +290,15 @@ public sealed class RgbService : IDisposable
         if (local && OpenRgbHost.Installed && OpenRgbHost.Start(port)) { _nextConnect = Environment.TickCount64 + 6000; return; }
         var ok = _client.Connect(rgb.Host.Length > 0 ? rgb.Host : "127.0.0.1", port);
         _nextConnect = Environment.TickCount64 + (ok ? 0 : 4000);
-        if (ok) { QueueHeaderSizes(rgb); _connectedAt = Environment.TickCount64; _nextReload = _connectedAt + 5000; }
+        if (ok)
+        {
+            if (managed) QueueHeaderSizes(rgb);
+            _connectedAt = Environment.TickCount64;
+            _nextReload = _connectedAt + 5000;
+            _connectedHost = rgb.Host; _connectedPort = port;
+            _driving = false;
+            if (silent && managed) { _blackLeft = 3; _nextOffReassert = _connectedAt + 30_000; }
+        }
         if (silent) return;
         if (!ok) SetLink(RgbLink.NoServer, _client.LastError);
         else SetLink(_client.Devices.Count == 0 ? RgbLink.NoDevices : RgbLink.Sending);
@@ -338,6 +327,8 @@ public sealed class RgbService : IDisposable
         || rgb.Devices.Any(d => d.Own && d.Enabled && LookOf(rgb, d.Look) is { } own && (own.CustomPattern ?? own.Effect.Pattern) == pattern);
 
     private volatile bool _disposed;
+    private string _connectedHost = "";
+    private int _connectedPort;
 
     private async Task Loop(CancellationToken token)
     {
@@ -348,93 +339,125 @@ public sealed class RgbService : IDisposable
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
             while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
             {
-                var settings = _settings();
-                var rgb = settings.Rgb;
-                if (!rgb.Enabled && _previewUsers <= 0 && !_driving && _blackLeft <= 0 && !TransitionRunning) break;     // not before the lights are really out
+                var rgb = _settings().Rgb;
+                var managed = WantsHardware;
+                var enabled = rgb.Enabled && _hardwareAllowed();
+                var preview = Volatile.Read(ref _previewUsers) > 0;
+                if (!managed && !preview && !_driving && _blackLeft <= 0 && !TransitionRunning) break;
                 var t = (Environment.TickCount64 - started) / 1000.0;
+                if (_client.Connected && (_connectedHost != rgb.Host || _connectedPort != Math.Clamp(rgb.Port, 1, 65535)))
+                {
+                    _client.Close(); _nextConnect = 0;
+                }
 
+                // A saved OFF state does not render effects, poll audio or rewrite every LED
+                // 30–50 times per second. Only discovery, a finite blackout and sparse keepalive.
+                var rendering = enabled || preview || _driving || TransitionRunning;
                 double music = 0, temp = 0;
-                if (Needs(rgb, RgbPattern.Music))
+                if (rendering && Needs(rgb, RgbPattern.Music))
                 {
                     var peak = AudioPeak.Read() ?? 0;
-                    _smoothedMusic = Math.Max(peak, _smoothedMusic * 0.88);        // quick up, gentle down
+                    _smoothedMusic = Math.Max(peak, _smoothedMusic * 0.88);
                     music = _smoothedMusic;
                 }
-                if (Needs(rgb, RgbPattern.Temperature))
+                if (rendering && Needs(rgb, RgbPattern.Temperature))
                     temp = _cpuTemp() is { } c ? Math.Clamp((c - 35) / 55.0, 0, 1) : Math.Clamp(_cpuLoad() / 100.0, 0, 1);
 
-                // a page of lights that only show one fixed colour changes nothing between frames: look four times a second instead of thirty
                 _client.Smooth = rgb.Smooth;
                 _client.RichColours = rgb.RichColours;
-                timer.Period = IsStill(rgb) && _identify.IsEmpty && !TransitionRunning ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromMilliseconds(rgb.Smooth ? 20 : 40);
-                var frames = new Dictionary<string, Rgb[]>();
-                foreach (var zone in RgbZones.All)
+                timer.Period = !rendering ? TimeSpan.FromMilliseconds(_blackLeft > 0 ? 100 : 500)
+                    : IsStill(rgb) && _identify.IsEmpty && !TransitionRunning ? TimeSpan.FromMilliseconds(250)
+                    : TimeSpan.FromMilliseconds(rgb.Smooth ? 20 : 40);
+                if (preview)
                 {
-                    var look = LookOf(rgb, zone.Key);
-                    var pattern = look.CustomPattern ?? look.Effect.Pattern;
-                    var level = pattern == RgbPattern.Music ? music : temp;
-                    // lights switched off in Shabpa: the preview keeps showing the effect, the hardware gets nothing new
-                    frames[zone.Key] = RgbEngine.Frame(look, zone.Leds, t, level);
+                    var frames = new Dictionary<string, Rgb[]>();
+                    foreach (var zone in RgbZones.All)
+                    {
+                        var look = LookOf(rgb, zone.Key);
+                        var pattern = look.CustomPattern ?? look.Effect.Pattern;
+                        var level = pattern == RgbPattern.Music ? music : temp;
+                        // Preview schematic: three fan rings and two independent memory sticks.
+                        var groups = pattern == RgbPattern.Rainbow ? zone.Key switch { "fans" => 3, "ram" => 2, _ => 1 } : 1;
+                        frames[zone.Key] = groups == 1 || zone.Leds % groups != 0
+                            ? RgbEngine.Frame(look, zone.Leds, t, level)
+                            : Enumerable.Range(0, groups).SelectMany(_ => RgbEngine.Frame(look, zone.Leds / groups, t, level)).ToArray();
+                    }
+                    lock (_gate)
+                    {
+                        _frames.Clear();
+                        foreach (var (k, v) in frames) _frames[k] = v;
+                    }
+                    FrameReady?.Invoke();
                 }
-                _slices = rgb.Sync ? SyncFrames(rgb, t, music, temp, frames) : null;
-                lock (_gate)
-                {
-                    _frames.Clear();
-                    foreach (var (k, v) in frames) _frames[k] = v;
-                }
-                FrameReady?.Invoke();
 
-                if (rgb.Enabled != _wasEnabled)
+                if (enabled != _wasEnabled)
                 {
-                    if (rgb.Transition != "none" && (rgb.Enabled ? _client.Connected : _driving)) PlayTransition(rgb.Enabled);
-                    _wasEnabled = rgb.Enabled;
+                    if (rgb.Transition != "none" && (enabled ? _client.Connected : _driving)) PlayTransition(enabled);
+                    _wasEnabled = enabled;
                 }
-                if (rgb.Enabled && rgb.KeepRivalsClosed && Environment.TickCount64 >= _nextRivalCheck)
+                if (enabled && rgb.KeepRivalsClosed && Environment.TickCount64 >= _nextRivalCheck)
                 {
                     _nextRivalCheck = Environment.TickCount64 + 30000;
                     _ = Task.Run(CloseRivals);
                 }
 
-                // things the pages asked for (resize a header, ...) run here, on the one thread that talks to the server
                 for (var j = 0; j < 4 && _jobs.TryDequeue(out var job); j++)
                     if (_client.Connected) { try { job(_client); } catch (Exception ex) when (ex is System.IO.IOException or InvalidOperationException) { Log.Write($"rgb job: {ex.GetType().Name}"); } }
+                if (_suspended) continue;
 
-                if (!rgb.Enabled)
+                if (!enabled)
                 {
                     SetLink(RgbLink.Off);
-                    if (_client.Connected && _driving && TransitionRunning) _client.UpdateAt((device, late) => FrameFor(device, rgb, frames, t, music, temp, late), force: true, wait: false);     // fading out
-                    else if (_client.Connected && _driving) { _driving = false; _transStart = 0; _blackLeft = 3; }
-                    if (_client.Connected && _blackLeft > 0)
+                    if (_client.Connected && _driving && TransitionRunning)
                     {
-                        // «off» is sent three times and never held back by the usual rate limits: a device that had just been given a frame used to skip it and stay lit
-                        _client.Update(Dark, force: true);
-                        _blackLeft--;
+                        _client.UpdatePrepared(d => PrepareFrame(d, rgb, t, music, temp), force: true, wait: false);
+                        continue;
                     }
-                    else if (!_client.Connected) { _blackLeft = 0; _driving = false; _transStart = 0; }      // no fade left over: it would keep every frame black the next time the lights are switched on
-                    if (_previewUsers > 0)
+                    if (_driving) { _driving = false; _transStart = 0; _blackLeft = 3; }
+                    if (!_client.Connected)
                     {
-                        // the page is open with the lights off: still look at what is there (the devices window needs it) and let «test» blink a device
-                        if (!_client.Connected) Connect(rgb, silent: true);
-                        else { MaybeReload(rgb); if (!_identify.IsEmpty) _client.Update(IdentifyOnly); }
+                        // Managed OFF must start/reconnect the same helper as ON, including at boot.
+                        // Merely previewing an unconfigured installation must not set its LEDs black.
+                        if (managed || (preview && _hardwareAllowed())) Connect(rgb, silent: true, managed);
+                        else _blackLeft = 0;
+                        continue;
                     }
+                    MaybeReload(rgb, managed);
+                    if (!_client.Connected) continue;
+                    // A replug can replace a device at the same index. Reassert OFF at a very
+                    // sparse interval even when its advertised identity/count didn't change.
+                    if (managed && _blackLeft <= 0 && _identify.IsEmpty && Environment.TickCount64 >= _nextOffReassert)
+                    {
+                        _blackLeft = 1;
+                        _nextOffReassert = Environment.TickCount64 + 30_000;
+                    }
+                    if (_client.Devices.Count > 0 && _blackLeft > 0 && _identify.IsEmpty)
+                    {
+                        if (_client.Update(Dark, force: true)) _blackLeft--;
+                        else _nextConnect = Environment.TickCount64 + 2000;
+                    }
+                    else if (preview && !_identify.IsEmpty) _client.Update(IdentifyOnly);
+                    if (!managed && !preview) _blackLeft = 0;
                     continue;
                 }
                 if (!_client.Connected)
                 {
-                    if (Environment.TickCount64 >= _nextConnect) Connect(rgb, silent: false);
+                    Connect(rgb, silent: false, managed: true);
                     continue;
                 }
-                MaybeReload(rgb);
+                MaybeReload(rgb, managed: true);
+                if (!_client.Connected) continue;
                 if (_client.Devices.Count == 0) { SetLink(RgbLink.NoDevices); continue; }
-                if (_suspended) continue;                                                       // Windows is going to sleep (or just woke): nothing is sent
-                if (rgb.PauseInGame && _gameRunning?.Invoke() == true) { SetLink(RgbLink.Sending); continue; }   // a game is running: the lights keep what they show
+                // Apply the saved look once after startup/reconnect even when a game is already open.
+                if (rgb.PauseInGame && _driving && _blackLeft == 0 && _gameRunning?.Invoke() == true) { SetLink(RgbLink.Sending); continue; }
+                _blackLeft = 0;
                 if (!_startupPlayed)
                 {
                     _startupPlayed = true;
                     if (rgb.StartupEffect && rgb.Transition != "none") PlayTransition(true);   // the lights come on with the chosen effect
                 }
                 _driving = true;
-                if (!_client.UpdateAt((device, late) => FrameFor(device, rgb, frames, t, music, temp, late), wait: false))
+                if (!_client.UpdatePrepared(device => PrepareFrame(device, rgb, t, music, temp), wait: false))
                 {
                     SetLink(RgbLink.NoServer, _client.LastError);
                     _nextConnect = Environment.TickCount64 + 2000;
@@ -455,7 +478,7 @@ public sealed class RgbService : IDisposable
                 _cts?.Dispose();
                 _cts = null;
             }
-            if (!_settings().Rgb.Enabled) { SetLink(RgbLink.Off); if (_previewUsers <= 0) OpenRgbHost.Stop(); }   // lights off: the hidden server stops too and costs nothing
+            if (!WantsHardware) { SetLink(RgbLink.Off); if (_previewUsers <= 0) { _client.Close(); OpenRgbHost.Stop(); } }   // unconfigured or hidden tab: stop its helper, if one was started
             // The lights were switched on again (or the page opened) in the instant the loop was deciding to stop: that request found the loop still "running" and did nothing, and the
             // lights stayed dark until the next click. A loop that died of an error starts again after a moment.
             if (!_disposed && (WantsHardware || _previewUsers > 0)) _ = Task.Delay(failed ? 2000 : 0).ContinueWith(_ => EnsureRunning(), TaskScheduler.Default);
@@ -465,7 +488,7 @@ public sealed class RgbService : IDisposable
     /// <summary>Puts every light out (used when the person turns lighting off, and when Shabpa quits with lighting on... it leaves them as they were).</summary>
     public void BlackOut()
     {
-        _driving = true;                                        // the loop (the only thread that talks to the server) fades out if it is set to, then sends «off» three times
+        _blackLeft = 3;                                         // explicit OFF also works after a failed or delayed connection
         EnsureRunning();
     }
 
@@ -476,7 +499,7 @@ public sealed class RgbService : IDisposable
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerMode;
             Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException) { }
         _disposed = true;
         lock (_gate) { _cts?.Cancel(); }
         _client.Dispose();

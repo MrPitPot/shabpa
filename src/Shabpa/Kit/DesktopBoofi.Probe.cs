@@ -173,7 +173,13 @@ internal sealed partial class DesktopBoofi
             pet._testHand = pet._pos;
             pet.Press(pet._pos);
             pet.Release();
-            Check("short click shows speech",pet._bubble?.IsVisible == true);
+            await Task.Delay(350);
+            Check("short click opens shared assistant", pet._chat?.IsVisible == true && pet._chatPanel != null);
+            Check("chat is activatable, owl remains passive", pet._chat?.IsActive == true && !pet.IsActive && stolen == 0);
+            Check("chat has keyboard focus", pet._chatPanel?.IsKeyboardFocusWithin == true);
+            pet._chatPanel?.Submit("hello");
+            pet._chatPanel?.Submit("سلام");
+            pet._chat?.Close();
             pet._testHand = pet._pos;
             pet.Press(pet._pos);
             pet._testHand = new Pt(pet._pos.X - 30, pet._pos.Y-20);
@@ -200,6 +206,12 @@ internal sealed partial class DesktopBoofi
                 await Task.Delay(1050);
             }
             Check("repeat impacts sulk",pet._pose == DeskPose.Sulking);
+            pet._testHand = pet._pos;
+            pet.Press(pet._pos);
+            pet.Release();
+            pet._testHand = null;
+            await Task.Delay(250);
+            Check("sulking click never opens chat", pet._chat == null && pet._bubble?.IsVisible == true);
             await Task.Delay(12400);
             Check("forgiven",pet._pose == DeskPose.Standing);
             foreach (var en in new[]{true,false})

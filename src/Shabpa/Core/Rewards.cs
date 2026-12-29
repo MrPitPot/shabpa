@@ -308,7 +308,7 @@ public static class RewardsCatalog
 
     private static double Yes(bool b) => b ? 1 : 0;
 
-    // 25 one-time quests that walk a new person through the app (200 + 30% more than the 227 of the plan), the last two through Boofi's wardrobe. The first is the welcome gift of an
+    // Original 25 one-time quests, with later beginner missions appended below. The first is the welcome gift of an
     // update: a name and a birthday in Settings pay 200 feathers, enough to dress Boofi in a first few parts.
     private static readonly QuestDef[] OncePool =
     [
@@ -338,6 +338,15 @@ public static class RewardsCatalog
         O("o.days3", "شبپا رو در ۳ روز مختلف باز کن", "Open Shabpa on 3 different days", 15, 3, c => c.R.Days.Count),
         O("o.wardrobe", "در «بوفی من» ۳ بار چیزی تنش کن یا رنگ پرش رو عوض کن", "Change Boofi's look three times in «My Boofi»", 10, 3, c => c.Counter("wardrobe")),
         O("o.firstbuy", "اولین قطعه‌ی فروشگاه رو بخر", "Buy your first store item", 10, 1, c => c.Counter("storeBuy")),
+        // Permanent, modest rewards for discovering real features. Do not change the date-based pools
+        // when adding missions: an upgrade should never switch today's or this week's assignments.
+        O("o.gamehistory", "یه نوبت بازی ثبت کن و به بخش «زمان بازی» سر بزن", "Log a game session and visit Playtime", 4, 2,
+            c => (c.Counter("gameSessions") > 0 ? 1 : 0) + (c.R.Pages.Contains("playtime") ? 1 : 0)),
+        O("o.twogames", "با شبپا دو بازی متفاوت ثبت کن", "Log two different games with Shabpa", 4, 2, c => c.R.Games.Distinct(StringComparer.OrdinalIgnoreCase).Count()),
+        O("o.connectioncheck", "در بخش عیب‌یاب، بررسی اتصال رو کامل کن", "Complete a connection check in Diagnostics", 5, 1, c => c.Counter("connectionCheckCompleted")),
+        O("o.shadercheck", "در بخش عیب‌یاب، اندازه کش شیدرها رو بررسی کن", "Check shader cache sizes in Diagnostics", 5, 1, c => c.Counter("shaderScanCompleted")),
+        O("o.framecheck", "در بخش عیب‌یاب، یک گزارش معتبر زمان فریم بازی ثبت کن", "Capture a valid game frame-time report in Diagnostics", 6, 1, c => c.Counter("frameCaptureCompleted")),
+        O("o.backupverify", "در فایل و پشتیبان، سلامت حداقل یک فایل پشتیبان رو تأیید کن", "Verify at least one backed-up file in Files & backup", 6, 1, c => c.Counter("backupVerifyCompleted")),
     ];
 
     /// <summary>Saturday is the first day of the week, in both languages. (It used to follow the interface language, and switching language in the middle of a week changed the week's
@@ -513,13 +522,49 @@ public sealed class RewardsEngine
     /// <summary>Feathers earned today (shown in the shop's top bar).</summary>
     public int EarnedToday { get { RollDay(); return State.DayCounters.GetValueOrDefault("earned"); } }
 
-    /// <summary>Takes in progress merged from the cloud copy (see <see cref="RewardsMerge"/>).</summary>
-    public void Adopt(RewardsState merged)
+    /// <summary>Restore only non-wallet cloud progress. Existing wallet, purchases and pending bot receipts are
+    /// never replaced on account sync. Achievements made eligible solely by restored XP/medals/streak/tour
+    /// are remembered without paying a second reward; normal local achievements still evaluate normally.</summary>
+    internal void AdoptCloudProgress(RewardsCloudProgress progress)
     {
-        _hub.State.Rewards = merged;
-        BoofiOutfit.Set(merged.Worn);
+        var now = _now();
+        var before = Context;
+        var eligibleMedals = RewardsCatalog.Medals.Where(m => !State.Medals.ContainsKey(m.Id))
+            .Where(m => { var (cur, goal) = m.Progress(before); return cur >= goal; }).Select(m => m.Id).ToHashSet();
+        var daily = RewardsCatalog.DailyFor(now);
+        var weekly = RewardsCatalog.WeeklyFor(now);
+        bool AllClaimed(IEnumerable<QuestDef> quests) => quests.All(q => State.Claimed.Contains(RewardsCatalog.ClaimKey(q, now)));
+        var wasDaily = AllClaimed(daily); var wasWeekly = AllClaimed(weekly);
+        var questDefs = daily.Concat(weekly).Concat(RewardsCatalog.Once).ToList();
+        var eligibleQuests = questDefs.Where(q => q.Value(before) >= q.Target).Select(q => RewardsCatalog.ClaimKey(q, now)).ToHashSet();
+        if (!progress.ApplyTo(State)) return;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var changed = false;
+            var after = Context;
+            foreach (var medal in RewardsCatalog.Medals)
+            {
+                if (State.Medals.ContainsKey(medal.Id) || eligibleMedals.Contains(medal.Id)) continue;
+                var (cur, goal) = medal.Progress(after);
+                if (cur < goal) continue;
+                State.Medals[medal.Id] = now; // newly recognized at restore; never pay it as a new action
+                changed = true;
+            }
+            if (!changed) break;
+        }
+        var restored = Context;
+        foreach (var quest in questDefs)
+        {
+            var key = RewardsCatalog.ClaimKey(quest, now);
+            if (!eligibleQuests.Contains(key) && !State.Claimed.Contains(key) && quest.Value(restored) >= quest.Target)
+                Claim(key);
+        }
+        if (!wasDaily && AllClaimed(daily)) Claim($"bonus.d:{now.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}");
+        if (!wasWeekly && AllClaimed(weekly)) Claim($"bonus.w:{RewardsCatalog.WeekKey(now)}");
+        State.LastLevel = Math.Max(State.LastLevel, Level.Level);
         _dirty = true;
-        Evaluate();
+        if (!_hub.Demo) _hub.Store.Save();
+        Changed?.Invoke();
     }
 
     /// <summary>A medal was earned, a quest was paid or the level changed (the page redraws).</summary>
@@ -577,6 +622,15 @@ public sealed class RewardsEngine
         if (day is not null) AddDay(day, by);
         _dirty = true;
         Evaluate();
+    }
+
+    /// <summary>Records a completed, one-time beginner action only once, even if the user repeats it.
+    /// This marker is local and uses the existing state/claim persistence.</summary>
+    public void CompleteBeginnerAction(string key)
+    {
+        if (key is not ("connectionCheckCompleted" or "shaderScanCompleted" or "frameCaptureCompleted" or "backupVerifyCompleted")) return;
+        if (State.Counters.GetValueOrDefault(key) > 0) return;
+        Count(key);
     }
 
     /// <summary>The person talked to Bidar (command box / voice).</summary>

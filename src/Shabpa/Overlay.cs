@@ -195,7 +195,10 @@ public static class OverlayRenderer
         var digit = WidestDigit(font, FontWeights.Bold, size);
         var number = (compact ? OverlaySlots.CompactPattern(m.Key) : OverlaySlots.NumberPattern(m.Key)).Replace(OverlaySlots.Digit, digit);
         var unit = UnitText(unitRaw);
-        var width = Measure(number, font, FontWeights.Bold, size) + (unit.Length > 0 ? Measure(unit, font, FontWeights.SemiBold, Math.Round(size * UnitScale, 1)) : 0);
+        var unitWidth = unit.Length > 0 ? Measure(unit, font, FontWeights.SemiBold, Math.Round(size * UnitScale, 1)) : 0;
+        if (m.Key == "gpupower")
+            unitWidth = new[] { "W board", "W chip", "W driver" }.Max(u => Measure(UnitText(u), font, FontWeights.SemiBold, Math.Round(size * UnitScale, 1)));
+        var width = Measure(number, font, FontWeights.Bold, size) + unitWidth;
         // the word ADMIN only has to fit where a reading can really be replaced by it; elsewhere it would just leave a wide empty gap
         // (and when Shabpa runs as administrator it never appears at all)
         var floor = OverlayMetrics.NeedsAdmin(m.Key) && (!compact || !Hub.Elevated) ? Measure("ADMIN", font, FontWeights.Bold, size) : 0;
@@ -260,16 +263,35 @@ public static class OverlayRenderer
     {
         var canvas = new Canvas { Width = width, Height = height, ClipToBounds = true };
         canvas.Children.Add(new Rectangle { Width = width, Height = height, Fill = Brush(Color.FromArgb(0x28, c.Text.R, c.Text.G, c.Text.B)), RadiusX = 5, RadiusY = 5 });
-        var values = (history ?? []).Select(s => s.Fps).TakeLast(60).ToList();
-        if (values.Count >= 2)
-        {
-            var top = Math.Max(30, values.Max() * 1.15);
-            var points = new PointCollection();
-            for (var i = 0; i < values.Count; i++)
-                points.Add(new Point(width * i / (values.Count - 1), height - 2 - Math.Clamp(values[i] / top, 0, 1) * (height - 4)));
-            canvas.Children.Add(new Polyline { Points = points, Stroke = Brush(c.Accent), StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round });
-        }
+        var values = FrameGraphValues(history ?? []);
+        DrawFrameGraph(canvas, values, width, height, c, 1.6);
         return canvas;
+    }
+
+    private static List<double> FrameGraphValues(IReadOnlyList<TelemetrySample> history)
+    {
+        var current = history.LastOrDefault()?.FpsProcess ?? "";
+        return history.TakeLast(60).Select(s => s.FpsProcess == current ? s.Fps : 0).ToList();
+    }
+
+    private static void DrawFrameGraph(Canvas canvas, IReadOnlyList<double> values, double width, double height, Skin c, double stroke)
+    {
+        bool Valid(double n) => double.IsFinite(n) && n > 0;
+        if (values.Count < 2) return;
+        var top = Math.Max(30, values.Where(Valid).DefaultIfEmpty(0).Max() * 1.15);
+        var points = new PointCollection();
+        void Flush()
+        {
+            if (points.Count >= 2)
+                canvas.Children.Add(new Polyline { Points = points, Stroke = Brush(c.Accent), StrokeThickness = stroke, StrokeLineJoin = PenLineJoin.Round });
+            points = new PointCollection();
+        }
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (!Valid(values[i])) { Flush(); continue; }
+            points.Add(new Point(width * i / (values.Count - 1), height - 2 - Math.Clamp(values[i] / top, 0, 1) * (height - 4)));
+        }
+        Flush();
     }
 
     // ---- bar: one horizontal strip --------------------------------------------------------------
@@ -518,17 +540,10 @@ public static class OverlayRenderer
             }
 
         var samples = history ?? [];
-        var values = samples.Select(s => s.Fps).TakeLast(60).ToList();
+        var values = FrameGraphValues(samples);
         var chart = new Canvas { Width = 230, Height = 60, Margin = new Thickness(0, 4, 0, 6), ClipToBounds = true };
         chart.Children.Add(new Rectangle { Width = 230, Height = 60, Fill = Brush(Color.FromArgb(0x30, c.Text.R, c.Text.G, c.Text.B)), RadiusX = 6, RadiusY = 6 });
-        if (values.Count >= 2)
-        {
-            var top = Math.Max(30, values.Max() * 1.15);
-            var points = new PointCollection();
-            for (var i = 0; i < values.Count; i++)
-                points.Add(new Point(230.0 * i / (values.Count - 1), 58 - Math.Clamp(values[i] / top, 0, 1) * 56));
-            chart.Children.Add(new Polyline { Points = points, Stroke = Brush(c.Accent), StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round });
-        }
+        DrawFrameGraph(chart, values, 230, 60, c, 1.8);
         root.Children.Add(chart);
         root.Children.Add(Compact(o, c, font, metrics.Where(m => m.Key != "fps").ToList()));
         return root;
@@ -662,6 +677,7 @@ public sealed class OverlayWindow : Window
 
     private TelemetrySample? _pendingSample, _lastDrawn;
     private double? _shownPing;
+    private bool _shownStale;
     private bool _renderQueued;
 
     /// <param name="fromTimer">The once-a-second check: the overlay is only drawn again if there is a sample it has not drawn yet
@@ -708,7 +724,7 @@ public sealed class OverlayWindow : Window
             BeginAnimation(OpacityProperty, fade);
             foreach (var block in _blocks.Values) block.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.HoldEnd });
         }
-        else if (want && !(fromTimer && ReferenceEquals(_hub.Telemetry.Latest, _lastDrawn) && _shownPing == _hub.Ping.Latest))
+        else if (want && !(fromTimer && ReferenceEquals(_hub.Telemetry.Latest, _lastDrawn) && _shownPing == _hub.Ping.Latest && _shownStale == !_hub.Telemetry.Latest.IsFresh(Environment.TickCount64) && !o.WithProfile(_game).Items.Contains("clock")))
         {
             Render(_hub.Telemetry.Latest);
         }
@@ -763,13 +779,15 @@ public sealed class OverlayWindow : Window
         var o = _hub.Settings.Overlay.WithProfile(_game);
         _hub.Ping.OverlayDemand(!_hub.Demo && _demand && o.Items.Contains("ping"));
         _shownPing = _hub.Ping.Latest;
-        var view = (_hub.Demo ? OverlayMetrics.Demo(DateTime.Now) : sample) with { PingMs = _shownPing };
-        var metrics = OverlayMetrics.Build(view, o.Items);
+        long now = Environment.TickCount64;
+        _shownStale = !sample.IsFresh(now);
+        var view = _hub.Demo ? OverlayMetrics.Demo(DateTime.Now) : sample with { PingMs = _shownPing, Time = DateTime.Now };
+        var metrics = OverlayMetrics.Build(view, o.Items, now);
         if (metrics.Count == 0) metrics = OverlayMetrics.Build(view, ["fps", "gpu", "cpu"]);
         // A reading that is empty only because Shabpa is not running as administrator says so, instead of a bare dash.
         if (!Hub.Elevated && !_hub.Demo)
             metrics = [.. metrics.Select(m => !m.HasValue && OverlayMetrics.NeedsAdmin(m.Key) ? m with { Value = "ADMIN", Unit = "" } : m)];
-        var history = _hub.Telemetry.History();
+        var history = _shownStale && !_hub.Demo ? Array.Empty<TelemetrySample>() : _hub.Telemetry.History();
         string GroupOf(MetricView m) => OverlayMetrics.Find(m.Key)?.Group ?? "general";
         metrics = [.. metrics.OrderBy(m => o.OrderOf(GroupOf(m)))]; // stable: readings keep their order inside a group
         var together = metrics.Where(m => o.PlaceOf(GroupOf(m)).Anchor == "main").ToList();

@@ -7,6 +7,10 @@ public sealed record TelemetrySample
 {
     public DateTime Time { get; init; } = DateTime.Now;
     public double CpuLoad { get; init; }
+    internal bool CpuLoadAvailable { get; init; }
+    internal bool NetworkRatesAvailable { get; init; }
+    internal long? SampledAt { get; init; }
+    internal bool IsFresh(long now) => SampledAt is null || TelemetryValidity.Fresh(SampledAt, now);
     public double? CpuTempC { get; init; }
     public double? CpuWatts { get; init; }
     public double? CpuMHz { get; init; }
@@ -34,10 +38,13 @@ public sealed record TelemetrySample
     /// <summary>The recognised game's program while it lives, also when another window is in front; "" when none.</summary>
     public string GameKey { get; init; } = "";
     public string GameName { get; init; } = "";
+    public GameIdentity? GameIdentity { get; init; }
+    // A report must never use the numbers of a different foreground application.
+    internal bool GameMetricsAttributable { get; init; }
     public TimeSpan GameTime { get; init; }
 
     public double? GpuLoad => Gpu.LoadPercent;
-    public double? VramPercent => Gpu.VramUsedMb is { } used && Gpu.VramTotalMb is { } total && total > 0 ? Math.Clamp(100 * used / total, 0, 100) : null;
+    public double? VramPercent => TelemetryValidity.Range(Gpu.VramTotalMb, 1, 1048576) is { } total && TelemetryValidity.Range(Gpu.VramUsedMb, 0, total) is { } used ? 100 * used / total : null;
 }
 
 /// <summary>Samples CPU, memory, graphics card, frame rate, ping and network on its own thread. It only
@@ -69,7 +76,8 @@ public sealed class Telemetry : IDisposable
     private bool _cpuPrimed;
     private PerformanceCounter? _cpuFreq, _cpuPerf;
     private bool _cpuFreqTried;
-    private DateTime _vramAt = DateTime.MinValue;
+    private long? _vramAt;
+    private string? _vramKey;
     private double? _vramUsed;
     private DateTime? _gameStarted;
     private string _fpsError = "";
@@ -79,7 +87,7 @@ public sealed class Telemetry : IDisposable
     /// <summary>Keep sampling (slowly) while a game runs behind another window, for the game log.</summary>
     public volatile bool LogWhileGameAlive;
 
-    public TelemetrySample Latest { get; private set; } = new();
+    public TelemetrySample Latest { get; private set; } = new() { SampledAt = -1, CpuLoadAvailable = false, NetworkRatesAvailable = false };
     internal volatile EnergyPower? EnergyReading;
     internal volatile PowerChannels? Channels;
     private string PowerStatus(GpuReading gpu, string module)
@@ -100,26 +108,28 @@ public sealed class Telemetry : IDisposable
         _ping = ping;
     }
 
-    private static string? _cpuName;
+    private static readonly Cached<string> CpuNameCache = new(ReadCpuName, TimeSpan.FromMinutes(10), "");
 
     /// <summary>"12th Gen Intel Core i7-12700K", from the registry (no (R) / (TM) marks).</summary>
-    public static string CpuName()
+    public static string CpuName() => CpuNameCache.Get();
+
+    private static string ReadCpuName()
     {
-        if (_cpuName is not null) return _cpuName;
+        string name;
         try
         {
             using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
             var raw = key?.GetValue("ProcessorNameString") as string ?? "";
-            _cpuName = System.Text.RegularExpressions.Regex.Replace(raw.Replace("(R)", "").Replace("(TM)", ""), @"\s+", " ").Trim();
+            name = System.Text.RegularExpressions.Regex.Replace(raw.Replace("(R)", "").Replace("(TM)", ""), @"\s+", " ").Trim();
             // "Intel Core i7-12700K CPU @ 3.60GHz" -> drop the clock, it is shown separately.
-            var at = _cpuName.IndexOf(" @ ", StringComparison.Ordinal);
-            if (at > 0) _cpuName = _cpuName[..at].Replace(" CPU", "");
+            var at = name.IndexOf(" @ ", StringComparison.Ordinal);
+            if (at > 0) name = name[..at].Replace(" CPU", "");
         }
         catch
         {
-            _cpuName = "";
+            name = "";
         }
-        return _cpuName;
+        return name;
     }
 
     /// <summary>The graphics card provider, once it has been opened (AMD cards can also be tuned through it).</summary>
@@ -187,6 +197,7 @@ public sealed class Telemetry : IDisposable
         try { _gpu = GpuProbe.Open(); }
         catch (Exception ex) { Log.Write($"gpu open failed: {ex.Message}"); }
 
+        var waitHandles = new[] { _stop.WaitHandle, _wake.WaitHandle };
         while (true)
         {
             var sensors = _sensors();
@@ -195,7 +206,7 @@ public sealed class Telemetry : IDisposable
             _background = !foreground && LogWhileGameAlive && sensors.GameKey.Length > 0;
             var active = foreground || _background;
             var sidebar = SidebarPowerDemand?.Invoke() == true;
-            var signalled = WaitHandle.WaitAny([_stop.WaitHandle, _wake.WaitHandle], foreground || (sidebar && !_background) ? 1000 : _background ? 5000 : 3000);
+            var signalled = WaitHandle.WaitAny(waitHandles, foreground || (sidebar && !_background) ? 1000 : _background ? 5000 : 3000);
             if (signalled == 0) break;
             if (signalled == 1)
             {
@@ -217,13 +228,15 @@ public sealed class Telemetry : IDisposable
                         lock (_gate) Latest = last;
                         Updated?.Invoke(last);
                     }
-                    else if (sidebar && _gpu != null)
+                    else if (sidebar)
                     {
+                        // The sidebar needs component power even without an overlay/game. No FPS trace here.
                         var at = Environment.TickCount64;
-                        var raw = _gpu.Read();
+                        var raw = TelemetryValidity.Clean(_gpu?.Read() ?? new GpuReading());
                         var native = NativePower(raw, at);
-                        Channels = new(native, null, PowerStatus(raw, "not queried (sidebar)"));
-                        EnergyReading = EnergyPower.Fresh(null, native, Environment.TickCount64);
+                        var boardAt = Environment.TickCount64;
+                        var board = ReadBoard();
+                        PublishPower(raw, native, board, boardAt);
                     }
                     continue;
                 }
@@ -249,84 +262,110 @@ public sealed class Telemetry : IDisposable
         _board?.Dispose();
     }
 
+    private BoardSensors.Reading ReadBoard()
+    {
+        if (UseBoardSensors)
+            return (_board ??= new BoardSensors()).Read();
+        if (_board is not null)
+        {
+            _board.Dispose();
+            _board = null;
+        }
+        return default;
+    }
+
+    private EnergyPower? PublishPower(GpuReading raw, EnergyPower? native, BoardSensors.Reading board, long boardAt)
+    {
+        var module = board.Gpu?.ModulePower;
+        _moduleProbe = module;
+        // Only a specifically labelled board sensor from the matching card can replace ASIC power.
+        var full = module?.AsBoard(raw.Name, boardAt);
+        var moduleState = !UseBoardSensors ? "disabled" : module == null
+            ? (_board?.Problem is { Length: > 0 } reason ? reason : "no supported channel")
+            : $"{module.Device} {module.Sensor} {module.Label} · count={module.Cards} · explicit board={module.Board} · match={module.Matches(raw.Name)}";
+        var cpuProbe = UseBoardSensors && _board?.CpuPackage is { } package
+            ? new CpuProbe(package.Watts, package.Sensor, boardAt) : null;
+        Channels = new(native, full, PowerStatus(raw, moduleState), cpuProbe);
+        // Keep identity-bound AMD readings ahead of name-only module readings for the model.
+        EnergyReading = native?.Pci != null ? EnergyPower.Fresh(null, native, Environment.TickCount64)
+            : EnergyPower.Fresh(full, native, Environment.TickCount64);
+        // The overlay represents this provider's card, not the busiest process or all adapters combined.
+        return EnergyPower.Fresh(full, native, Environment.TickCount64);
+    }
+
     private TelemetrySample Sample(SensorSnapshot sensors)
     {
         var now = DateTime.Now;
+        var sampledAt = Environment.TickCount64;
+        var gameForegroundAtStart = sensors.GameIdentity is { } observed && sensors.GameRunning && !sensors.GameAwaitingExit
+            && TelemetryValidity.Fresh(sensors.ReadAt, sampledAt, 4500) && GameWatcher.IsForeground(observed);
         var memory = MemoryCleaner.Read();
 
-        var sampledAt = Environment.TickCount64;
-        var gpu = _gpu?.Read() ?? new GpuReading();
+        var gpu = TelemetryValidity.Clean(_gpu?.Read() ?? new GpuReading());
         var native = NativePower(gpu, sampledAt);
-        if (UseBoardSensors && _board?.LastGpu is { } extra)
+        var boardAt = Environment.TickCount64;
+        var board = ReadBoard();
+        var overlayPower = PublishPower(gpu, native, board, boardAt);
+        var clock = Environment.TickCount64;
+        if (!TelemetryValidity.Fresh(boardAt, clock, 3000)) board = default;
+        if (board.Gpu is { } rawExtra && TelemetryValidity.SameModuleCard(gpu.Name, rawExtra.Name, rawExtra.ModuleCardCount))
         {
-            // The vendor library wins; the hardware-sensor module only fills what it left empty (any brand of card).
+            var extra = TelemetryValidity.Clean(rawExtra);
+            // Current-cycle, verified same-card readings only. Never carry the previous card's data forward.
             gpu = gpu with
             {
+                Name = gpu.Name.Length == 0 ? extra.Name : gpu.Name,
                 TempC = gpu.TempC ?? extra.TempC, HotspotC = gpu.HotspotC ?? extra.HotspotC, MemTempC = gpu.MemTempC ?? extra.MemTempC,
                 CoreMHz = gpu.CoreMHz ?? extra.CoreMHz, MemMHz = gpu.MemMHz ?? extra.MemMHz, FanRpm = gpu.FanRpm ?? extra.FanRpm,
                 FanPercent = gpu.FanPercent ?? extra.FanPercent,
                 VoltageMv = gpu.VoltageMv ?? extra.VoltageMv, LoadPercent = gpu.LoadPercent ?? extra.LoadPercent,
             };
         }
-        if (gpu.LoadPercent is null) gpu = gpu with { LoadPercent = sensors.GpuLoad };
-        if (gpu.VramUsedMb is null)
+        gpu = gpu with { PowerW = overlayPower?.Watts, PowerSource = overlayPower?.Source ?? EnergySource.None };
+        var decision = sensors.PowerDecision;
+        // Windows counters are not a vendor-card reading on multi-GPU systems unless the PCI addresses match.
+        var sameWindowsCard = gpu.Name.Length > 0 && decision is not null && decision.Instances > 0 &&
+            TelemetryValidity.Fresh(sensors.GpuAt, clock, 4500) &&
+            (_gpu is AmdGpu amd && amd.Address.Valid && decision.Main.HasValue
+                ? amd.Address == decision.Main
+                : decision.Instances == 1);
+        if (gpu.LoadPercent is null && sameWindowsCard && sensors.MainGpuLoadAvailable)
+            gpu = gpu with { LoadPercent = sensors.MainGpuLoad };
+        if (gpu.VramUsedMb is null && sameWindowsCard && sensors.MainGpuKey is { } key)
         {
-            // The adapter counters are comparatively heavy, so they are read every other second.
-            if (now - _vramAt > TimeSpan.FromSeconds(2))
+            // Read only the known adapter, never the maximum memory used by an unrelated card.
+            if (_vramKey != key || !TelemetryValidity.Fresh(_vramAt, clock, 2000))
             {
-                _vramAt = now;
-                _vramUsed = ReadVramUsedMb();
+                _vramAt = clock;
+                _vramKey = key;
+                _vramUsed = ReadVramUsedMb(key);
             }
             gpu = gpu with { VramUsedMb = _vramUsed };
         }
-        if (gpu.VramTotalMb is null && gpu.Name.Length > 0) gpu = gpu with { VramTotalMb = GpuProbe.VramTotalMb(gpu.Name) };
+        else { _vramKey = null; _vramUsed = null; _vramAt = null; }
+        if (gpu.VramTotalMb is null && gpu.Name.Length > 0)
+            gpu = gpu with { VramTotalMb = GpuProbe.VramTotalMb(gpu.Name) };
+        gpu = TelemetryValidity.Clean(gpu);
 
         var lastPing = _ping();
-
-        // the play time follows the game's own start: Alt+Tab (another window in front) must not reset it
+        // The play time follows the game's own start: Alt+Tab must not reset it.
         _gameStarted = NextGameStart(_gameStarted, sensors.GameRunning, sensors.GameSince, now);
-
-        var boardAt = Environment.TickCount64;
-        var board = default(BoardSensors.Reading);
-        if (UseBoardSensors)
-        {
-            board = (_board ??= new BoardSensors()).Read();
-            _board.LastGpu = board.Gpu;
-        }
-        else if (_board is not null)
-        {
-            _board.Dispose();
-            _board = null;
-        }
-
-        var module = board.Gpu?.ModulePower;
-        _moduleProbe = module;
-        var full = module?.AsBoard(gpu.Name, boardAt);
-        // Overlay-only fallback from this cycle. Never promote a generic package to board power.
-        if (gpu.PowerW == null && module != null && module.Matches(gpu.Name) &&
-            Environment.TickCount64 - boardAt is >= 0 and <= 3000)
-            gpu = gpu with { PowerW = module.Watts, ModulePower = module };
-        // The consumer separately checks adapter count and age on each sensor tick.
-        var moduleState = !UseBoardSensors ? "disabled" : module == null
-            ? (_board?.Problem is { Length: > 0 } reason ? reason : "no supported channel")
-            : $"{module.Device} {module.Sensor} {module.Label} · count={module.Cards} · explicit board={module.Board} · match={module.Matches(gpu.Name)}";
-        var cpuProbe = UseBoardSensors && _board?.CpuPackage is { } package
-            ? new CpuProbe(package.Watts, package.Sensor, boardAt) : null;
-        Channels = new(native, full, PowerStatus(gpu, moduleState), cpuProbe);
-        // Keep identity-bound AMD readings ahead of name-only module readings.
-        EnergyReading = native?.Pci != null ? EnergyPower.Fresh(null, native, Environment.TickCount64)
-            : EnergyPower.Fresh(full, native, Environment.TickCount64);
-        var (fps, low, frameMs, fpsProcess) = _background ? (0, 0, 0, "") : ReadFrames(sensors.GameProcess);
+        var cpu = ReadCpu();
+        var cpuWatts = EnergyPower.CpuValid(sensors, clock) ? sensors.CpuWatts :
+            Channels?.Cpu is { } probe && probe.Valid(clock) ? (double?)probe.Watts : null;
+        var (fps, low, frameMs, fpsProcess) = _background ? (0, 0, 0, "") : ReadFrames(sensors.GameProcess, sensors.GameIdentity);
         return new TelemetrySample
         {
             Time = now,
-            CpuLoad = ReadCpu(),
+            SampledAt = sampledAt,
+            CpuLoad = cpu ?? 0,
+            CpuLoadAvailable = cpu.HasValue,
             CpuTempC = board.CpuTempC,
             CpuFanRpm = board.FanRpm,
             CpuFanPercent = board.FanPercent,
             Board = board.Board,
             CpuMHz = ReadCpuFrequency(),
-            CpuWatts = sensors.CpuMeasured ? sensors.CpuWatts : null,
+            CpuWatts = cpuWatts,
             RamPercent = memory.UsedPercent,
             RamUsedGb = memory.Used / 1073741824.0,
             RamTotalGb = memory.Total / 1073741824.0,
@@ -339,27 +378,25 @@ public sealed class Telemetry : IDisposable
             PingMs = lastPing,
             DownMbps = sensors.DownMbps,
             UpMbps = sensors.UpMbps,
+            NetworkRatesAvailable = sensors.NetworkRatesAvailable && TelemetryValidity.Fresh(sensors.ReadAt, clock, 4500),
             InGame = sensors.GameRunning,
             Game = sensors.GameProcess,
             GameKey = sensors.GameKey,
             GameName = sensors.GameName,
+            GameIdentity = sensors.GameIdentity,
+            GameMetricsAttributable = gameForegroundAtStart && sensors.GameIdentity is { } confirmed && GameWatcher.IsForeground(confirmed),
             GameTime = _gameStarted is { } started ? now - started : TimeSpan.Zero,
         };
     }
 
-    private double ReadCpu()
+    private double? ReadCpu()
     {
-        if (!Native.GetSystemTimes(out var idle, out var kernel, out var user)) return 0;
+        if (!Native.GetSystemTimes(out var idle, out var kernel, out var user)) { _cpuPrimed = false; return null; }
         var prev = _cpu;
         _cpu = (idle, kernel, user);
-        if (!_cpuPrimed)
-        {
-            _cpuPrimed = true;
-            return 0;
-        }
-        var total = (kernel - prev.kernel) + (user - prev.user);
-        if (total <= 0) return 0;
-        return Math.Clamp(100.0 * (total - (idle - prev.idle)) / total, 0, 100);
+        if (!_cpuPrimed) { _cpuPrimed = true; return null; }
+        // Kernel time includes idle time.
+        return TelemetryValidity.CpuDelta(prev, (idle, kernel, user));
     }
 
     /// <summary>Current CPU clock: the base frequency counter times "% Processor Performance" (which goes above 100 when boosting).</summary>
@@ -387,16 +424,14 @@ public sealed class Telemetry : IDisposable
         }
     }
 
-    private static double? ReadVramUsedMb()
+    private static double? ReadVramUsedMb(string key)
     {
         try
         {
             var data = new PerformanceCounterCategory("GPU Adapter Memory").ReadCategory();
             if (!data.Contains("Dedicated Usage")) return null;
-            long best = 0;
-            foreach (System.Diagnostics.InstanceData inst in data["Dedicated Usage"].Values)
-                best = Math.Max(best, inst.RawValue);
-            return best > 0 ? best / 1048576.0 : null;
+            return TelemetryValidity.DedicatedUsage(data["Dedicated Usage"].Values.Cast<System.Diagnostics.InstanceData>()
+                .Select(i => (i.InstanceName, i.RawValue)), key);
         }
         catch
         {
@@ -412,7 +447,7 @@ public sealed class Telemetry : IDisposable
     /// <summary>The frame rate to show. A game (or any program drawing in front): its own presents, from the graphics trace.
     /// With only the desktop in front: how many frames Windows' compositor (DWM) really produced per second.
     /// The monitor's refresh rate is kept apart in <see cref="_refreshHz"/>.</summary>
-    private (double fps, double low, double frameMs, string process) ReadFrames(string gameProcess)
+    private (double fps, double low, double frameMs, string process) ReadFrames(string gameProcess, GameIdentity? identity)
     {
         var window = Native.GetForegroundWindow();
         _refreshHz = DisplayRate.MonitorHz(window);
@@ -431,6 +466,13 @@ public sealed class Telemetry : IDisposable
             var pid = (int)foreground;
             if (gameProcess.Length > 0)
             {
+                // The detected window process (not an unrelated same-name process) owns these presents.
+                if (identity is { } gameIdentity)
+                {
+                    if (!GameWatcher.IsForeground(gameIdentity) || pid != gameIdentity.Pid) return (0, 0, 0, "");
+                    var exact = _fps.Stats(gameIdentity.Pid);
+                    return exact.Frames >= 5 ? (exact.Fps, exact.OnePercentLowFps, exact.AverageFrameMs, gameProcess) : (0, 0, 0, "");
+                }
                 bool MatchesGame(int candidate) => string.Equals(NameOf(candidate), gameProcess, StringComparison.OrdinalIgnoreCase);
                 var gameStats = pid > 0 && MatchesGame(pid) ? _fps.Stats(pid) : FrameStats.None;
                 if (gameStats.Frames < 5)
@@ -442,15 +484,11 @@ public sealed class Telemetry : IDisposable
             }
 
             // the desktop, taskbar or Shabpa itself in front: their few presents are not "the frame rate" of anything
-            var stats = pid == 0 || IsShell(pid) ? FrameStats.None : _fps.Stats(pid);
-            if (stats.Frames < 5)
-            {
-                // The window in front is not what is drawing (a launcher in front of the game, a second monitor, the
-                // desktop itself): take the busiest program that is not part of Windows' own shell.
-                if (_fps.Busiest(p => !IsShell(p)) is not { } busy)
-                    return compose > 0 ? (compose, 0, 1000 / compose, "dwm") : (0, 0, 0, "");
-                (pid, stats) = busy;
-            }
+            if (pid == 0 || IsShell(pid))
+                return compose > 0 ? (compose, 0, 1000 / compose, "dwm") : (0, 0, 0, "");
+            var stats = _fps.Stats(pid);
+            // An unrelated busy browser/video cannot stand in for the foreground application.
+            if (stats.Frames < 5) return (0, 0, 0, "");
             return (stats.Fps, stats.OnePercentLowFps, stats.AverageFrameMs, NameOf(pid));
         }
         catch

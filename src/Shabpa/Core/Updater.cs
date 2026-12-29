@@ -40,7 +40,9 @@ public sealed class Updater
     public UpdateState State { get; private set; }
     public UpdateInfo? Available { get; private set; }
     public string Error { get; private set; } = "";
-    public double Progress { get; private set; }
+    private long _lastProgressEventAt;
+    public UpdateDownloadProgress TransferProgress { get; private set; }
+    public double Progress => TransferProgress.Fraction ?? 0;
     public DateTime? LastCheck { get; private set; }
     public event Action? Changed;
 
@@ -66,7 +68,7 @@ public sealed class Updater
     }
 
     /// <summary>Built in, so nobody has to find and paste a link.</summary>
-    public string Feed => DefaultFeed;
+    public string Feed => PrivateQa.Enabled ? "" : DefaultFeed;
 
     private void Set(UpdateState state, string error = "")
     {
@@ -127,6 +129,7 @@ public sealed class Updater
     /// <summary>Returns the newer release, or null when this version is current (or every source failed).</summary>
     public async Task<UpdateInfo?> CheckAsync()
     {
+        if (PrivateQa.Enabled) return null;
         if (State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Installing) return Available;
         Set(UpdateState.Checking);
         AllSourcesFailed = false;
@@ -172,9 +175,11 @@ public sealed class Updater
     /// the installer is running (it will close this app).</summary>
     public async Task<string?> DownloadAndInstallAsync(bool elevated)
     {
+        if (PrivateQa.Enabled) return PrivateQa.UpdateDisabled;
         if (Available is not { } info) return L.T("نسخه‌ی جدیدی پیدا نشده.", "No newer version was found.");
         _cts = new CancellationTokenSource();
-        Progress = 0;
+        TransferProgress = new UpdateDownloadProgress(0, info.Size > 0 ? info.Size : null);
+        _lastProgressEventAt = Environment.TickCount64;
         Set(UpdateState.Downloading);
         string file;
         try
@@ -196,6 +201,7 @@ public sealed class Updater
     /// (from a signed manifest, or typed in). The file is never deleted on a mismatch.</summary>
     public string? InstallLocal(string file, string sha256, bool elevated)
     {
+        if (PrivateQa.Enabled) return PrivateQa.UpdateDisabled;
         try
         {
             if (InstallerVersion(file) is { } v && v <= Current)
@@ -252,6 +258,21 @@ public sealed class Updater
         }
     }
 
+    private void ReportDownloadProgress(UpdateDownloadProgress progress)
+    {
+        var previous = TransferProgress;
+        TransferProgress = progress;
+        var now = Environment.TickCount64;
+        // Preserve mirror resets and changes to the total immediately, but coalesce fast chunks.
+        // Each event otherwise queues a full page refresh, which can swamp the UI on a fast link.
+        if (progress.DownloadedBytes < previous.DownloadedBytes || progress.TotalBytes != previous.TotalBytes ||
+            progress.Fraction == 1 || now - _lastProgressEventAt >= 120)
+        {
+            _lastProgressEventAt = now;
+            Changed?.Invoke();
+        }
+    }
+
     private async Task<string> Download(UpdateInfo info, CancellationToken ct)
     {
         // a fresh folder with a random name for every download: a predictable, shared folder let another program of the same user put a DLL beside the installer that then runs elevated
@@ -268,7 +289,7 @@ public sealed class Updater
         string file;
         try
         {
-            file = await new UpdateDownloader(http).DownloadAsync(manifest, urls, folder, p => { Progress = p; Changed?.Invoke(); }, ct);
+            file = await new UpdateDownloader(http).DownloadWithProgressAsync(manifest, urls, folder, ReportDownloadProgress, ct);
         }
         catch (InvalidDataException)
         {

@@ -75,8 +75,42 @@ public sealed record FinishedSession(string Key, string Name, GameSessionRecord 
 // ---- recorder -----------------------------------------------------------------------------------------------------------
 
 /// <summary>One look at the machine while a game runs. Key is "" when no game is running.</summary>
-public sealed record RecorderInput(DateTime Time, string Key, string Name, double CpuLoad, double GpuLoad, double? CpuTemp, double? GpuTemp,
-    double Ram, double DownMbps, double UpMbps, double Fps, long AppDown = 0, long AppUp = 0, bool AppKnown = false);
+public sealed record RecorderInput(DateTime Time, string Key, string Name, double? CpuLoad, double? GpuLoad, double? CpuTemp, double? GpuTemp,
+    double? Ram, double? DownMbps, double? UpMbps, double Fps, long AppDown = 0, long AppUp = 0, bool AppKnown = false)
+{
+    public GameIdentity? Identity { get; init; }
+    public DateTime? SessionStart { get; init; }
+}
+
+/// <summary>The sensor stream owns session lifetime. Use only a fresh, identity-matched foreground telemetry
+/// sample for system readings and FPS; background time still elapses, and per-app counters still accumulate.</summary>
+internal static class GameReportInput
+{
+    internal static RecorderInput From(SensorSnapshot sensor, TelemetrySample sample, bool enabled, long clock,
+        long down = 0, long up = 0, bool appKnown = false, DateTime? enabledSince = null)
+    {
+        var key = enabled && sensor.GameIdentity.HasValue ? sensor.GameKey : "";
+        var usable = key.Length > 0 && sensor.GameIdentity is { } identity && !sensor.GameAwaitingExit
+            && sensor.GameRunning && sample.GameIdentity == identity && sample.GameMetricsAttributable
+            && sample.IsFresh(clock) && string.Equals(sample.GameKey, key, StringComparison.OrdinalIgnoreCase);
+        return new RecorderInput(sensor.Time, key, sensor.GameName,
+            usable && sample.CpuLoadAvailable ? TelemetryValidity.Range(sample.CpuLoad, 0, 100) : null,
+            usable ? TelemetryValidity.Range(sample.GpuLoad, 0, 100) : null,
+            usable ? TelemetryValidity.Range(sample.CpuTempC, 1, 150) : null,
+            usable ? TelemetryValidity.Range(sample.Gpu.TempC, 1, 150) : null,
+            usable && sample.RamTotalGb > 0 ? TelemetryValidity.Range(sample.RamPercent, 0, 100) : null,
+            usable && sample.NetworkRatesAvailable ? TelemetryValidity.Range(sample.DownMbps, 0, double.MaxValue) : null,
+            usable && sample.NetworkRatesAvailable ? TelemetryValidity.Range(sample.UpMbps, 0, double.MaxValue) : null,
+            usable && string.Equals(sample.FpsProcess, key, StringComparison.OrdinalIgnoreCase)
+                ? TelemetryValidity.Range(sample.Fps, 0, double.MaxValue) ?? 0 : 0,
+            down, up, key.Length > 0 && !sensor.GameAwaitingExit && appKnown)
+        {
+            Identity = key.Length > 0 ? sensor.GameIdentity : null,
+            SessionStart = key.Length > 0 && sensor.GameSince is { } started
+                ? enabledSince is { } since && since > started ? since : started : null,
+        };
+    }
+}
 
 /// <summary>One program (all its processes together) at one moment.</summary>
 public sealed record ProcUse(string Name, double CpuPercent, double RamMb);
@@ -100,6 +134,7 @@ public sealed class GameSessionRecorder
 
     private readonly object _gate = new();
     private string _key = "", _name = "";
+    private GameIdentity? _identity;
     private DateTime _start, _last, _takenAt;
     private readonly Dictionary<string, Acc> _acc = [];
     private readonly Dictionary<string, List<double>> _raw = [];
@@ -113,6 +148,7 @@ public sealed class GameSessionRecorder
     public bool Active => _key.Length > 0;
     public string Key => _key;
     public string Name => _name;
+    public GameIdentity? Identity { get { lock (_gate) return _identity; } }
     public DateTime Started => _start;
     public int ProcessLooks => _looks;
 
@@ -122,7 +158,8 @@ public sealed class GameSessionRecorder
         lock (_gate)
         {
             FinishedSession? done = null;
-            if (Active && (input.Key.Length == 0 || !string.Equals(input.Key, _key, StringComparison.OrdinalIgnoreCase)))
+            if (Active && (input.Key.Length == 0 || !string.Equals(input.Key, _key, StringComparison.OrdinalIgnoreCase) ||
+                _identity != input.Identity))
                 done = Finish(input.Time);
             if (input.Key.Length == 0) return done;
             if (!Active) Begin(input);
@@ -161,11 +198,12 @@ public sealed class GameSessionRecorder
         lock (_gate) return !Active || _tick == 0 || now - _takenAt >= Cadence;
     }
 
-    public void AddProcessLook(string key, IReadOnlyList<ProcUse> look)
+    public void AddProcessLook(string key, IReadOnlyList<ProcUse> look, GameIdentity? identity = null)
     {
         lock (_gate)
         {
-            if (!Active || !string.Equals(key, _key, StringComparison.OrdinalIgnoreCase)) return;
+            // An asynchronous process look from the previous instance of the same game must not leak into a relaunch.
+            if (!Active || !string.Equals(key, _key, StringComparison.OrdinalIgnoreCase) || _identity != identity) return;
             _looks++;
             foreach (var p in look)
             {
@@ -178,8 +216,10 @@ public sealed class GameSessionRecorder
     private void Begin(RecorderInput i)
     {
         _key = i.Key;
+        _identity = i.Identity;
         _name = i.Name.Length > 0 ? i.Name : i.Key;
-        _start = _last = i.Time;
+        _start = i.SessionStart is { } start && start <= i.Time ? start : i.Time;
+        _last = i.Time;
         _takenAt = DateTime.MinValue;
         _acc.Clear();
         _raw.Clear();
@@ -201,8 +241,10 @@ public sealed class GameSessionRecorder
         var dt = _tick == 0 ? 0 : Math.Min(60, (i.Time - _takenAt).TotalSeconds);
         _takenAt = i.Time;
         _tick++;
-        _downApprox += i.DownMbps * dt / 8 * 1_000_000;
-        _upApprox += i.UpMbps * dt / 8 * 1_000_000;
+        if (i.DownMbps is double down && double.IsFinite(down) && down >= 0)
+            _downApprox += down * dt / 8 * 1_000_000;
+        if (i.UpMbps is double up && double.IsFinite(up) && up >= 0)
+            _upApprox += up * dt / 8 * 1_000_000;
         if (i.AppKnown)
         {
             if (!_appKnown) { _appKnown = true; _downLast = i.AppDown; _upLast = i.AppUp; }
@@ -239,7 +281,7 @@ public sealed class GameSessionRecorder
     private void Put(string metric, double? value)
     {
         if (!_raw.TryGetValue(metric, out var list)) _raw[metric] = list = [];
-        if (value is { } v && !double.IsNaN(v))
+        if (value is { } v && double.IsFinite(v))
         {
             if (!_acc.TryGetValue(metric, out var a)) _acc[metric] = a = new Acc();
             a.Add(v);
@@ -277,13 +319,16 @@ public sealed class GameSessionRecorder
     {
         var key = _key;
         var name = _name;
+        var identity = _identity;
         _key = "";
+        _identity = null;
         var length = (_last > end ? _last : end) - _start;
         if (length < MinimumLength || _tick == 0) return null;
         // the end is the last real look, not the moment the loop noticed (the game closed up to a few seconds earlier)
         var record = new GameSessionRecord
         {
-            Id = _start.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + Math.Abs(key.GetHashCode()) % 10000,
+            Id = _start.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "-" + (identity is { } instance
+                ? $"{instance.Pid}-{instance.Started.Ticks}" : ((uint)key.GetHashCode() % 10000).ToString(System.Globalization.CultureInfo.InvariantCulture)),
             Start = _start,
             Seconds = (int)Math.Round(Math.Min(length.TotalSeconds, (_last - _start).TotalSeconds + Cadence.TotalSeconds)),
         };
@@ -408,7 +453,6 @@ public sealed class GameLogStore
         lock (_gate)
         {
             _data = new GameLogData();
-            if (!System.IO.File.Exists(_file)) return;
             foreach (var candidate in new[] { _file, _file + ".bak" })
             {
                 try
@@ -424,7 +468,7 @@ public sealed class GameLogStore
                 {
                     Log.Write($"game log unreadable ({Path.GetFileName(candidate)}): {ex.Message}");
                     if (candidate == _file && !ReadOnly)
-                        try { System.IO.File.Copy(_file, _file + ".broken", true); } catch { /* best effort */ }
+                        try { if (!System.IO.File.Exists(_file + ".broken")) System.IO.File.Copy(_file, _file + ".broken"); } catch { /* best effort */ }
                 }
             }
         }
@@ -555,7 +599,7 @@ public sealed class GameLogStore
         try
         {
             Directory.CreateDirectory(_seriesFolder);
-            System.IO.File.WriteAllText(SeriesPath(id), JsonSerializer.Serialize(series, Json));
+            Store.AtomicFile(SeriesPath(id), System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(series, Json)));
         }
         catch (Exception ex)
         {
@@ -576,10 +620,17 @@ public sealed class GameLogStore
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var tmp = _file + ".tmp";
-            System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(_data, Json));
-            if (System.IO.File.Exists(_file)) System.IO.File.Replace(tmp, _file, _file + ".bak");
-            else System.IO.File.Move(tmp, _file);
+            if (System.IO.File.Exists(_file))
+            {
+                try
+                {
+                    var previous = System.IO.File.ReadAllBytes(_file);
+                    if (JsonSerializer.Deserialize<GameLogData>(previous,Json) is { Games: not null })
+                        Store.AtomicFile(_file + ".bak",previous);
+                }
+                catch { /* keep the previous valid backup, if any */ }
+            }
+            Store.AtomicFile(_file, System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(_data, Json)));
         }
         catch (Exception ex)
         {

@@ -15,20 +15,21 @@ public class AccountTests
     /// <summary>A tiny stand-in for the account worker: one save file with a revision, and the same 409 rule.</summary>
     private sealed class FakeServer : HttpMessageHandler
     {
+        private static readonly JsonSerializerOptions Camel = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         public string Blob = ""; public int Rev; public int Puts; public bool ConflictOnce; public string? SeenToken;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
             SeenToken = req.Headers.Authorization?.Parameter;
             var path = req.RequestUri!.AbsolutePath;
             HttpResponseMessage Json(HttpStatusCode code, object o) => new(code) { Content = new StringContent(JsonSerializer.Serialize(o), Encoding.UTF8, "application/json") };
-            if (path == "/v1/save" && req.Method == HttpMethod.Get)
-                return Task.FromResult(Rev == 0 ? Json(HttpStatusCode.NotFound, new { error = "none" }) : Json(HttpStatusCode.OK, new { rev = Rev, blob = Blob }));
-            if (path == "/v1/save" && req.Method == HttpMethod.Put)
+            if (path == "/v2/progress" && req.Method == HttpMethod.Get)
+                return Task.FromResult(Json(HttpStatusCode.OK, new { schema = 2, accountId = new string('a', 43), rev = Rev, progress = Rev == 0 ? (JsonElement?)null : JsonDocument.Parse(Blob).RootElement, legacyBackup = false, walletStatus = "unavailable" }));
+            if (path == "/v2/progress" && req.Method == HttpMethod.Put)
             {
                 var body = JsonDocument.Parse(req.Content!.ReadAsStringAsync(ct).Result).RootElement;
-                if (ConflictOnce) { ConflictOnce = false; Rev++; Blob = JsonSerializer.Serialize(new RewardsState { TotalFeathers = 500, Feathers = 500, Medals = { ["tour"] = DateTime.Now } }); return Task.FromResult(Json(HttpStatusCode.Conflict, new { error = "conflict" })); }
+                if (ConflictOnce) { ConflictOnce = false; Rev++; Blob = JsonSerializer.Serialize(RewardsCloudProgress.From(new RewardsState { TotalFeathers = 500, Feathers = 500, Medals = { ["tour"] = DateTime.Now } }), Camel); return Task.FromResult(Json(HttpStatusCode.Conflict, new { error = "conflict" })); }
                 if (body.GetProperty("rev").GetInt32() != Rev) return Task.FromResult(Json(HttpStatusCode.Conflict, new { error = "conflict" }));
-                Rev++; Puts++; Blob = body.GetProperty("blob").GetString()!;
+                Rev++; Puts++; Blob = body.GetProperty("progress").GetRawText();
                 return Task.FromResult(Json(HttpStatusCode.OK, new { rev = Rev }));
             }
             return Task.FromResult(Json(HttpStatusCode.NotFound, new { }));
@@ -40,23 +41,24 @@ public class AccountTests
         var hub = NewHub();
         var srv = new FakeServer();
         var svc = new AccountService(hub, () => "https://cloud.test", srv);
+        hub.State.Cloud.Server = "https://cloud.test";
         hub.State.Cloud.Token = Secret.Protect("tok-123456789012345678901234567890123");
         return (hub, svc, srv);
     }
 
     [Fact]
-    public void After_a_reinstall_the_cloud_copy_brings_everything_back()
+    public void Cloud_restores_non_wallet_progress_only()
     {
         var cloud = new RewardsState { Feathers = 420, TotalFeathers = 900, BestStreak = 12, FirstRun = new DateTime(2026, 1, 1) };
         cloud.Medals["hello"] = new DateTime(2026, 1, 2); cloud.Counters["tasksDone"] = 40; cloud.Claimed.Add("o.tour");
         var fresh = new RewardsState { Feathers = 5, TotalFeathers = 5, FirstRun = DateTime.Now };
         fresh.Medals["hello"] = DateTime.Now;
         var m = RewardsMerge.Merge(fresh, cloud);
-        Assert.Equal(420, m.Feathers);
+        Assert.Equal(5, m.Feathers);
         Assert.Equal(900, m.TotalFeathers);
-        Assert.Equal(new DateTime(2026, 1, 1), m.FirstRun);
+        Assert.Equal(fresh.FirstRun, m.FirstRun);
         Assert.Equal(new DateTime(2026, 1, 2), m.Medals["hello"]);
-        Assert.Equal(40, m.Counters["tasksDone"]);
+        Assert.False(m.Counters.ContainsKey("tasksDone"));
         Assert.Contains("o.tour", m.Claimed);
     }
 
@@ -64,15 +66,15 @@ public class AccountTests
     public void Two_PCs_with_their_own_progress_lose_nothing_and_never_pay_a_quest_twice()
     {
         var a = new RewardsState { TotalFeathers = 300, Feathers = 300 };
-        a.Medals["x"] = DateTime.Now; a.Claimed.Add("o.backup"); a.Counters["ramFreed"] = 3; a.Days.Add("2026-11-01");
+        a.Medals["hello"] = DateTime.Now; a.Claimed.Add("o.backup"); a.Counters["ramFreed"] = 3; a.Days.Add("2026-11-01");
         var b = new RewardsState { TotalFeathers = 250, Feathers = 250 };
-        b.Medals["y"] = DateTime.Now; b.Claimed.Add("o.theme"); b.Counters["ramFreed"] = 9; b.Days.Add("2026-11-02");
+        b.Medals["tour"] = DateTime.Now; b.Claimed.Add("o.theme"); b.Counters["ramFreed"] = 9; b.Days.Add("2026-11-02");
         var m = RewardsMerge.Merge(a, b);
         Assert.Equal(300, m.TotalFeathers);
-        Assert.Contains("x", m.Medals.Keys); Assert.Contains("y", m.Medals.Keys);
+        Assert.Contains("hello", m.Medals.Keys); Assert.Contains("tour", m.Medals.Keys);
         Assert.Contains("o.backup", m.Claimed); Assert.Contains("o.theme", m.Claimed);
-        Assert.Equal(9, m.Counters["ramFreed"]);
-        Assert.Equal(2, m.Days.Count);
+        Assert.Equal(3, m.Counters["ramFreed"]);
+        Assert.Single(m.Days);
         Assert.Equal(300, a.TotalFeathers); // the inputs are untouched
         Assert.True(RewardsMerge.Same(RewardsMerge.Merge(m, m), m));
     }
@@ -84,7 +86,8 @@ public class AccountTests
         hub.State.Rewards = new RewardsState { Feathers = 77, TotalFeathers = 77 };
         Assert.True(await svc.SyncAsync());
         Assert.Equal(1, srv.Rev);
-        Assert.Equal(77, JsonSerializer.Deserialize<RewardsState>(srv.Blob)!.Feathers);
+        Assert.Equal(77, JsonDocument.Parse(srv.Blob).RootElement.GetProperty("earnedXp").GetInt32());
+        Assert.False(JsonDocument.Parse(srv.Blob).RootElement.TryGetProperty("feathers", out _));
         Assert.Equal("tok-123456789012345678901234567890123", srv.SeenToken);
         Assert.Equal(1, hub.State.Cloud.Rev);
         Assert.NotNull(hub.State.Cloud.LastSync);

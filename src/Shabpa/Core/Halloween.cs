@@ -5,7 +5,7 @@ namespace Shabpa.Core;
 
 /// <summary>The Halloween season: a few days around 31 October the app wears an orange-and-violet look and, the first time the window
 /// opens that year, shows a short jump scare (one flash, one sound) and a greeting. All of it is drawn and generated in the app: no
-/// picture or sound file, nothing from the network. It is on by default and one switch in Settings turns it off.</summary>
+/// picture or sound file, nothing from the network. The seasonal look is enabled by default.</summary>
 public static class Halloween
 {
     /// <summary>28 October to 1 November.</summary>
@@ -123,7 +123,7 @@ public static class Halloween
     public static bool Playing => Environment.TickCount64 < _playingUntil;
 
     /// <summary>Plays the sting once, in the background. It does not depend on the little interface sounds (those are experimental and often off);
-    /// the Halloween switch in Settings is its own consent. Silent (returns false) while a game runs or in "use less RAM" mode.</summary>
+    /// silent (returns false) while a game runs or in "use less RAM" mode.</summary>
     public static bool PlayScream()
     {
         try

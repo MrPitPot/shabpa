@@ -49,6 +49,7 @@ public sealed partial class Hub
     /// <summary>The lights of the PC (fans, memory, strips...): effects worked out here and sent to a running OpenRGB.</summary>
     public RgbService Rgb { get; }
     private readonly GameSessionRecorder _gameRecorder = new();
+    private DateTime? _gameLogEnabledSince;
     /// <summary>Every recorded game session (local file games.json).</summary>
     public GameLogStore GameLog { get; }
     private readonly BreakPlanner _breaks = new();
@@ -111,7 +112,7 @@ public sealed partial class Hub
         Traffic = new TrafficMeter(_resolver.Resolve);
         Ping = new PingMeter(() => Settings.PingHost);
         Telemetry = new Telemetry(() => Sensors.Latest, () => Ping.Latest);
-        Rgb = new RgbService(() => Settings, () => Telemetry.Latest.CpuTempC, () => Snapshot.CpuLoad, () => Snapshot.GameRunning);
+        Rgb = new RgbService(() => Settings, () => Telemetry.Latest.CpuTempC, () => Snapshot.CpuLoad, () => Snapshot.GameRunning, () => !DryRun && !Demo && !TabOff("rgb"));
         Telemetry.UseBoardSensors = Settings.Overlay.BoardSensors && !demo;
         if (!demo) GpuProbe.PrefetchCard();
         Telemetry.LogWhileGameAlive = Settings.GameLog && !demo;
@@ -124,7 +125,7 @@ public sealed partial class Hub
         PowerModel.Migrate(Settings);
         Updater = new Updater(() => Settings) { Persist = () => Store.Save() };
         if (Settings.Support.DeviceId.Length != 32) Settings.Support.DeviceId = Guid.NewGuid().ToString("N");
-        Support = new SupportClient(() => Settings.Support, () => Settings.ProxyUrl);
+        Support = new SupportClient(() => Settings.Support, () => Settings.ProxyUrl, Store.Save);
         Weather = new WeatherClient(() => Settings.ProxyUrl);
         Bot = new BotLink(() => Settings, Store.Save, new BotHost
         {
@@ -220,14 +221,21 @@ public sealed partial class Hub
         if (!DryRun && !Demo && Settings.Voice.AutoStart) StartVoice();
     }
 
-    /// <summary>Lighting that was left on starts with Shabpa: nothing else starts the lighting loop, so after a restart or a boot the lights stayed as they were until the person switched
-    /// lighting off and on by hand.</summary>
+    /// <summary>Restore the saved lighting state, including OFF, without requiring a visit to the page.
+    /// A locally installed helper is evidence of previous opt-in on older versions.</summary>
     internal void StartRgbIfWanted()
     {
-        if (WantsRgbAtStart(Settings, DryRun, Demo, TabOff("rgb"))) Rgb.Refresh();
+        if (!WantsRgbAtStart(Settings, DryRun, Demo, TabOff("rgb"), OpenRgbHost.Installed)) return;
+        if (!Settings.Rgb.RestoreSavedState) { Settings.Rgb.RestoreSavedState = true; Store.Save(); }
+        Rgb.Refresh();
     }
 
-    internal static bool WantsRgbAtStart(Settings settings, bool dryRun, bool demo, bool tabOff) => !dryRun && !demo && settings.Rgb.Enabled && !tabOff;
+    internal static bool WantsRgbAtStart(Settings settings, bool dryRun, bool demo, bool tabOff, bool localHelperInstalled = false)
+    {
+        var rgb = settings.Rgb;
+        var local = string.IsNullOrEmpty(rgb.Host) || rgb.Host is "127.0.0.1" or "localhost";
+        return !dryRun && !demo && !tabOff && (rgb.Enabled || rgb.RestoreSavedState || (local && localHelperInstalled));
+    }
 
     // 3.20.5 saved a running download's traffic rule separately. Retire
     // it once, before the rule engine starts. Keep ordinary plans and settings.
@@ -303,12 +311,15 @@ public sealed partial class Hub
                 OnSensors(latest);
             });
         };
-        Sensors.Start();
         if (!Demo)
         {
-            Telemetry.Updated += OnTelemetryForReport;
-            Telemetry.Start();
+            // Session lifecycle follows the process watcher, not successful GPU/ETW samples.
+            Telemetry.LogWhileGameAlive = Settings.GameLog;
+            _gameLogEnabledSince = Settings.GameLog ? DateTime.Now : null;
+            Sensors.Updated += OnSensorForReport;
         }
+        Sensors.Start();
+        if (!Demo) Telemetry.Start();
         if (!Demo)
         {
             Dim = new DimController(this);
@@ -369,7 +380,11 @@ public sealed partial class Hub
         Shaper.Dispose();
         Store.Save();
         Store.Flush();
-        if (!Store.ReadOnly && !Demo) Usage.Save(UsageFile);
+        if (!Store.ReadOnly && !Demo)
+        {
+            Usage.Save(UsageFile);
+            Store.Checkpoint();
+        }
     }
 
     private string UsageFile => System.IO.Path.Combine(Store.Folder, "usage.json");
@@ -670,29 +685,30 @@ public sealed partial class Hub
 
     // ---- game reports and data budget -----------------------------------------------------------
 
-    private void OnTelemetryForReport(TelemetrySample sample)
+    private void OnSensorForReport(SensorSnapshot sensor)
     {
-        var key = Settings.GameLog ? sample.GameKey : "";
-        Telemetry.LogWhileGameAlive = Settings.GameLog;
+        var enabled = Settings.GameLog;
+        Telemetry.LogWhileGameAlive = enabled;
+        _gameLogEnabledSince = enabled ? _gameLogEnabledSince ?? sensor.Time : null;
+        var key = enabled ? sensor.GameKey : "";
         if (key.Length == 0 && !_gameRecorder.Active) return;
-        var now = sample.Time;
-        FinishedSession? done;
-        if (key.Length > 0 && !_gameRecorder.Wants(now) && string.Equals(key, _gameRecorder.Key, StringComparison.OrdinalIgnoreCase)) done = null;
-        else
+        long down = 0, up = 0;
+        var known = false;
+        if (key.Length > 0 && !sensor.GameAwaitingExit)
         {
-            long down = 0, up = 0;
-            var known = false;
-            if (key.Length > 0)
-            {
-                var apps = Apps;
-                for (var i = 0; i < apps.Count; i++)
-                    if (apps[i].Key == key) { (down, up, known) = (apps[i].DownBytes, apps[i].UpBytes, true); break; }
-            }
-            done = _gameRecorder.Feed(new RecorderInput(now, key, sample.GameName, sample.CpuLoad, sample.GpuLoad ?? 0, sample.CpuTempC, sample.Gpu.TempC,
-                sample.RamPercent, sample.DownMbps, sample.UpMbps, sample.Fps, down, up, known));
+            var apps = Apps;
+            for (var i = 0; i < apps.Count; i++)
+                if (string.Equals(apps[i].Key, key, StringComparison.OrdinalIgnoreCase))
+                { (down, up, known) = (apps[i].DownBytes, apps[i].UpBytes, true); break; }
         }
-        if (key.Length > 0 && _gameRecorder.TryBeginProcessLook(now))
-            _ = Task.Run(async () => _gameRecorder.AddProcessLook(key, await ProcessProbe.Measure(key).ConfigureAwait(false)));
+        // Feed every lifecycle heartbeat even if no telemetry is valid or no new chart reading is due.
+        // The recorder's existing cadence/bounds still limit metric samples.
+        var done = _gameRecorder.Feed(GameReportInput.From(sensor, Telemetry.Latest, enabled, Environment.TickCount64, down, up, known, _gameLogEnabledSince));
+        if (key.Length > 0 && sensor.GameRunning && !sensor.GameAwaitingExit && _gameRecorder.TryBeginProcessLook(sensor.Time))
+        {
+            var identity = sensor.GameIdentity;
+            _ = Task.Run(async () => _gameRecorder.AddProcessLook(key, await ProcessProbe.Measure(key).ConfigureAwait(false), identity));
+        }
         if (done is not null) FinishSession(done);
     }
 
@@ -911,7 +927,11 @@ public sealed partial class Hub
         BackupsChanged?.Invoke();
         Notify(L.T("پشتیبان‌گیری", "Backup"),
             result.Ok
-                ? L.T($"«{job.Name}»: {Fa.Digits(result.Copied.ToString())} فایل ({Fa.Bytes(result.Bytes)}) کپی و تأیید شد.", $"“{job.Name}”: {result.Copied} file(s) ({Fa.Bytes(result.Bytes)}) copied and verified.")
+                ? (job.ZipSnapshots
+                    ? L.T($"«{job.Name}»: {Fa.Digits(result.Copied.ToString())} فایل در ZIP ذخیره شد.", $"“{job.Name}”: {result.Copied} file(s) saved in ZIP.") +
+                        (result.Verified > 0 ? L.T(" صحت فایل‌ها بررسی شد.", " Files verified.") : "") + (note.Length > 0 ? "\n" + note : "")
+                    : L.T($"«{job.Name}»: {Fa.Digits(result.Copied.ToString())} فایل ({Fa.Bytes(result.Bytes)}) کپی شد.", $"“{job.Name}”: {result.Copied} file(s) ({Fa.Bytes(result.Bytes)}) copied.") +
+                        (result.Verified > 0 ? L.T(" صحت فایل‌ها بررسی شد.", " Files verified.") : ""))
                 : L.T($"«{job.Name}» کامل نشد. {note}", $"“{job.Name}” did not finish. {note}"));
     }
 
@@ -1351,7 +1371,7 @@ public sealed partial class Hub
 
     public void RemoveMacro(string key)
     {
-        if (key == "steam" && _steamRun != null) _macroRun?.Cancel();
+        if (key == "steam" && (_steamRun != null || _steamManualLesson != null)) _macroRun?.Cancel();
         State.Macros.RemoveAll(m => m.LauncherKey == key);
         Store.Save();
         Changed?.Invoke();
@@ -1398,11 +1418,30 @@ public sealed partial class Hub
 
     /// <summary>Repeats a taught lesson on another thread, with the quiet bar on top and Esc to stop.
     /// <paramref name="auto"/>: started by a plan (the launcher was just opened, so its window may take a while).</summary>
-    private Guid? _steamRun;
+    private Guid? _steamRun, _steamManualLesson;
+    internal bool TrySteamLesson(LauncherInfo launcher, Guid id, Action<MacroOutcome> done)
+    {
+        if (MacroBusy || !SteamManualTest.Eligible(launcher, MacroFor(launcher.Key), id, Demo, DryRun)
+            || LauncherDetector.Reject(launcher.ExePath) != null) return false;
+        var macro = MacroFor(launcher.Key)!;
+        LauncherDetector.Open(launcher.ExePath);
+        _steamManualLesson = id;
+        BeginMacro(macro, launcher.Name, auto: false, outcome =>
+        {
+            _steamManualLesson = null;
+            done(outcome);
+        });
+        return true;
+    }
     public void PlayMacro(LauncherMacro macro, string name, bool auto, Action<MacroOutcome>? done = null)
     {
         if (DownloadPlan.IsSteam(macro.LauncherKey, null) && (!auto || _steamRun == null || !macro.MatchesSteam(macro.SteamClient, macro.LessonId))) return;
         if (_macroRun is not null) return;
+        BeginMacro(macro, name, auto, done);
+    }
+
+    private void BeginMacro(LauncherMacro macro, string name, bool auto, Action<MacroOutcome>? done)
+    {
         var cts = new CancellationTokenSource();
         _macroRun = cts;
         var banner = new MacroBanner(recording: false);
@@ -1421,7 +1460,7 @@ public sealed partial class Hub
                     banner.Close();
                     _macroBanner = null;
                     _macroRun = null;
-                    Notify(L.T("دانلود زمان‌بندی‌شده", "Scheduled download"), $"{name}: {MacroPlayer.Describe(outcome)}");
+                    Notify(auto ? L.T("دانلود زمان‌بندی‌شده", "Scheduled download") : L.T("آزمایش دستی", "Manual test"), $"{name}: {MacroPlayer.Describe(outcome)}");
                     done?.Invoke(outcome);
                 });
             });

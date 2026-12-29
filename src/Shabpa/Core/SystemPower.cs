@@ -22,6 +22,11 @@ internal sealed record SystemPower(double Watts, EnergySource Source, double Res
         var measuredCpu = EnergyPower.CpuValid(s, now);
         var gpu = EnergyPower.Live(s, now);
         var rest = settings.BaseWatts;
+        // A missing meter may use a labelled estimate, but unknown load must not be interpreted as idle.
+        if (!measuredCpu && (!s.CpuLoadAvailable || TelemetryValidity.Range(s.CpuLoad, 0, 100) is null ||
+            (s.ReadAt.HasValue && !TelemetryValidity.Fresh(s.ReadAt, now, 4500)))) return null;
+        if (gpu is null && (!s.MainGpuLoadAvailable || TelemetryValidity.Range(s.MainGpuLoad, 0, 100) is null ||
+            (s.GpuAt.HasValue && !TelemetryValidity.Fresh(s.GpuAt, now, 4500)))) return null;
         var cpuW = measuredCpu ? s.CpuWatts : 8 + s.CpuLoad / 100 * Math.Max(0, settings.CpuMaxWatts - 8);
         var gpuW = gpu?.Watts ?? settings.GpuIdleWatts +
             s.MainGpuLoad / 100 * Math.Max(0, settings.GpuMaxWatts - settings.GpuIdleWatts);

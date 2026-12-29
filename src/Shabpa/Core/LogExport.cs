@@ -36,10 +36,7 @@ public static class LogExport
         return path;
     }
 
-    private static readonly System.Text.RegularExpressions.Regex UserFolder = new(@"(?i)([A-Z]:[\\/]+Users[\\/]+)[^\\/\r\n""':<>|*?]+", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-    /// <summary>The Windows user name sits in every path of a log line («C:\Users\name\AppData…»): it is replaced, so the file can be sent without it.</summary>
-    internal static string Scrub(string text) => UserFolder.Replace(text, "$1<user>");
+    internal static string Scrub(string text) => ReportPrivacy.Scrub(text);
 
     private static void Add(ZipArchive zip, string name, string file)
     {

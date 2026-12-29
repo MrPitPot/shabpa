@@ -17,6 +17,8 @@ public sealed record GpuReading
     public double? FanPercent { get; init; }
     public double? FanRpm { get; init; }
     public double? PowerW { get; init; }
+    internal EnergySource PowerSource { get; init; }
+    internal int ModuleCardCount { get; init; }
     internal LhmPower? ModulePower { get; init; }
     internal double? BoardWatts { get; init; }
     /// <summary>The card's own power limit from the driver, in watts.</summary>
@@ -103,11 +105,13 @@ public static class GpuProbe
         {
             using var classKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
             if (classKey is null) return null;
+            // Match the exact adapter description. A substring may refer to another model (e.g. RX 6800 vs RX 6800 XT).
+            var matches = new List<double>();
             foreach (var name in classKey.GetSubKeyNames())
             {
                 using var key = classKey.OpenSubKey(name);
-                if (key?.GetValue("DriverDesc") is not string desc) continue;
-                if (!desc.Equals(adapterName, StringComparison.OrdinalIgnoreCase) && !adapterName.Contains(desc, StringComparison.OrdinalIgnoreCase)) continue;
+                if (key?.GetValue("DriverDesc") is not string desc ||
+                    !desc.Trim().Equals(adapterName.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
                 var raw = key.GetValue("HardwareInformation.qwMemorySize");
                 var bytes = raw switch
                 {
@@ -116,8 +120,9 @@ public static class GpuProbe
                     int i => i,
                     _ => 0L,
                 };
-                if (bytes > 0) return bytes / 1048576.0;
+                if (bytes > 0) matches.Add(bytes / 1048576.0);
             }
+            return matches.Count == 1 ? matches[0] : null;
         }
         catch { /* registry layout differs: no figure */ }
         return null;

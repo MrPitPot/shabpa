@@ -666,15 +666,22 @@ public sealed class WeatherPage : PageBase
 
         // days
         _days.Children.Clear();
-        var lo = r.Days.Count > 0 ? r.Days.Min(d => d.Min) : 0;
-        var hi = r.Days.Count > 0 ? r.Days.Max(d => d.Max) : 1;
-        var span = Math.Max(1, hi - lo);
+        var scale = ForecastTemperatureScale.From(r.Days.Select(d => (d.Min, d.Max)));
+        bool rtl = Flow == FlowDirection.RightToLeft;
+        if (r.Days.Count > 0) _days.Children.Add(TemperatureLegend(scale, rtl));
         var index = 0;
         foreach (var d in r.Days)
         {
             var row = new Grid { Margin = new Thickness(0, 5, 0, 5), FlowDirection = Flow };
-            foreach (var w in new[] { 79.0, 29.0, 110.0, 57.0, 33.0, 1.0, 35.0 })
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = w == 1.0 ? new GridLength(1, GridUnitType.Star) : new GridLength(w) });
+            // Condition and the temperature group share the remaining width. On a narrow card the
+            // temperature group gets its own row instead of clipping or disappearing.
+            foreach (var w in new[]
+            {
+                new GridLength(79), new GridLength(29), new GridLength(1, GridUnitType.Star),
+                new GridLength(53), new GridLength(1.65, GridUnitType.Star)
+            }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             void Put(UIElement e, int col)
             {
                 Grid.SetColumn(e, col);
@@ -689,31 +696,31 @@ public sealed class WeatherPage : PageBase
             Put(dayIcon, 1);
             Put(new TextBlock { Text = WeatherCodes.Text(d.Code), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }, 2);
             Put(RainChance(d.RainChance), 3);
-            Put(new TextBlock { Text = Temp(d.Min), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center }, 4);
-
-            // a bar from the day's low to its high, placed inside the week's overall range
-            var track = new Grid { Height = 6, Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight };
-            track.Children.Add(new Border { Background = Res("Line"), CornerRadius = new CornerRadius(4) });
-            track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, (d.Min - lo) / span), GridUnitType.Star) });
-            track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.02, (d.Max - d.Min) / span), GridUnitType.Star) });
-            track.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, (hi - d.Max) / span), GridUnitType.Star) });
-            var fill = new Border
+            var temperatures = new Grid { FlowDirection = Flow, VerticalAlignment = VerticalAlignment.Center };
+            temperatures.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+            temperatures.ColumnDefinitions.Add(new ColumnDefinition());
+            temperatures.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
+            var minimum = new TextBlock { Text = DailyTemp(d.Min), Style = St("Label"), VerticalAlignment = VerticalAlignment.Center,
+                FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center };
+            temperatures.Children.Add(minimum);
+            var track = TemperatureTrack(scale?.Describe(d.Min, d.Max, rtl), TemperatureTip(d.Min, d.Max, scale), fresh && Motion.Enabled);
+            Grid.SetColumn(track, 1); temperatures.Children.Add(track);
+            var maximum = new TextBlock { Text = DailyTemp(d.Max), Style = St("Body"), FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center };
+            Grid.SetColumn(maximum, 2); temperatures.Children.Add(maximum);
+            Put(temperatures, 4);
+            bool compact = false;
+            row.SizeChanged += (_, _) =>
             {
-                CornerRadius = new CornerRadius(4),
-                Background = new LinearGradientBrush(K.ColorOf("HueA"), K.ColorOf("HueC"), 0),
+                bool next = row.ActualWidth < 390;
+                if (next == compact) return;
+                compact = next;
+                row.ColumnDefinitions[4].Width = compact ? new GridLength(0) : new GridLength(1.65, GridUnitType.Star);
+                Grid.SetRow(temperatures, compact ? 1 : 0);
+                Grid.SetColumn(temperatures, compact ? 0 : 4);
+                Grid.SetColumnSpan(temperatures, compact ? 5 : 1);
+                temperatures.Margin = new Thickness(0, compact ? 4 : 0, 0, 0);
             };
-            if (fresh && Motion.Enabled)
-            {
-                // the range bar grows out from its start
-                var grow = new ScaleTransform(1, 1);
-                fill.RenderTransformOrigin = new Point(0, 0.5);
-                fill.RenderTransform = grow;
-                grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(900)) { EasingFunction = Fx.Out, FillBehavior = FillBehavior.Stop });
-            }
-            Grid.SetColumn(fill, 1);
-            track.Children.Add(fill);
-            Put(track, 5);
-            Put(new TextBlock { Text = Temp(d.Max), Style = St("Body"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center }, 6);
             _days.Children.Add(row);
             if (++index < r.Days.Count) _days.Children.Add(new Border { Height = 1, Background = Res("Line"), Opacity = 0.5 });
         }
@@ -726,6 +733,103 @@ public sealed class WeatherPage : PageBase
         Footer = (_error is null ? "" : _error + "\n")
             + L.T($"منبع: {r.Source} (سرویس متن‌باز و رایگان با اتصال امن HTTPS؛ داده‌ی مدل‌های سازمان‌های هواشناسی ملی) · آخرین به‌روزرسانی {Fa.Clock(r.Fetched)}",
                 $"Source: {r.Source} (free open-source service over HTTPS, using national weather agencies' models) · updated {Fa.Clock(r.Fetched)}");
+    }
+
+    private static string DailyTemp(double value) => double.IsFinite(value) ? Temp(value) : "—";
+
+    // Fixed semantic blue/orange pair (contrast-adjusted for dark/light surfaces), instead of arbitrary theme accent hues.
+    private static Color TemperatureColor(double fraction)
+    {
+        var cool = Ui.Theme.Light ? Color.FromRgb(0x23, 0x67, 0xB8) : Color.FromRgb(0x73, 0xC8, 0xFF);
+        var warm = Ui.Theme.Light ? Color.FromRgb(0xB2, 0x5E, 0x00) : Color.FromRgb(0xFF, 0xC7, 0x64);
+        byte Mix(byte a, byte b) => (byte)Math.Round(a + (b - a) * fraction);
+        return Color.FromRgb(Mix(cool.R, warm.R), Mix(cool.G, warm.G), Mix(cool.B, warm.B));
+    }
+
+    private static string TemperatureTip(double low, double high, ForecastTemperatureScale? scale)
+    {
+        if (scale is not { } range || !double.IsFinite(low) || !double.IsFinite(high) || low > high)
+            return L.T("بازه دمای معتبر در دسترس نیست.", "Valid temperature range unavailable.");
+        return L.T($"کمینه: {DailyTemp(low)}، بیشینه: {DailyTemp(high)}\nمقیاس کل روزهای نمایش‌داده‌شده: {DailyTemp(range.Minimum)} تا {DailyTemp(range.Maximum)}",
+            $"Low: {DailyTemp(low)}, high: {DailyTemp(high)}\nScale across shown days: {DailyTemp(range.Minimum)} to {DailyTemp(range.Maximum)}");
+    }
+
+    private static StackPanel TemperatureLegend(ForecastTemperatureScale? scale, bool rtl)
+    {
+        var legend = new StackPanel { Margin = new Thickness(0, 0, 0, 7) };
+        legend.Children.Add(new TextBlock
+        {
+            Text = L.T("بازه دما (کمینه تا بیشینه)", "Temperature range (low to high)"),
+            Style = St("Body"), FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap
+        });
+        legend.Children.Add(new TextBlock
+        {
+            Text = L.T("طول، جای نوار و رنگ آن روی مقیاس مشترک همهٔ روزهای نمایش‌داده‌شده است؛ ٪ کنار قطره احتمال بارش است.",
+                "Bar length, position and colour share the scale across all shown days; the percentage beside the drop is precipitation chance."),
+            Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 5)
+        });
+        if (scale is { } range)
+        {
+            var legendRow = new Grid { FlowDirection = Flow, Margin = new Thickness(0, 2, 0, 2) };
+            legendRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            legendRow.ColumnDefinitions.Add(new ColumnDefinition());
+            legendRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            void Label(string text, string temp, int col)
+            {
+                var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                stack.Children.Add(new TextBlock { Text = text, Style = St("Label") });
+                stack.Children.Add(new TextBlock { Text = temp, Style = St("Body"), FlowDirection = FlowDirection.LeftToRight,
+                    Margin = new Thickness(5, 0, 5, 0), FontWeight = FontWeights.SemiBold });
+                Grid.SetColumn(stack, col); legendRow.Children.Add(stack);
+            }
+            Label(L.T("سردتر", "Cooler"), DailyTemp(range.Minimum), 0);
+            Label(L.T("گرم‌تر", "Warmer"), DailyTemp(range.Maximum), 2);
+            var bar = new Border
+            {
+                Background = new LinearGradientBrush(TemperatureColor(rtl ? 1 : 0), TemperatureColor(rtl ? 0 : 1), 0),
+                FlowDirection = FlowDirection.LeftToRight, Height = 7, CornerRadius = new CornerRadius(4),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 5, 0)
+            };
+            if (range.Minimum == range.Maximum) bar.Background = new SolidColorBrush(TemperatureColor(.5));
+            Grid.SetColumn(bar, 1); legendRow.Children.Add(bar);
+            legend.Children.Add(legendRow);
+        }
+        return legend;
+    }
+
+    internal static Grid TemperatureTrack(TemperatureBar? bar, string tooltip, bool animate, Brush? trackBackground = null)
+    {
+        // Explicit physical coordinates avoid double-mirroring a gradient in a parent RTL Grid.
+        var track = new Grid
+        {
+            Height = 8, Margin = new Thickness(5, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+            FlowDirection = FlowDirection.LeftToRight, ClipToBounds = true, ToolTip = tooltip
+        };
+        AutomationProperties.SetName(track, tooltip);
+        track.Children.Add(new Border { Background = trackBackground ?? Res("Line"), CornerRadius = new CornerRadius(4) });
+        if (bar is not { } layout) return track;
+        var canvas = new Canvas { ClipToBounds = true, IsHitTestVisible = false };
+        var fill = new Border
+        {
+            Width = 0, Height = 8, CornerRadius = new CornerRadius(4),
+            Background = new LinearGradientBrush(TemperatureColor(layout.LeftColorFraction), TemperatureColor(layout.RightColorFraction), 0)
+        };
+        canvas.Children.Add(fill);
+        track.Children.Add(canvas);
+        track.SizeChanged += (_, _) =>
+        {
+            var pixels = layout.Pixels(track.ActualWidth);
+            Canvas.SetLeft(fill, pixels.Left); fill.Width = pixels.Width;
+        };
+        if (animate)
+        {
+            var grow = new ScaleTransform(1, 1);
+            fill.RenderTransformOrigin = new Point(layout.AnimationOrigin, .5);
+            fill.RenderTransform = grow;
+            grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(900))
+                { EasingFunction = Fx.Out, FillBehavior = FillBehavior.Stop });
+        }
+        return track;
     }
 
     private static StackPanel RainChance(int percent)

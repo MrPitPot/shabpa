@@ -65,7 +65,9 @@ public class RgbEngineTests
     public void Rainbow_goes_through_different_hues_along_the_strip()
     {
         var frame = RgbEngine.Frame(new RgbLook(RgbEffects.Find("rainbow"), Rgb.Black, 1, 1), 24, 0);
-        Assert.True(frame.Select(c => c.Hex).Distinct().Count() > 12);
+        var anchors = RgbEngine.Frame(new RgbLook(RgbEffects.Find("rainbow"), Rgb.Black, 1, 1), 3, 0);
+        Assert.Equal(3, anchors.Distinct().Count());
+        Assert.All(anchors, c => Assert.True(frame.Count(pixel => pixel == c) >= 3));
     }
 
     [Fact]
@@ -255,7 +257,9 @@ public class OpenRgbClientTests
             Count = devices.Length;
             _listener.Start();
             // every connection (the first one lists the devices, and each device gets one of its own for its frames) is served on its own thread, like the real server does
-            _loop = Task.Run(() =>
+            // Blocking socket servers use dedicated threads, not a finite ThreadPool that may be
+            // starved by multiple concurrent fake-server regressions in a cloud test runner.
+            _loop = Task.Factory.StartNew(() =>
             {
                 try
                 {
@@ -263,11 +267,11 @@ public class OpenRgbClientTests
                     {
                         var accepted = _listener.AcceptTcpClient();
                         lock (_clients) _clients.Add(accepted);
-                        _ = Task.Run(() => Serve(accepted, devices));
+                        _ = Task.Factory.StartNew(() => Serve(accepted, devices), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     }
                 }
                 catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
-            });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
         private void Serve(TcpClient client, (int type, string name, int leds)[] devices)
@@ -296,10 +300,14 @@ public class OpenRgbClientTests
             }
         }
         private static byte[] Read(NetworkStream s, int n) { var b = new byte[n]; var r = 0; while (r < n) { var k = s.Read(b, r, n - r); if (k <= 0) throw new IOException(); r += k; } return b; }
+        public void DisconnectClients()
+        {
+            lock (_clients) foreach (var c in _clients) { try { c.Close(); } catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException) { } }
+        }
         public void Dispose()
         {
             _listener.Stop();
-            lock (_clients) foreach (var c in _clients) { try { c.Close(); } catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException) { } }
+            DisconnectClients();
             try { _loop.Wait(500); } catch (AggregateException) { }
         }
     }
@@ -314,7 +322,7 @@ public class OpenRgbClientTests
         Assert.Equal(["ram", "fans"], client.Devices.Select(d => d.Zone));
 
         var ok = client.Update(d => d.Zone == "ram" ? [new Rgb(255, 0, 0), new Rgb(0, 0, 255)] : d.Zone == "fans" ? [new Rgb(1, 2, 3)] : null);
-        Assert.True(ok);
+        Assert.True(ok, client.LastError);
         Thread.Sleep(150);
         List<(uint device, uint id, byte[] payload)> updates;
         lock (server.Seen) updates = [.. server.Seen.Where(s => s.id == 1050)];
@@ -551,8 +559,8 @@ public class OpenRgbClientTests
         var spread = plain;
         var eighthPlain = RgbEngine.Frame(plain with { Spread = 0.3 }, 20, 1.0);
         var eighthSpread = RgbEngine.Frame(spread, 20, 1.0);
-        Assert.True(HueSpan(eighthSpread) > 0.3, $"{HueSpan(eighthSpread):0.00}");           // a device shows a good part of the colour circle, not one colour
-        Assert.True(HueSpan(eighthSpread) > HueSpan(eighthPlain) * 2);
+        Assert.InRange(HueSpan(eighthSpread), 0.31, 0.33);  // three broad hue regions, not the whole rainbow
+        Assert.True(HueSpan(eighthSpread) > HueSpan(eighthPlain) * 1.5);
         var later = RgbEngine.Frame(spread, 20, 3.0);
         Assert.NotEqual(eighthSpread[0], later[0]);                                           // and it keeps turning
         Assert.NotEqual(eighthSpread[0], eighthSpread[^1]);                                   // while two ends of one device differ at any moment

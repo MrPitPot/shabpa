@@ -10,15 +10,15 @@ namespace Shabpa.Pages;
 /// <summary>«کارها و تمرکز»: the to-do list, a focus timer and the weekly report. Everything stays on this PC.</summary>
 public sealed class TasksPage : TabsPage
 {
-    public static readonly string[] TabKeys = ["todo", "focus", "report"];
+    public static readonly string[] TabKeys = ["focus", "todo", "report"];
 
     public override string PageTitle => L.T("کارها و تمرکز", "Tasks & focus");
 
     public TasksPage()
     {
-        Add("todo", L.T("کارها", "Tasks"), new TodoPage(), "tools-tasks");
-        Add("focus", L.T("تمرکز", "Focus"), new FocusPage(), "tools-focus");
-        Add("report", L.T("گزارش هفتگی", "Weekly report"), new WeeklyReportPage(), "tools-weekly");
+        Add("focus", L.T("تمرکز و استراحت", "Focus & breaks"), new FocusPage(), "tools-focus");
+        Add("todo", L.T("کارها و یادآورها", "Tasks & reminders"), new TodoPage(), "tools-tasks");
+        Add("report", L.T("فعالیت هفتگی", "Weekly activity"), new WeeklyReportPage(), "tools-weekly");
     }
 }
 
@@ -27,17 +27,17 @@ public sealed class TodoPage : PageBase
 {
     private static readonly (string fa, string en, int days)[] Days =
     [
-        ("بدون موعد", "No date", -1), ("امروز", "Today", 0), ("فردا", "Tomorrow", 1), ("پس‌فردا", "In 2 days", 2), ("هفته‌ی بعد", "Next week", 7),
+        ("بدون موعد", "No date", -1), ("امروز", "Today", 0), ("فردا", "Tomorrow", 1), ("پس‌فردا", "In 2 days", 2), ("هفته‌ی بعد", "Next week", 7), ("تاریخ قبلی", "Existing date", TaskPanel.KeepExisting),
     ];
 
     private static readonly (string fa, string en, int minutes)[] Reminders =
     [
-        ("بدون یادآور", "No reminder", -1), ("سر موعد", "At the time", 0), ("۱۰ دقیقه قبل", "10 min before", 10), ("یک ساعت قبل", "1 hour before", 60), ("یک روز قبل", "1 day before", 1440),
+        ("بدون یادآور", "No reminder", -1), ("سر موعد", "At the time", 0), ("۱۰ دقیقه قبل", "10 min before", 10), ("یک ساعت قبل", "1 hour before", 60), ("یک روز قبل", "1 day before", 1440), ("یادآور قبلی", "Existing reminder", TaskPanel.KeepExisting),
     ];
 
     private static readonly (TaskView view, string fa, string en)[] ViewDefs =
     [
-        (TaskView.Today, "امروز", "Today"), (TaskView.Upcoming, "پیش‌رو", "Upcoming"), (TaskView.NoDate, "بدون موعد", "No date"), (TaskView.Done, "انجام‌شده", "Done"),
+        (TaskView.Open, "باز", "Open"), (TaskView.Upcoming, "پیش‌رو", "Upcoming"), (TaskView.Done, "انجام‌شده", "Done"),
     ];
 
     private readonly TextBox _title = new() { Style = St("Input"), MaxLength = TaskBook.MaxTitle };
@@ -47,7 +47,11 @@ public sealed class TodoPage : PageBase
     private readonly CheckBox _important = new() { Style = St("Check"), Content = L.T("مهمه", "Important") };
     private readonly WrapPanel _dayChips = new();
     private readonly WrapPanel _remindChips = new();
-    private readonly WrapPanel _categoryChips = new();
+    private readonly TextBox _notes = new() { Style = St("Input"), MaxLength = TaskBook.MaxNotes, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60 };
+    private readonly StackPanel _details = new() { Visibility = Visibility.Collapsed };
+    private readonly Button _detailsButton = new() { Style = St("Btn"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private DateTime? _originalDue;
+    private int _originalReminder = -1;
     private readonly Segmented _views = new(ViewDefs.Select(v => L.T(v.fa, v.en)).ToList(), 0, compact: true) { Margin = new Thickness(0, 12, 0, 4) };
     private readonly StackPanel _list = new();
     private readonly TextBlock _hint = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
@@ -59,16 +63,16 @@ public sealed class TodoPage : PageBase
     private readonly Switch _alarmOn = new();
     private readonly CMo.Memo _rows;
 
-    private int _dayOffset = 1; // chosen day chip (days from today), -1 none
-    private int _remind = 0;
-    private TaskView _view = TaskView.Today;
-    private string _filter = "";
+    private int _dayOffset = TaskPanel.NoDate;
+    private int _remind = -1;
+    private TaskView _view = TaskView.Open;
+    private int _page;
     private Guid? _editing;
     private bool _loading;
 
     public override string PageTitle => L.T("کارها و تمرکز", "Tasks & focus");
-    public override string PageSubtitle => L.T("کارهات رو بنویس، موعد و یادآور بذار و هر روز ببین چی مونده. همه‌چی فقط روی همین کامپیوتر می‌مونه.",
-        "Write your tasks, set deadlines and reminders, and see what is left each day. Everything stays on this PC.");
+    public override string PageSubtitle => L.T("کارهای بازی و سیستم رو سریع یادداشت کن؛ نصب آپدیت، تمدید اشتراک یا هر یادآور دیگه. جزئیات اختیاری‌ان و همه‌چی محلی می‌مونه.",
+        "Quickly note game and PC tasks, update installs, subscription renewals or other reminders. Details are optional and everything stays on this PC.");
 
     public TodoPage()
     {
@@ -94,7 +98,11 @@ public sealed class TodoPage : PageBase
 
         var left = new StackPanel();
         left.Children.Add(Ui2.Label(L.T("موعد", "Due"), 12, 4));
-        BuildChips(_dayChips, Days.Select(d => (L.T(d.fa, d.en), d.days)).ToList(), () => _dayOffset, v => _dayOffset = v);
+        BuildChips(_dayChips, Days.Select(d => (L.T(d.fa, d.en), d.days)).ToList(), () => _dayOffset, v =>
+        {
+            _dayOffset = v;
+            _hour.IsEnabled = _minute.IsEnabled = _remindChips.IsEnabled = v != TaskPanel.NoDate;
+        });
         left.Children.Add(_dayChips);
         var timeRow = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
         timeRow.Children.Add(_hour);
@@ -136,7 +144,13 @@ public sealed class TodoPage : PageBase
         }
         card.SizeChanged += (_, e) => Arrange(e.NewSize.Width > 760);
         Arrange(true);
-        body.Children.Add(form);
+        _details.Children.Add(form);
+        _details.Children.Add(Ui2.Label(L.T("یادداشت (اختیاری)", "Notes (optional)"), 10, 4));
+        _details.Children.Add(_notes);
+        _detailsButton.Click += (_, _) => ShowDetails(_details.Visibility != Visibility.Visible);
+        body.Children.Add(_detailsButton);
+        body.Children.Add(_details);
+        ShowDetails(false);
 
         var saveRow = new StackPanel { Orientation = Orientation.Horizontal };
         saveRow.Children.Add(_saveIcon);
@@ -158,26 +172,30 @@ public sealed class TodoPage : PageBase
         _views.Changed += i =>
         {
             _view = ViewDefs[i].view;
+            _page = 0;
             _rows.Reset();
             RefreshList();
         };
         list.Children.Add(_views);
-        _categoryChips.Margin = new Thickness(0, 4, 0, 0);
-        list.Children.Add(_categoryChips);
+        var reminderSettings = new StackPanel { Visibility = Visibility.Collapsed };
+        var showSettings = new Button { Style = St("Btn"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), Content = L.T("تنظیمات یادآور", "Reminder settings") };
+        showSettings.Click += (_, _) => reminderSettings.Visibility = reminderSettings.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        list.Children.Add(showSettings);
+        list.Children.Add(reminderSettings);
         _remindersOn.Click += (_, _) =>
         {
             if (_loading) return;
             Hub.Settings.TaskReminders = _remindersOn.IsChecked == true;
             Hub.Store.Save();
         };
-        list.Children.Add(K.SettingRow(L.T("وقتی زمان یادآور رسید اعلان بده", "Show a notice when a reminder is due"), _remindersOn));
+        reminderSettings.Children.Add(K.SettingRow(L.T("وقتی زمان یادآور رسید اعلان بده", "Show a notice when a reminder is due"), _remindersOn));
         _alarmOn.Click += (_, _) =>
         {
             if (_loading) return;
             Hub.Settings.AlarmSound = _alarmOn.IsChecked == true;
             Hub.Store.Save();
         };
-        list.Children.Add(K.SettingRow(L.T("با صدای زنگ و پنجره‌ی بالای همه‌چیز (مثل ساعت زنگ‌دار)", "With an alarm sound and a window on top of everything (like an alarm clock)"), _alarmOn));
+        reminderSettings.Children.Add(K.SettingRow(L.T("زنگ و پنجرهٔ یادآور (تنظیم عمومی)", "Alarm sound and reminder window (global setting)"), _alarmOn));
         root.Children.Add(listCard);
 
         // ---- the task rows (one lifting card each) ------------------------------------------------
@@ -218,11 +236,18 @@ public sealed class TodoPage : PageBase
         _editing = null;
         _title.Text = "";
         _category.Text = "";
+        _notes.Text = "";
+        _originalDue = null;
+        _originalReminder = -1;
         _important.IsChecked = false;
-        _dayOffset = 1;
-        _remind = 0;
-        SelectChip(_dayChips, 2);
-        SelectChip(_remindChips, 1);
+        _dayOffset = TaskPanel.NoDate;
+        _remind = -1;
+        SelectChip(_dayChips, 0);
+        SelectChip(_remindChips, 0);
+        _dayChips.Children[^1].Visibility = Visibility.Collapsed;
+        _remindChips.Children[^1].Visibility = Visibility.Collapsed;
+        _hour.IsEnabled = _minute.IsEnabled = _remindChips.IsEnabled = false;
+        ShowDetails(false);
         var soon = DateTime.Now.AddHours(1);
         _hour.Text = soon.Hour.ToString("00");
         _minute.Text = "00";
@@ -231,6 +256,12 @@ public sealed class TodoPage : PageBase
         _saveIcon.Glyph = "plus";
         _cancelEdit.Visibility = Visibility.Collapsed;
         _hint.Text = "";
+    }
+
+    private void ShowDetails(bool shown)
+    {
+        _details.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        _detailsButton.Content = shown ? L.T("بستن جزئیات", "Hide details") : L.T("موعد، یادآور و جزئیات (اختیاری)", "Due date, reminder & details (optional)");
     }
 
     /// <summary>The line under the form: new text fades in; an error also nudges the save button.</summary>
@@ -252,19 +283,20 @@ public sealed class TodoPage : PageBase
             return;
         }
         DateTime? due = null;
-        if (_dayOffset >= 0)
+        if (_dayOffset != TaskPanel.NoDate)
         {
             if (!TimeBoxes.TryRead(_hour, _minute, out var h, out var m))
             {
                 Hint(L.T("ساعت درست نیست.", "The time is not valid."), "Red");
                 return;
             }
-            due = DateTime.Now.Date.AddDays(_dayOffset).AddHours(h).AddMinutes(m);
+            due = TaskPanel.Due(_dayOffset, DateTime.Now, _originalDue, h, m);
         }
         var book = Hub.Tasks;
+        var reminder = TaskPanel.Reminder(_remind, _originalReminder);
         var ok = _editing is { } id
-            ? book.Update(id, title, due, _remind, _category.Text, "", _important.IsChecked == true)
-            : book.Add(title, due, _remind, _category.Text, "", _important.IsChecked == true) is not null;
+            ? book.Update(id, title, due, reminder, _category.Text, _notes.Text, _important.IsChecked == true)
+            : book.Add(title, due, reminder, _category.Text, _notes.Text, _important.IsChecked == true) is not null;
         if (!ok)
         {
             Hint(L.T("ذخیره نشد؛ احتمالاً لیست پر شده.", "Could not save; the list may be full."), "Red");
@@ -272,6 +304,8 @@ public sealed class TodoPage : PageBase
         }
         var wasEditing = _editing is not null;
         ResetForm();
+        _page = 0;
+        if (_view != TaskView.Open) { _view = TaskView.Open; _views.Select(0, raise: false); }
         Hint(wasEditing ? L.T("ذخیره شد.", "Saved.") : L.T("اضافه شد.", "Added."), "Muted");
         _title.Focus();
     }
@@ -281,11 +315,24 @@ public sealed class TodoPage : PageBase
         _editing = item.Id;
         _title.Text = item.Title;
         _category.Text = item.Category;
+        _notes.Text = item.Notes;
+        _originalDue = item.Due;
+        _originalReminder = item.RemindBefore;
+        _dayChips.Children[^1].Visibility = Visibility.Collapsed;
+        _remindChips.Children[^1].Visibility = Visibility.Collapsed;
         _important.IsChecked = item.Important;
+        ShowDetails(true);
         if (item.Due is { } due)
         {
-            var days = (due.Date - DateTime.Now.Date).Days;
-            _dayOffset = Days.Any(d => d.days == days) ? days : 0;
+            _hour.IsEnabled = _minute.IsEnabled = _remindChips.IsEnabled = true;
+            // The original absolute date must not drift if the user edits across midnight.
+            _dayOffset = TaskPanel.KeepExisting;
+            if (_dayOffset == TaskPanel.KeepExisting)
+            {
+                var oldDate = (RadioButton)_dayChips.Children[^1];
+                oldDate.Content = Fa.Date(due);
+                oldDate.Visibility = Visibility.Visible;
+            }
             SelectChip(_dayChips, Array.FindIndex(Days, d => d.days == _dayOffset));
             _hour.Text = due.Hour.ToString("00");
             _minute.Text = due.Minute.ToString("00");
@@ -293,11 +340,18 @@ public sealed class TodoPage : PageBase
         else
         {
             _dayOffset = -1;
+            _hour.IsEnabled = _minute.IsEnabled = _remindChips.IsEnabled = false;
             SelectChip(_dayChips, 0);
         }
         var r = Array.FindIndex(Reminders, x => x.minutes == item.RemindBefore);
-        _remind = r >= 0 ? item.RemindBefore : 0;
-        SelectChip(_remindChips, r >= 0 ? r : 1);
+        _remind = r >= 0 ? item.RemindBefore : TaskPanel.KeepExisting;
+        if (_remind == TaskPanel.KeepExisting)
+        {
+            var oldReminder = (RadioButton)_remindChips.Children[^1];
+            oldReminder.Content = L.T($"{Fa.Digits(item.RemindBefore.ToString())} دقیقه قبل", $"{item.RemindBefore} min before");
+            oldReminder.Visibility = Visibility.Visible;
+        }
+        SelectChip(_remindChips, r >= 0 ? r : Reminders.Length - 1);
         _saveText.Text = L.T("ذخیره‌ی تغییرات", "Save changes");
         _saveIcon.Glyph = "chk";
         _cancelEdit.Visibility = Visibility.Visible;
@@ -311,6 +365,10 @@ public sealed class TodoPage : PageBase
         _title.Focus();
         _title.CaretIndex = _title.Text.Length;
     }
+
+    internal void EditForTest(TodoItem item) => Edit(item);
+    internal void SaveTitleForTest(string title) { _title.Text = title; Save(); }
+    internal bool DetailsVisible => _details.Visibility == Visibility.Visible;
 
     public override void Refresh()
     {
@@ -329,40 +387,21 @@ public sealed class TodoPage : PageBase
         // the segmented control keeps its sliding thumb; only the counts in its labels change
         for (var i = 0; i < ViewDefs.Length; i++)
         {
-            var count = book.View(ViewDefs[i].view, now, _filter).Count();
+            var count = book.View(ViewDefs[i].view, now).Count();
             _views.SetLabel(i, $"{L.T(ViewDefs[i].fa, ViewDefs[i].en)} ({Fa.Digits(count.ToString())})");
         }
         _views.Select(Array.FindIndex(ViewDefs, v => v.view == _view), raise: false);
 
-        _categoryChips.Children.Clear();
-        var categories = book.Categories();
-        if (_filter.Length > 0 && !categories.Contains(_filter)) _filter = "";
-        if (categories.Count > 0)
-        {
-            var catGroup = "cat" + GetHashCode();
-            void Add(string text, string value)
-            {
-                var chip = new RadioButton { Style = St("Chip"), GroupName = catGroup, Content = text, Margin = new Thickness(0, 0, 8, 6), IsChecked = _filter == value };
-                chip.Checked += (_, _) =>
-                {
-                    _filter = value;
-                    _rows.Reset();
-                    RefreshList();
-                };
-                _categoryChips.Children.Add(chip);
-            }
-            Add(L.T("همه‌ی دسته‌ها", "All categories"), "");
-            foreach (var c in categories) Add(c, c);
-        }
-
         _list.Children.Clear();
         _rows.Begin();
-        var items = book.View(_view, now, _filter).Take(200).ToList();
+        var ordered = book.View(_view, now).ToList();
+        _page = TaskPanel.BoundedPage(_page, ordered.Count);
+        var items = TaskPanel.Page(ordered, _page);
         if (items.Count == 0)
         {
             var text = _view switch
             {
-                TaskView.Today => L.T("برای امروز کاری نداری. می‌تونی از بالا یه کار اضافه کنی.", "Nothing for today. Add a task above."),
+                TaskView.Open => L.T("کاری نمونده. از بالا یه کار اضافه کن.", "No open tasks. Add one above."),
                 TaskView.Upcoming => L.T("کار پیش‌رویی نیست.", "Nothing coming up."),
                 TaskView.NoDate => L.T("کاری بدون موعد نداری.", "No tasks without a date."),
                 _ => L.T("هنوز کاری انجام نشده.", "Nothing finished yet."),
@@ -375,8 +414,19 @@ public sealed class TodoPage : PageBase
             _rows.End();
             return;
         }
-        var index = 0;
-        foreach (var item in items) _list.Children.Add(_rows.Item(item.Id.ToString(), Row(item, now, index++ < 30)));
+        foreach (var item in items) _list.Children.Add(_rows.Item(item.Id.ToString(), Row(item, now, false)));
+        if (TaskPanel.Pages(ordered.Count) > 1)
+        {
+            var nav = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            var back = ListUi.Btn(null, L.T("قبلی", "Previous"), "Btn", () => { _page--; RefreshList(); });
+            var next = ListUi.Btn(null, L.T("بعدی", "Next"), "Btn", () => { _page++; RefreshList(); });
+            back.IsEnabled = _page > 0;
+            next.IsEnabled = _page + 1 < TaskPanel.Pages(ordered.Count);
+            nav.Children.Add(back);
+            nav.Children.Add(new TextBlock { Text = $"{Fa.Digits((_page + 1).ToString())} / {Fa.Digits(TaskPanel.Pages(ordered.Count).ToString())}", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10,0,10,0) });
+            nav.Children.Add(next);
+            _list.Children.Add(nav);
+        }
         _rows.End();
         if (_view == TaskView.Done)
         {
@@ -402,7 +452,7 @@ public sealed class TodoPage : PageBase
     private FrameworkElement Row(TodoItem item, DateTime now, bool elevated)
     {
         var overdue = TaskBook.IsOverdue(item, now);
-        var card = new GlassCard { Padding = new Thickness(16, 12, 12, 12), Margin = new Thickness(0, 0, 0, 10), Lift = true, Elevated = elevated };
+        var card = new GlassCard { Padding = new Thickness(16, 12, 12, 12), Margin = new Thickness(0, 0, 0, 10), Lift = false, Elevated = false };
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -428,14 +478,7 @@ public sealed class TodoPage : PageBase
         };
         grid.Children.Add(done);
 
-        var (icon, tint) = item.Done ? ("chk", "HueB") : overdue ? ("alarm", "HueE") : item.Important ? ("star", "HueC") : ("tasks", "HueA");
-        var badge = new IconBadge(icon, tint, 38, 19, 12);
-        Grid.SetColumn(badge, 1);
-        grid.Children.Add(badge);
-        card.MouseEnter += (_, _) => badge.Pose(true);
-        card.MouseLeave += (_, _) => badge.Pose(false);
-
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 10, 0) };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         var title = new TextBlock
         {
             Text = (item.Important ? "★ " : "") + item.Title, FontSize = 14.5, FontWeight = FontWeights.Bold, Foreground = Res("Text"), TextWrapping = TextWrapping.Wrap,
@@ -497,7 +540,7 @@ public sealed class TodoPage : PageBase
 /// <summary>A focus and break timer with optional task name, and today's focus time.</summary>
 public sealed class FocusPage : PageBase
 {
-    private readonly RingGauge _ring = new() { Width = 252, Height = 252 };
+    private readonly RingGauge _ring = new() { Width = 188, Height = 188 };
     private readonly TextBlock _phase = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _clock = new() { FontSize = 46, FontWeight = FontWeights.Bold, FontFamily = (FontFamily)Application.Current.Resources["Num"], HorizontalAlignment = HorizontalAlignment.Center, FlowDirection = FlowDirection.LeftToRight, LineHeight = 54, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
     private readonly TextBlock _round = new() { Style = St("Label"), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 150 };
@@ -517,12 +560,20 @@ public sealed class FocusPage : PageBase
     private readonly Switch _auto = new();
     private readonly Blocks _root = new();
     private readonly CMo.Memo _recentRows;
+    private readonly StackPanel _durations = new();
+    private readonly TextBlock _durationSummary = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,3,0,6) };
+    private readonly StackPanel _advanced = new() { Visibility = Visibility.Collapsed };
+    private IReadOnlyList<FocusSession>? _historySource;
+    private FocusSession? _lastHistoryItem;
+    private int _historyCount = -1;
+    private DateTime _historyDate;
+    internal int HistoryRefreshes { get; private set; }
     private bool? _wasRunning;
     private FocusPhase? _lastPhase;
     private bool _lastPaused;
 
     public override string PageTitle => L.T("کارها و تمرکز", "Tasks & focus");
-    public override string PageSubtitle => L.T("تایمر تمرکز: مدتی کامل روی یه کار کار کن، بعد یه استراحت کوتاه.", "A focus timer: work on one thing for a while, then take a short break.");
+    public override string PageSubtitle => L.T("برای بازی یا کار روی سیستم یک تایمر اختیاری راه بنداز و به‌موقع استراحت کن. هیچ بازی بسته نمی‌شه.", "Use an optional timer for gaming or desktop work and take a break when ready. It never closes your game.");
 
     public FocusPage()
     {
@@ -531,11 +582,11 @@ public sealed class FocusPage : PageBase
         // ---- hero: ring with the clock, the task box and the buttons ---------------------------------
         var hero = new GlassCard { Padding = new Thickness(0), Background = Res("HeroGradient") };
         var decor = new Border { Background = Res("HeroGlow"), IsHitTestVisible = false };
-        var inner = new Grid { Margin = new Thickness(30, 26, 30, 26) };
+        var inner = new Grid { Margin = new Thickness(24, 20, 24, 20) };
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inner.ColumnDefinitions.Add(new ColumnDefinition());
 
-        var ringBox = new Grid { Width = 252, Height = 252, Margin = new Thickness(0, 0, 34, 0), VerticalAlignment = VerticalAlignment.Center };
+        var ringBox = new Grid { Width = 188, Height = 188, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
         ringBox.Children.Add(_ring);
         var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         _phase.Foreground = Res("Accent");
@@ -550,14 +601,14 @@ public sealed class FocusPage : PageBase
         Grid.SetColumn(info, 1);
         var eyebrow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         eyebrow.Children.Add(new IconBadge("clk", "HueA", 36, 19, 11) { Margin = new Thickness(0, 0, 12, 0) });
-        eyebrow.Children.Add(new TextBlock { Text = L.T("تایمر تمرکز", "Focus timer"), FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Res("Text"), VerticalAlignment = VerticalAlignment.Center });
+        eyebrow.Children.Add(new TextBlock { Text = L.T("تایمر بازی و تمرکز", "Gaming & focus timer"), FontSize = 19, FontWeight = FontWeights.Bold, Foreground = Res("Text"), VerticalAlignment = VerticalAlignment.Center });
         info.Children.Add(eyebrow);
-        info.Children.Add(new TextBlock { Text = L.T("روی چی تمرکز می‌کنی؟ (اختیاری)", "What are you focusing on? (optional)"), Style = St("Label") });
+        info.Children.Add(new TextBlock { Text = L.T("اسم بازی یا کار (اختیاری)", "Game or task (optional)"), Style = St("Label") });
         info.Children.Add(_task);
         var row = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
         var startRow = new StackPanel { Orientation = Orientation.Horizontal };
         startRow.Children.Add(new Icon("play", 17) { Margin = new Thickness(0, 0, 8, 0) });
-        startRow.Children.Add(new TextBlock { Text = L.T("شروع تمرکز", "Start focus"), VerticalAlignment = VerticalAlignment.Center });
+        startRow.Children.Add(new TextBlock { Text = L.T("شروع تایمر", "Start timer"), VerticalAlignment = VerticalAlignment.Center });
         _start.Content = startRow;
         var pauseRow = new StackPanel { Orientation = Orientation.Horizontal };
         pauseRow.Children.Add(_pauseIcon);
@@ -577,7 +628,20 @@ public sealed class FocusPage : PageBase
         row.Children.Add(_stop);
         info.Children.Add(row);
         inner.Children.Add(info);
-        _start.Click += (_, _) => Hub.Focus.Start(DateTime.Now, _task.Text);
+        inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        inner.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Adapt(double width)
+        {
+            bool narrow = width < 500;
+            Grid.SetRow(info, narrow ? 1 : 0);
+            Grid.SetColumn(info, narrow ? 0 : 1);
+            Grid.SetColumnSpan(info, narrow ? 2 : 1);
+            Grid.SetColumnSpan(ringBox, narrow ? 2 : 1);
+            ringBox.HorizontalAlignment = narrow ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            ringBox.Margin = narrow ? new Thickness(0,0,0,14) : new Thickness(0,0,20,0);
+        }
+        inner.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
+        _start.Click += (_, _) => { if (Hub.Focus.Phase == FocusPhase.Idle) Hub.Focus.Start(DateTime.Now, _task.Text); Update(); };
         _pause.Click += (_, _) =>
         {
             if (Hub.Focus.Paused) Hub.Focus.Resume(DateTime.Now);
@@ -603,26 +667,49 @@ public sealed class FocusPage : PageBase
         _root.Add(SectionArtwork.Apply(hero, "focus", .49), Blocks.At(0, 0, 12));
 
         // ---- durations ---------------------------------------------------------------------------
-        var (setCard, set) = Ui2.Card(L.T("مدت‌ها", "Durations"));
+        var (setCard, set) = Ui2.Card(L.T("مدت بازی و استراحت", "Session & break length"));
         setCard.Padding = new Thickness(24, 20, 24, 18);
+        var presets = new WrapPanel { Margin = new Thickness(0,8,0,8) };
+        set.Children.Add(new TextBlock { Text = L.T("پیشنهاد سریع (دقیقه: بازی / استراحت)", "Quick choices (minutes: play / break)"), Style = St("Label") });
+        set.Children.Add(_durationSummary);
+        set.Children.Add(_durations);
+        _durations.Children.Add(presets);
+        for (int i = 0; i < TaskPanel.Presets.Length; i++)
+        {
+            int index = i; var preset = TaskPanel.Presets[i];
+            var button = ListUi.Btn(null, $"{Fa.Digits(preset.Play.ToString())} / {Fa.Digits(preset.Break.ToString())}", "Btn",
+                () =>
+                {
+                    if (Hub.Focus.Phase != FocusPhase.Idle) return;
+                    TaskPanel.ApplyPreset(Hub.Settings.Focus, index);
+                    Hub.Store.Save();
+                    Refresh();
+                });
+            button.Margin = new Thickness(0,0,8,6);
+            presets.Children.Add(button);
+        }
+        var toggleAdvanced = new Button { Style = St("Btn"), HorizontalAlignment = HorizontalAlignment.Left, Content = L.T("مدت دلخواه و تنظیمات بیشتر", "Custom timing & options") };
+        toggleAdvanced.Click += (_, _) => _advanced.Visibility = _advanced.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        _durations.Children.Add(toggleAdvanced);
+        _durations.Children.Add(_advanced);
         Slider SliderRow(string label, double min, double max, Func<double, string> format, out TextBlock value)
         {
             var r = Ui2.SliderRow(label, min, max, 1, format);
             r.row.Margin = new Thickness(0, 10, 0, 0);
-            set.Children.Add(r.row);
+            _advanced.Children.Add(r.row);
             value = r.value;
             return r.slider;
         }
         string Min(double v) => L.T($"{Fa.Digits(((int)v).ToString())} دقیقه", $"{(int)v} min");
-        _focus = SliderRow(L.T("تمرکز", "Focus"), 5, 90, Min, out _);
-        _short = SliderRow(L.T("استراحت کوتاه", "Short break"), 1, 30, Min, out _);
-        _long = SliderRow(L.T("استراحت بلند", "Long break"), 5, 60, Min, out _);
-        _rounds = SliderRow(L.T("دور تا استراحت بلند", "Rounds before long break"), 2, 8, v => Fa.Digits(((int)v).ToString()), out _);
-        set.Children.Add(K.SettingRow(L.T("بعد از هر مرحله خودکار ادامه بده", "Continue to the next step by itself"), _auto, hint: null));
-        ((FrameworkElement)set.Children[^1]).Margin = new Thickness(0, 12, 0, 0);
+        _focus = SliderRow(L.T("بازی / تمرکز", "Play / focus"), 1, 240, Min, out _);
+        _short = SliderRow(L.T("استراحت کوتاه", "Short break"), 1, 60, Min, out _);
+        _long = SliderRow(L.T("استراحت بلند", "Long break"), 1, 120, Min, out _);
+        _rounds = SliderRow(L.T("دور تا استراحت بلند", "Rounds before long break"), 1, 12, v => Fa.Digits(((int)v).ToString()), out _);
+        _advanced.Children.Add(K.SettingRow(L.T("بعد از هر مرحله خودکار ادامه بده", "Continue to the next step by itself"), _auto, hint: null));
+        ((FrameworkElement)_advanced.Children[^1]).Margin = new Thickness(0, 12, 0, 0);
         void Save()
         {
-            if (_loading) return;
+            if (_loading || Hub.Focus.Phase != FocusPhase.Idle) return;
             var f = Hub.Settings.Focus;
             f.FocusMinutes = (int)_focus.Value;
             f.ShortBreakMinutes = (int)_short.Value;
@@ -658,7 +745,7 @@ public sealed class FocusPage : PageBase
         Content = _root;
         _recentRows = new CMo.Memo(_recent);
         CMo.CascadeOnLoad(this, _root);
-        While<Action>(h => Hub.TasksChanged += h, h => Hub.TasksChanged -= h, () => Dispatcher.BeginInvoke(Update));
+        While<Action>(h => Hub.TasksChanged += h, h => Hub.TasksChanged -= h, () => Dispatcher.BeginInvoke(() => { if (IsVisible) Update(); }));
     }
 
     private static Border MiniStat(TextBlock value, string caption, string tint)
@@ -675,10 +762,10 @@ public sealed class FocusPage : PageBase
     {
         _loading = true;
         var f = Hub.Settings.Focus;
-        _focus.Value = Math.Clamp(f.FocusMinutes, 5, 90);
-        _short.Value = Math.Clamp(f.ShortBreakMinutes, 1, 30);
-        _long.Value = Math.Clamp(f.LongBreakMinutes, 5, 60);
-        _rounds.Value = Math.Clamp(f.RoundsBeforeLongBreak, 2, 8);
+        _focus.Value = Math.Clamp(f.FocusMinutes, 1, 240);
+        _short.Value = Math.Clamp(f.ShortBreakMinutes, 1, 60);
+        _long.Value = Math.Clamp(f.LongBreakMinutes, 1, 120);
+        _rounds.Value = Math.Clamp(f.RoundsBeforeLongBreak, 1, 12);
         _auto.IsChecked = f.AutoContinue;
         _loading = false;
         Update();
@@ -690,6 +777,10 @@ public sealed class FocusPage : PageBase
     {
         var focus = Hub.Focus;
         var now = DateTime.Now;
+        var lengths = Hub.Settings.Focus;
+        var lengthText = L.T($"{Fa.Digits(lengths.FocusMinutes.ToString())} دقیقه بازی / تمرکز · {Fa.Digits(lengths.ShortBreakMinutes.ToString())} دقیقه استراحت",
+            $"{lengths.FocusMinutes} min play / focus · {lengths.ShortBreakMinutes} min break");
+        if (_durationSummary.Text != lengthText) _durationSummary.Text = lengthText;
         var running = focus.Phase != FocusPhase.Idle;
         var phaseText = focus.Phase switch
         {
@@ -698,17 +789,23 @@ public sealed class FocusPage : PageBase
             FocusPhase.LongBreak => L.T("استراحت بلند", "Long break") + (focus.Paused ? L.T(" (مکث)", " (paused)") : ""),
             _ => L.T("آماده‌ای؟", "Ready?"),
         };
-        CMo.Say(_phase, phaseText);
+        if (_phase.Text != phaseText) _phase.Text = phaseText;
         var left = running ? focus.Remaining(now) : TimeSpan.FromMinutes(Math.Clamp(Hub.Settings.Focus.FocusMinutes, 1, 240));
-        _clock.Text = Fa.Digits($"{(int)left.TotalMinutes:00}:{left.Seconds:00}");
-        // the ring is what is left of the step; green for a break, gold while paused. A new step (start, stop, next phase,
-        // pause) sweeps the arc to its place; within a step it simply follows the clock.
+        var clock = Fa.Digits($"{(int)left.TotalMinutes:00}:{left.Seconds:00}");
+        if (_clock.Text != clock) _clock.Text = clock;
+        // The ring follows the clock, with a different color for a break or pause.
+        // No animation clock or history rebuild is needed during a normal timer tick.
         var fraction = running ? Math.Clamp(1 - focus.Progress(now), 0, 1) : 1;
         var stepChanged = _wasRunning != running || _lastPhase != focus.Phase || _lastPaused != focus.Paused;
-        _ring.ArcBrush = !running ? null : focus.Paused ? Res("HueC") : focus.Phase == FocusPhase.Focus ? null : Res("HueB");
-        if (stepChanged && IsLoaded && Motion.Enabled) _ring.AnimateTo(fraction, _wasRunning is null ? 1400 : 900);
-        else _ring.Fraction = fraction;
-        _round.Text = running ? L.T($"دور {Fa.Digits(focus.Round.ToString())}", $"Round {focus.Round}") + (focus.Task.Length > 0 ? " · " + focus.Task : "") : "";
+        if (stepChanged)
+        {
+            _ring.ArcBrush = !running ? null : focus.Paused ? Res("HueC") : focus.Phase == FocusPhase.Focus ? null : Res("HueB");
+            _ring.Fraction = fraction;
+        }
+        else if (running && !focus.Paused && Math.Abs(_ring.Fraction - fraction) > .00001) _ring.Fraction = fraction;
+        _durations.IsEnabled = !running;
+        var round = running ? L.T($"دور {Fa.Digits(focus.Round.ToString())}", $"Round {focus.Round}") + (focus.Task.Length > 0 ? " · " + focus.Task : "") : "";
+        if (_round.Text != round) _round.Text = round;
         _task.IsEnabled = !running;
         _start.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         _pause.Visibility = _skip.Visibility = _stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
@@ -725,7 +822,16 @@ public sealed class FocusPage : PageBase
         _lastPhase = focus.Phase;
         _lastPaused = focus.Paused;
 
-        var sessions = Hub.State.FocusLog.Where(s => s.Start.Date == now.Date).ToList();
+        var source = Hub.State.FocusLog;
+        var last = source.LastOrDefault();
+        if (ReferenceEquals(source, _historySource) && source.Count == _historyCount && ReferenceEquals(last, _lastHistoryItem) && now.Date == _historyDate)
+            return;
+        _historySource = source;
+        _historyCount = source.Count;
+        _lastHistoryItem = last;
+        _historyDate = now.Date;
+        HistoryRefreshes++;
+        var sessions = source.Where(s => s.Start.Date == now.Date).ToList();
         var minutes = sessions.Sum(s => s.Minutes);
         CMo.CountInt(_sessionsValue, sessions.Count(s => s.Completed));
         CMo.CountInt(_minutesValue, (int)Math.Round((double)minutes));
@@ -750,170 +856,81 @@ public sealed class FocusPage : PageBase
     }
 }
 
-/// <summary>This week (or the one before) in numbers: tasks, focus time, and how the PC was used.</summary>
+/// <summary>A compact weekly activity view. Detailed history remains available without filling the main view with charts.</summary>
 public sealed class WeeklyReportPage : PageBase
 {
-    private const double BarArea = 96;
-
-    private readonly Blocks _root = new();
-    private readonly TextBlock _weekTitle = new() { Style = St("H2") };
-    private readonly Segmented _weekPick = new([L.T("این هفته", "This week"), L.T("هفته‌ی قبل", "Last week")], 0, compact: true) { Margin = new Thickness(0, 12, 0, 0) };
-    private readonly TextBlock _best = new() { Style = St("Body"), Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap };
-    private readonly StatCard _completed = new(L.T("کار انجام‌شده", "tasks finished"), "chk", "HueB", meter: false);
-    private readonly StatCard _onTime = new(L.T("سر موعد یا بی‌موعد", "on time"), "clk", "HueA");
-    private readonly StatCard _focus = new(L.T("تمرکز", "focus"), "bolt", "HueD");
-    private readonly StatCard _sessions = new(L.T("جلسه‌ی کامل", "focus sessions"), "play", "HueA");
-    private readonly StatCard _streak = new(L.T("روز پشت‌سرهم", "day streak"), "star", "HueC");
-    private readonly StatCard _overdue = new(L.T("کار گذشته‌ی باز", "overdue now"), "alarm", "HueE");
-    private readonly StackPanel _taskBars = new();
-    private readonly StackPanel _focusBars = new();
-    private readonly StackPanel _pcBody = new();
+    private readonly TextBlock _weekTitle = new() { Style = St("H2"), TextWrapping = TextWrapping.Wrap };
+    private readonly Segmented _weekPick = new([L.T("این هفته", "This week"), L.T("هفته‌ی قبل", "Last week")], 0, compact: true) { Margin = new Thickness(0, 12, 0, 8) };
+    private readonly StackPanel _summary = new(), _details = new() { Visibility = Visibility.Collapsed };
+    private readonly Button _showDetails = new() { Style = St("Btn"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0), Content = L.T("جزئیات بیشتر", "More details") };
     private bool _previous;
 
     public override string PageTitle => L.T("کارها و تمرکز", "Tasks & focus");
-    public override string PageSubtitle => L.T("خلاصه‌ی هفته‌ات: کارهای انجام‌شده، تمرکز و استفاده از سیستم. فقط روی همین کامپیوتر ساخته می‌شه.",
-        "Your week: finished tasks, focus time and how the PC was used. Built only on this PC.");
+    public override string PageSubtitle => L.T("خلاصهٔ بازی، تمرکز و کارها در هفته؛ بدون هدف اجباری یا رتبه‌بندی.", "Weekly gaming, focus and tasks at a glance. No targets or rankings.");
 
     public WeeklyReportPage()
     {
-        // week title, picker, busiest day
-        var head = new StackPanel();
-        head.Children.Add(_weekTitle);
-        head.Children.Add(_weekPick);
-        head.Children.Add(_best);
-        _weekPick.Changed += i =>
+        var root = new StackPanel();
+        var (card, body) = Ui2.Card(L.T("فعالیت هفتگی", "Weekly activity"));
+        body.Children.Add(_weekTitle);
+        body.Children.Add(_weekPick);
+        body.Children.Add(_summary);
+        body.Children.Add(_showDetails);
+        body.Children.Add(_details);
+        root.Children.Add(card);
+        Content = root;
+        _weekPick.Changed += i => { _previous = i == 1; Refresh(); };
+        _showDetails.Click += (_, _) =>
         {
-            _previous = i == 1;
-            Refresh();
-        };
-        _root.Add(SectionArtwork.Apply(new GlassCard { Padding = new Thickness(24, 20, 24, 20), Child = head }, "weekly"), Blocks.At(0, 0, 12));
-
-        // six numbers, no sparkline (there is no series to draw)
-        var cards = new[] { _completed, _onTime, _focus, _sessions, _streak, _overdue };
-        for (var i = 0; i < cards.Length; i++)
-        {
-            cards[i].Spark!.Visibility = Visibility.Collapsed;
-            cards[i].Padding = new Thickness(20, 18, 20, 18);
-            _root.Add(cards[i], Blocks.At(1 + i / 3, (i % 3) * 4, 4), Blocks.At(1 + i / 2, (i % 2) * 6, 6));
-        }
-
-        _root.Add(new GlassCard { Padding = new Thickness(24, 20, 24, 18), Child = _taskBars }, Blocks.At(3, 0, 6), Blocks.At(4, 0, 12));
-        _root.Add(new GlassCard { Padding = new Thickness(24, 20, 24, 18), Child = _focusBars }, Blocks.At(3, 6, 6), Blocks.At(5, 0, 12));
-
-        var pc = new StackPanel();
-        pc.Children.Add(new TextBlock { Text = L.T("استفاده از سیستم در این هفته", "PC use this week"), Style = St("H2") });
-        _pcBody.Margin = new Thickness(0, 6, 0, 0);
-        pc.Children.Add(_pcBody);
-        _root.Add(new GlassCard { Padding = new Thickness(24, 20, 24, 14), Child = pc }, Blocks.At(4, 0, 12), Blocks.At(6, 0, 12));
-
-        Content = _root;
-        Loaded += (_, _) =>
-        {
-            // entrance: cards rise, the numbers count up from zero and the bars grow once the cards are in
-            CMo.Cascade(_root);
-            foreach (var card in cards) CMo.ResetCount(card.Value);
-            _entering = true;
-            Refresh();
-            _entering = false;
+            _details.Visibility = _details.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            _showDetails.Content = _details.Visibility == Visibility.Visible ? L.T("بستن جزئیات", "Hide details") : L.T("جزئیات بیشتر", "More details");
+            if (_details.Visibility == Visibility.Visible) Refresh(); else _details.Children.Clear();
         };
         While<Action>(h => Hub.TasksChanged += h, h => Hub.TasksChanged -= h, () =>
         {
-            if (IsVisible) Dispatcher.BeginInvoke(Refresh);
+            if (IsVisible) Dispatcher.BeginInvoke(() => { if (IsVisible) Refresh(); });
         });
     }
 
-    private static void Put(StatCard card, int value, string unit) => CMo.CountCard(card, value, unit);
-
-    private readonly List<FrameworkElement> _barShapes = [];
-    private bool _entering;
-
-    /// <summary>One chart: a title and seven bars (Saturday-first in Persian, Monday-first in English), the value above each.
-    /// The days run in the reading direction (Saturday at the start side).</summary>
-    private void Bars(StackPanel host, string title, double[] values, Func<double, string> format, DateOnly start)
+    private static void AddLine(StackPanel panel, string icon, string color, string title, string sub)
     {
-        host.Children.Clear();
-        host.Children.Add(new TextBlock { Text = title, Style = St("H2") });
-        var max = Math.Max(1, values.Max());
-        var grid = new Grid { Margin = new Thickness(0, 12, 0, 0), FlowDirection = Ui.Flow };
-        for (var i = 0; i < 7; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            var day = start.AddDays(i);
-            var col = new StackPanel { Margin = new Thickness(5, 0, 5, 0) };
-            var value = new TextBlock { Text = values[i] > 0 ? format(values[i]) : " ", Style = St("Label"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4), FlowDirection = FlowDirection.LeftToRight };
-            col.Children.Add(value);
-            var area = new Grid { Height = BarArea };
-            area.Children.Add(new Border { Background = Res("Line"), CornerRadius = new CornerRadius(7) });
-            var bar = new Border
-            {
-                Background = values[i] <= 0 ? Res("Line") : Res("AccentBar"), CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Bottom,
-                Height = values[i] <= 0 ? 3 : Math.Max(6, BarArea * values[i] / max),
-            };
-            area.Children.Add(bar);
-            _barShapes.Add(bar);
-            col.Children.Add(area);
-            col.Children.Add(new TextBlock { Text = L.En ? day.DayOfWeek.ToString()[..3] : Fa.DayLetter(day.DayOfWeek), Style = St("Label"), FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
-            Grid.SetColumn(col, i);
-            grid.Children.Add(col);
-        }
-        host.Children.Add(grid);
-    }
-
-    /// <summary>The bars of both charts grow up from their base, left to right, one after another.</summary>
-    private void GrowBars(int delayMs)
-    {
-        for (var i = 0; i < _barShapes.Count; i++) CMo.Grow(_barShapes[i], i % 7 + i / 7, delayMs: delayMs);
+        if (panel.Children.Count > 0) panel.Children.Add(Divider());
+        panel.Children.Add(Row(icon, color, title, sub));
     }
 
     public override void Refresh()
     {
         var now = DateTime.Now;
-        var thisWeek = WeekMath.StartOf(now, persianWeek: !L.En);
-        var start = _previous ? thisWeek.AddDays(-7) : thisWeek;
-        var report = WeekReport.Build(Hub.Tasks.All, Hub.State.FocusLog, start, now);
-
-        _weekTitle.Text = L.T("هفته‌ی ", "Week of ") + Fa.Date(start.ToDateTime(TimeOnly.MinValue));
-        _weekPick.Select(_previous ? 1 : 0, raise: false);
-        if (IsLoaded) { CMo.Flash(_weekTitle); CMo.Flash(_best); }
-        _best.Visibility = report.BestDay is null ? Visibility.Collapsed : Visibility.Visible;
-        if (report.BestDay is { } best) _best.Text = L.T($"پرکارترین روزت {Fa.DayName(best.DayOfWeek)} بود.", $"Your busiest day was {best.DayOfWeek}.");
-
-        Put(_completed, report.Completed, L.T("کار", "tasks"));
-        Put(_onTime, report.CompletedOnTime, L.T("کار", "tasks"));
-        var focusText = Fa.Duration(TimeSpan.FromMinutes(report.FocusMinutes)).Replace(" و ", " ");
-        Put(_focus, (int)Math.Round((double)report.FocusMinutes), L.T("دقیقه", "min"));
-        _focus.ToolTip = focusText;
-        Put(_sessions, report.FocusSessions, L.T("جلسه", "sessions"));
-        Put(_streak, report.Streak, L.T("روز", "days"));
-        Put(_overdue, report.OverdueNow, L.T("کار", "tasks"));
-
-        _barShapes.Clear();
-        Bars(_taskBars, L.T("کار انجام‌شده در روز", "Tasks finished per day"), report.CompletedPerDay.Select(x => (double)x).ToArray(), v => Fa.Digits(((int)v).ToString()), start);
-        Bars(_focusBars, L.T("دقیقه‌ی تمرکز در روز", "Focus minutes per day"), report.FocusPerDay, v => Fa.Digits(((int)Math.Round(v)).ToString()), start);
-        if (IsLoaded) GrowBars(_entering ? 420 : 0);
-
-        // how the PC was used that week (existing data, nothing new is collected)
+        var week = WeekMath.StartOf(now, persianWeek: !L.En);
+        var start = _previous ? week.AddDays(-7) : week;
         var from = start.ToDateTime(TimeOnly.MinValue);
         var to = from.AddDays(7);
+        var report = WeekReport.Build(Hub.Tasks.All, Hub.State.FocusLog, start, now);
+        _weekTitle.Text = $"{Fa.Date(from)} – {Fa.Date(to.AddDays(-1))}";
+        _weekPick.Select(_previous ? 1 : 0, raise: false);
         var games = Hub.State.GameHistory.Where(g => g.Start >= from && g.Start < to).ToList();
-        var energy = Hub.State.Energy.Where(e => e.Date >= start && e.Date < start.AddDays(7)).ToList();
+        _summary.Children.Clear();
+        AddLine(_summary, "mon", "HueD", L.T("زمان بازی ثبت‌شده", "Logged gaming time"),
+            $"{Fa.Duration(TimeSpan.FromMinutes(games.Sum(g => g.Minutes)))} · {L.T($"{Fa.Digits(games.Count.ToString())} جلسه", $"{games.Count} session(s)")}");
+        AddLine(_summary, "clk", "HueA", L.T("تایمر تمرکز و استراحت", "Focus & break timer"),
+            $"{Fa.Duration(TimeSpan.FromMinutes(report.FocusMinutes))} · {L.T($"{Fa.Digits(report.FocusSessions.ToString())} جلسهٔ کامل", $"{report.FocusSessions} complete session(s)")}");
+        AddLine(_summary, "chk", "HueB", L.T("کارهای انجام‌شده", "Tasks completed"),
+            $"{Fa.Digits(report.Completed.ToString())}");
+        if (_details.Visibility != Visibility.Visible) return;
+        _details.Children.Clear();
         var (down, up) = Hub.Usage.Total(start, start.AddDays(6));
-        var lines = new (string icon, string tint, string text)[]
+        var energy = Hub.State.Energy.Where(e => e.Date >= start && e.Date < start.AddDays(7)).ToList();
+        AddLine(_details, "net", "HueB", L.T("اینترنت مصرف‌شده", "Internet used"), $"↓{Fa.Bytes(down)} ↑{Fa.Bytes(up)}");
+        AddLine(_details, "bolt", "HueC", L.T("مصرف برق ثبت‌شده", "Recorded power use"),
+            energy.Count == 0 ? L.T("هنوز اندازه‌گیری نشده", "Not measured yet") : L.T($"حدود {Fa.N(energy.Sum(e => e.TotalWh) / 1000, 1)} کیلووات‌ساعت", $"About {Fa.N(energy.Sum(e => e.TotalWh) / 1000, 1)} kWh"));
+        AddLine(_details, "clk", "HueA", L.T("کارهای انجام‌شده سر موعد یا بی‌موعد", "Tasks completed on time or without a due date"), Fa.Digits(report.CompletedOnTime.ToString()));
+        AddLine(_details, "alarm", "HueE", L.T("کارهای گذشتهٔ باز (اکنون)", "Overdue open tasks (now)"), Fa.Digits(report.OverdueNow.ToString()));
+        for (int i = 0; i < 7; i++)
         {
-            ("mon", "HueD", games.Count == 0
-                ? L.T("بازی‌ای ثبت نشده.", "No games recorded.")
-                : L.T($"بازی: {Fa.Digits(games.Count.ToString())} نوبت، جمعاً {Fa.Duration(TimeSpan.FromMinutes(games.Sum(g => g.Minutes)))}",
-                    $"Games: {games.Count} session(s), {Fa.Duration(TimeSpan.FromMinutes(games.Sum(g => g.Minutes)))} in total")),
-            ("net", "HueB", L.T($"اینترنت مصرف‌شده: ↓{Fa.Bytes(down)} ↑{Fa.Bytes(up)}", $"Internet used: ↓{Fa.Bytes(down)} ↑{Fa.Bytes(up)}")),
-            ("bolt", "HueC", energy.Count == 0
-                ? L.T("مصرف برق هنوز اندازه‌گیری نشده.", "No power use measured yet.")
-                : L.T($"مصرف برق: حدود {Fa.N(energy.Sum(e => e.TotalWh) / 1000, 1)} کیلووات‌ساعت", $"Power: about {Fa.N(energy.Sum(e => e.TotalWh) / 1000, 1)} kWh")),
-        };
-        _pcBody.Children.Clear();
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (i > 0) _pcBody.Children.Add(Divider());
-            _pcBody.Children.Add(Row(lines[i].icon, lines[i].tint, lines[i].text, ""));
+            var day = start.AddDays(i);
+            AddLine(_details, "clk", "HueD", Fa.DayName(day.DayOfWeek),
+                L.T($"{Fa.Digits(report.CompletedPerDay[i].ToString())} کار · {Fa.Duration(TimeSpan.FromMinutes(report.FocusPerDay[i]))} تمرکز",
+                    $"{report.CompletedPerDay[i]} tasks · {Fa.Duration(TimeSpan.FromMinutes(report.FocusPerDay[i]))} focus"));
         }
     }
 }

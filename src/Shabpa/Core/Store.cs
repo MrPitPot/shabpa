@@ -6,17 +6,19 @@ using System.Text.Json.Serialization;
 namespace Shabpa.Core;
 
 /// <summary>JSON persistence under %AppData%\Shabpa (override with SHABPA_DATA).</summary>
-public sealed class Store
+public sealed partial class Store
 {
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new JsonStringEnumConverter() },
     };
 
     private readonly object _gate = new();
     private readonly string _file;
+    private readonly string _recovery;
 
     public string Folder { get; }
     public AppState State { get; private set; } = new();
@@ -28,31 +30,43 @@ public sealed class Store
     public Store(string? folder = null)
     {
         Folder = folder
+                 ?? PrivateQa.DataFolder
                  ?? Environment.GetEnvironmentVariable("SHABPA_DATA")
                  ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Shabpa");
         _file = Path.Combine(Folder, "state.json");
+        var custom = folder is not null || PrivateQa.DataFolder is not null || Environment.GetEnvironmentVariable("SHABPA_DATA") is not null;
+        _recovery = Shabpa.Persistence.ProfileCheckpoint.RecoveryRoot(Folder, custom);
     }
 
     public void Load()
     {
-        try
+        FreshInstall = !File.Exists(_file);
+        var current = TryReadState(_file);
+        if (current is not null) State = current;
+        else if (!FreshInstall)
         {
-            FreshInstall = !File.Exists(_file);
-            if (!FreshInstall)
-                State = JsonSerializer.Deserialize<AppState>(File.ReadAllText(_file), Json) ?? new AppState();
-            Log.Write($"state loaded: {State.Macros.Count} taught launchers, {State.Tickets.Count} tickets, {State.Tasks.Count} tasks, {State.GameHistory.Count} games");
-            Backup();
+            Log.Write("state load failed: invalid profile");
+            PreserveBroken(_file);
         }
-        catch (Exception ex)
+        // Never overwrite a good daily copy with a blank/corrupt profile.
+        if (current is not null && Meaningful(current)) Backup();
+        else
         {
-            // A corrupt file must never stop the app from starting; keep it aside for inspection.
-            Log.Write($"state load failed: {ex.Message}");
-            try { File.Copy(_file, _file + ".broken", true); } catch { /* best effort */ }
-            State = TryBackup() ?? new AppState();
+            var choices = RecoveryCandidates();
+            var identities = choices.Select(c => c.Identity).Distinct(StringComparer.Ordinal).ToList();
+            // The one coherent legacy/current-user identity can be recovered when the
+            // main profile is genuinely absent, invalid or blank. Never replace a
+            // valid non-empty profile automatically.
+            if (!ReadOnly && identities.Count == 1 && choices.Count > 0 &&
+                (current is null || Identity(current) == choices[0].Identity || Identity(current) == "local"))
+            {
+                if (!RestoreProfile(choices[0])) RecoveryNeeded = true;
+            }
+            else if (choices.Count > 0) RecoveryNeeded = true;
         }
+        (State.Settings ??= new Settings()).NormalizeRetiredUiSettings();
     }
 
-    /// <summary>One copy of the good file per day (the last seven are kept), so a bad write or a wrong turn can be undone.</summary>
     private void Backup()
     {
         if (ReadOnly || !File.Exists(_file)) return;
@@ -60,59 +74,46 @@ public sealed class Store
         {
             var folder = Path.Combine(Folder, "backups");
             Directory.CreateDirectory(folder);
-            var today = Path.Combine(folder, $"state-{DateTime.Now:yyyyMMdd}.json");
+            var today = Path.Combine(folder, "state-" + DateTime.Now.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture) + ".json");
             if (!File.Exists(today)) File.Copy(_file, today);
-            foreach (var old in Directory.GetFiles(folder, "state-*.json").OrderByDescending(f => f).Skip(7)) File.Delete(old);
+            // Do not rotate away the only pre-downgrade data.
         }
-        catch (Exception ex)
-        {
-            Log.Write($"state backup failed: {ex.Message}");
-        }
+        catch (Exception ex) { Log.Write($"state backup failed: {ex.Message}"); }
     }
 
-    /// <summary>The newest daily copy that still reads, used when the main file cannot be read.</summary>
-    private AppState? TryBackup()
+    private void PreserveBroken(string file)
     {
+        if (ReadOnly) return;
         try
         {
-            var folder = Path.Combine(Folder, "backups");
-            if (!Directory.Exists(folder)) return null;
-            foreach (var file in Directory.GetFiles(folder, "state-*.json").OrderByDescending(f => f))
-            {
-                try
-                {
-                    if (JsonSerializer.Deserialize<AppState>(File.ReadAllText(file), Json) is { } state)
-                    {
-                        Log.Write($"state restored from {Path.GetFileName(file)}");
-                        return state;
-                    }
-                }
-                catch { /* try the next one */ }
-            }
+            if (!File.Exists(file + ".broken")) File.Copy(file, file + ".broken");
+            else File.Copy(file, file + ".broken-" + Guid.NewGuid().ToString("N"));
         }
-        catch { /* nothing to restore from */ }
-        return null;
+        catch { }
+    }
+
+    private void WriteAtomic(string text)
+    {
+        Directory.CreateDirectory(Folder);
+        var tmp = _file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+                stream.Write(bytes); stream.Flush(true);
+            }
+            if (TryReadState(_file) is { } previous && Meaningful(previous)) File.Replace(tmp, _file, _file + ".bak");
+            else File.Move(tmp, _file, true);
+        }
+        finally { if (File.Exists(tmp)) try { File.Delete(tmp); } catch { } }
     }
 
     private bool TryWrite()
     {
-        try
-        {
-            Directory.CreateDirectory(Folder);
-            var tmp = _file + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(State, Json));
-            File.Move(tmp, _file, true);
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-        catch (Exception ex)
-        {
-            Log.Write($"state save failed: {ex.Message}");
-            return true; // not something waiting would fix
-        }
+        try { WriteAtomic(JsonSerializer.Serialize(State, Json)); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) { Log.Write($"state save failed: {ex.Message}"); return true; }
     }
 
     private int _retrying;
@@ -138,7 +139,7 @@ public sealed class Store
             lock (_gate)
             {
                 if (seq < _writtenSeq) return;
-                File.WriteAllText(_file, text);
+                WriteAtomic(text);
                 _writtenSeq = seq;
             }
         }
@@ -163,12 +164,10 @@ public sealed class Store
                         try
                         {
                             Directory.CreateDirectory(Folder);
-                            var tmp = _file + ".tmp";
                             lock (_gate)
                             {
                                 if (seq < _writtenSeq) break;                       // a newer save has been written meanwhile
-                                File.WriteAllText(tmp, text);
-                                File.Move(tmp, _file, true);
+                                WriteAtomic(text);
                                 _writtenSeq = seq;
                             }
                             break;
@@ -190,12 +189,16 @@ public sealed class Store
         });
     }
 
+    // Isolate the WPF dispatcher from the persistence path for headless storage tests.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsOnUiThread() => System.Windows.Application.Current?.Dispatcher is { } ui && ui.CheckAccess();
+
     public void Save()
     {
         if (ReadOnly) return;
         // On the window's own thread the text is made here (a consistent copy of the state, a few milliseconds) but the disk is
         // touched in the background: a slow disk or a scanning antivirus used to freeze the window for seconds on every click.
-        if (System.Windows.Application.Current?.Dispatcher is { } ui && ui.CheckAccess())
+        if (OperatingSystem.IsWindows() && IsOnUiThread())
         {
             string json;
             try { json = JsonSerializer.Serialize(State, Json); }
@@ -227,8 +230,8 @@ public sealed class Store
                 }
                 lock (_gate)
                 {
-                    try { File.WriteAllText(_file, JsonSerializer.Serialize(State, Json)); _writtenSeq = Interlocked.Increment(ref _seq); }
-                    catch (Exception ex) { Log.Write($"state save failed: {ex.Message}"); }
+                    if (TryWrite()) _writtenSeq = Interlocked.Increment(ref _seq);
+                    else Log.Write("state save failed; preserving existing profile");
                 }
             }
             finally
@@ -271,8 +274,18 @@ public static class Log
 
     public static void Write(string message)
     {
+        if (OperatingSystem.IsWindows() && OnUiThread()) { Diagnostic(message); return; }
+        Critical(message);
+    }
+
+    // Fatal errors and terminal paths deliberately bypass the best-effort UI queue.
+    internal static void Critical(string message)
+    {
         if (File is { } path) Append(path, Line(message));
     }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool OnUiThread() => System.Windows.Application.Current?.Dispatcher is { } ui && ui.CheckAccess();
 
     private static void Append(string path, string line)
     {

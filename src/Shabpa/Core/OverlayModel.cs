@@ -112,10 +112,10 @@ public static class OverlayMetrics
     public static readonly IReadOnlyList<MetricDef> All =
     [
         // general
-        new("fps", "نمایش FPS", "FPS", "general", "", true),
+        new("fps", "FPS (فریم ارسالی برنامه)", "FPS (app presents)", "general", "", true),
         new("frame", "زمان فریم", "Frame time", "general", "ms"),
         new("hz", "نرخ تازه‌سازی مانیتور", "Monitor refresh rate", "general", "Hz"),
-        new("low1", "Low ۱٪", "1% low", "general", "", true),
+        new("low1", "Low ۱٪ (حداقل ۱۰۰ فریم)", "1% low (100+ frames)", "general", "", true),
         new("fpsgraph", "نمودار FPS", "FPS graph", "general", ""),
         new("clock", "ساعت", "Clock", "time", ""),
         new("gametime", "مدت بازی", "Game time", "time", ""),
@@ -177,15 +177,15 @@ public static class OverlayMetrics
     private static string N(double value, int decimals = 0) => value.ToString("F" + decimals, CultureInfo.InvariantCulture);
 
     /// <summary>Turns a sample into the lines the user chose. Every ticked item stays on the list for as long as it is
-    /// ticked; a reading that is missing or zero for a moment shows as "—" instead of making the line jump away.</summary>
-    public static List<MetricView> Build(TelemetrySample s, IEnumerable<string> keys)
+    /// ticked; a reading that is missing or invalid shows as "—" (a valid zero remains zero) instead of making the line jump away.</summary>
+    public static List<MetricView> Build(TelemetrySample s, IEnumerable<string> keys, long? now = null)
     {
         var result = new List<MetricView>();
         foreach (var key in keys)
         {
             var def = Find(key);
             if (def is null) continue;
-            var view = One(def, s);
+            var view = One(def, s, s.IsFresh(now ?? Environment.TickCount64));
             if (view is null) continue;
             result.Add(view);
         }
@@ -209,22 +209,32 @@ public static class OverlayMetrics
         _ => key.ToUpperInvariant(),
     };
 
-    private static MetricView? One(MetricDef def, TelemetrySample s)
+    private static MetricView? One(MetricDef def, TelemetrySample s, bool fresh)
     {
-        MetricView Make(double? value, int decimals = 0, double? max = null, string? text = null)
+        MetricView Missing() => new(def.Key, Abbrev(def.Key), def.Key == "ping" ? "–" : "—", def.Unit, null, 0);
+        MetricView Make(double? value, int decimals = 0, double? max = null, string? unit = null)
         {
-            if (value is null) return new MetricView(def.Key, Abbrev(def.Key), "—", def.Unit, null, 0);
-            var shown = text ?? N(value.Value, decimals);
-            return new MetricView(def.Key, Abbrev(def.Key), shown, def.Unit, max is { } m && m > 0 ? Math.Clamp(value.Value / m, 0, 1) : null, Level(def.Key, value.Value));
+            if (value is not double v || !double.IsFinite(v)) return Missing();
+            return new MetricView(def.Key, Abbrev(def.Key), N(v, decimals), unit ?? def.Unit,
+                max is { } m && double.IsFinite(m) && m > 0 ? Math.Clamp(v / m, 0, 1) : null, Level(def.Key, v));
         }
 
         MetricView Speed(double mbps)
         {
+            if (!s.NetworkRatesAvailable || !double.IsFinite(mbps) || mbps < 0) return Missing();
             var (shown, unit) = SpeedUnit.Of(mbps);
             return new MetricView(def.Key, Abbrev(def.Key), N(shown, shown >= 10 ? 0 : 1), unit, Math.Clamp(mbps / 100, 0, 1), Level(def.Key, mbps));
         }
 
-        var g = s.Gpu;
+        // Ping is fetched separately at draw time and the clock is local. All other numbers belong to the sample.
+        if (!fresh && def.Key is not ("ping" or "clock" or "fpsgraph")) return Missing();
+        var g = TelemetryValidity.Clean(s.Gpu);
+        var ramValid = double.IsFinite(s.RamTotalGb) && s.RamTotalGb > 0 &&
+            TelemetryValidity.Range(s.RamUsedGb, 0, s.RamTotalGb).HasValue;
+        string gpuWattsUnit = g.PowerSource switch
+        {
+            EnergySource.Board => "W board", EnergySource.Asic => "W chip", EnergySource.Driver => "W driver", _ => "W"
+        };
         return def.Key switch
         {
             "fps" => Make(s.Fps > 0 ? s.Fps : null, 0, 240),
@@ -237,7 +247,7 @@ public static class OverlayMetrics
             "memtemp" => Make(g.MemTempC, 0, 110),
             "gpuclock" => Make(g.CoreMHz, 0, 3500),
             "memclock" => Make(g.MemMHz, 0, 3000),
-            "gpupower" => Make(g.PowerW, 0, 400),
+            "gpupower" => Make(g.PowerW, 0, 400, gpuWattsUnit),
             "gpuvolt" => Make(g.VoltageMv, 0, 1300),
             "gpufanrpm" => Make(g.FanRpm, 0, 4000),
             "gpufan" => Make(g.FanPercent, 0, 100),
@@ -245,20 +255,27 @@ public static class OverlayMetrics
                 ? new MetricView("vram", Abbrev(def.Key), N(used / 1024, 1), g.VramTotalMb is { } t ? $"/ {N(t / 1024, 0)} GB" : "GB",
                     s.VramPercent / 100, Level("vram", s.VramPercent ?? 0))
                 : new MetricView("vram", Abbrev(def.Key), "—", def.Unit, null, 0),
-            "cpu" => Make(s.CpuLoad, 0, 100),
-            "cputemp" => Make(s.CpuTempC, 0, 110),
-            "cpuwatts" => Make(s.CpuWatts, 0, 250),
-            "cpufreq" => Make(s.CpuMHz, 0, 6000),
-            "cpufan" => Make(s.CpuFanPercent, 0, 100),
-            "cpufanrpm" => Make(s.CpuFanRpm, 0, 4000),
-                "ramused" => Make(s.RamUsedGb > 0 ? s.RamUsedGb : null, 1, s.RamTotalGb),
+            "cpu" => Make(s.CpuLoadAvailable ? TelemetryValidity.Range(s.CpuLoad, 0, 100) : null, 0, 100),
+            "cputemp" => Make(TelemetryValidity.Range(s.CpuTempC, 1, 150), 0, 110),
+            "cpuwatts" => Make(TelemetryValidity.Range(s.CpuWatts, 0, 999.999), 0, 250),
+            "cpufreq" => Make(TelemetryValidity.Range(s.CpuMHz, 100, 10000), 0, 6000),
+            "cpufan" => Make(TelemetryValidity.Range(s.CpuFanPercent, 0, 100), 0, 100),
+            "cpufanrpm" => Make(TelemetryValidity.Range(s.CpuFanRpm, 0, 20000), 0, 4000),
+            "ramused" => Make(ramValid ? s.RamUsedGb : null, 1, s.RamTotalGb),
             "fpsgraph" => new MetricView("fpsgraph", Abbrev(def.Key), "graph", "", null, 0),
-            "ram" => Make(s.RamPercent, 0, 100),
+            "ram" => Make(ramValid ? TelemetryValidity.Range(s.RamPercent, 0, 100) : null, 0, 100),
             "systemp" or "sockettemp" or "vrmtemp" or "pchtemp" or "pumprpm" or "sysfanrpm" or "vcore" or "v12"
-                => Make(s.Board is { } b && b.TryGetValue(def.Key, out var bv) ? bv : null, def.Key is "vcore" or "v12" ? 2 : 0,
+                => Make(s.Board is { } b && b.TryGetValue(def.Key, out var bv)
+                    ? def.Key switch
+                    {
+                        "vcore" => TelemetryValidity.Range(bv, 0.001, 3),
+                        "v12" => TelemetryValidity.Range(bv, 0.001, 15),
+                        "pumprpm" or "sysfanrpm" => TelemetryValidity.Range(bv, 0, 20000),
+                        _ => TelemetryValidity.Range(bv, 1, 150)
+                    } : null, def.Key is "vcore" or "v12" ? 2 : 0,
                     def.Key switch { "pumprpm" or "sysfanrpm" => 4000, "vcore" => 1.8, "v12" => 13, _ => 110 }),
             "ping" => s.PingMs is >= 0 and <= 1500 ? Make(s.PingMs, 0, 200)
-                : new MetricView("ping", Abbrev("ping"), "–", "", null, 0),
+                : Missing(),
             "down" => Speed(s.DownMbps),
             "up" => Speed(s.UpMbps),
             "clock" => new MetricView("clock", Abbrev(def.Key), s.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture), "", null, 0),
@@ -277,6 +294,8 @@ public static class OverlayMetrics
         {
             Time = now,
             CpuLoad = 38 + 6 * wobble,
+            CpuLoadAvailable = true,
+            NetworkRatesAvailable = true,
             CpuTempC = 58,
             CpuWatts = 74,
             CpuMHz = 4900,
@@ -290,7 +309,7 @@ public static class OverlayMetrics
             Gpu = new GpuReading
             {
                 Name = "AMD Radeon RX 6900 XT", Vendor = "AMD", TempC = 67 + 3 * wobble, HotspotC = 84, MemTempC = 72, CoreMHz = 2310, MemMHz = 2000,
-                FanPercent = 46, FanRpm = 1650, VoltageMv = 1010, PowerW = 212, LoadPercent = 96, VramUsedMb = 9400, VramTotalMb = 16368,
+                FanPercent = 46, FanRpm = 1650, VoltageMv = 1010, PowerW = 212, PowerSource = EnergySource.Board, LoadPercent = 96, VramUsedMb = 9400, VramTotalMb = 16368,
             },
             Fps = 164 + 8 * wobble,
             Low1Fps = 121,

@@ -381,6 +381,8 @@ public static class CommandParser
     {
         var english = BidarJokes.IsEnglish(text);
         using var _ = L.Scope(english);
+        if (SupportOwnerCommand.Matches(text))
+            return new(CommandStatus.Ready, new AssistantCommand { Intent = CommandIntent.Info, Value = SupportOwnerCommand.Kind, ChatEnglish = english }, [], "", 1);
         if (text is not null && Calc.Match(text) is { Success: true } calc && Hub.CalcText(calc.Groups["e"].Value) is not null)
             return new(CommandStatus.Ready, new AssistantCommand { Intent = CommandIntent.Info, Value = "calc:" + calc.Groups["e"].Value.Trim(), ChatEnglish = english }, [], "", 1);
         if (AdminKey.Parse(text) is { } admin)

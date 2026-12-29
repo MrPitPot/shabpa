@@ -16,6 +16,7 @@ public class SettingsBackupTests
         state.Settings.BotSecretProtected = "SECRET-PROTECTED-VALUE";
         state.Settings.Support.DeviceId = new string('a', 32);
         state.Settings.Support.AdminKeyProtected = "ADMIN-KEY-PROTECTED";
+        state.Settings.Support.AdminEndpoint = "https://owner-binding.example";
         state.Settings.WindowPlacement = "10,10,900,700,0";
         state.Settings.Comfort.DimLevel = 0.6;
         var night = new WorkProfile { Name = "Night", Actions = [new ProfileAction { Kind = ActionKinds.Volume, Value = 20 }] };
@@ -33,6 +34,7 @@ public class SettingsBackupTests
         var json = SettingsBackup.Export(Sample(), includeProfiles: true, includeTasks: false, DateTime.Now);
         Assert.DoesNotContain("SECRET-PROTECTED-VALUE", json);
         Assert.DoesNotContain("ADMIN-KEY-PROTECTED", json);
+        Assert.DoesNotContain("https://owner-binding.example", json);
         Assert.DoesNotContain("device-123", json);
         Assert.DoesNotContain(new string('a', 32), json);
         Assert.DoesNotContain("10,10,900,700", json);
@@ -58,6 +60,7 @@ public class SettingsBackupTests
         target.Settings.BotDeviceId = "mine";
         target.Settings.BotSecretProtected = "MY-SECRET";
         target.Settings.Support.AdminKeyProtected = "MY-ADMIN";
+        target.Settings.Support.AdminEndpoint = "https://my-owner-binding.example";
         target.Settings.WindowPlacement = "1,2,3,4,0";
 
         var pack = SettingsBackup.Read(json)!;
@@ -67,6 +70,7 @@ public class SettingsBackupTests
         Assert.Equal("mine", target.Settings.BotDeviceId);
         Assert.Equal("MY-SECRET", target.Settings.BotSecretProtected);
         Assert.Equal("MY-ADMIN", target.Settings.Support.AdminKeyProtected);
+        Assert.Equal("https://my-owner-binding.example", target.Settings.Support.AdminEndpoint);
         Assert.Equal("1,2,3,4,0", target.Settings.WindowPlacement);
         Assert.Equal(2, summary.Profiles);
         Assert.Equal(1, summary.Tasks);

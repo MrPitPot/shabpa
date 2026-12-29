@@ -1,0 +1,146 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Isolated recovery-only styles. No ordinary Theme.xaml, artwork, effects, animation or attached behavior. -->
+    <FontFamily x:Key="RecoveryFont">/Shabpa;component/Fonts/#Vazirmatn, Segoe UI</FontFamily>
+
+    <Style x:Key="RecoveryText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource RecoveryFont}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RecoveryTextBrush}"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="RecoveryTitle" TargetType="TextBlock" BasedOn="{StaticResource RecoveryText}">
+        <Setter Property="FontSize" Value="25"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style x:Key="RecoveryHeading" TargetType="TextBlock" BasedOn="{StaticResource RecoveryText}">
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style x:Key="RecoveryBody" TargetType="TextBlock" BasedOn="{StaticResource RecoveryText}">
+        <Setter Property="Foreground" Value="{DynamicResource RecoveryMuted}"/>
+        <Setter Property="LineHeight" Value="23"/>
+    </Style>
+    <Style x:Key="RecoveryLabel" TargetType="TextBlock" BasedOn="{StaticResource RecoveryBody}">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="LineHeight" Value="20"/>
+    </Style>
+    <Style x:Key="RecoveryMetric" TargetType="TextBlock" BasedOn="{StaticResource RecoveryText}">
+        <Setter Property="FontSize" Value="21"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style x:Key="RecoveryCard" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource RecoveryPanel}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RecoveryLine}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="18"/>
+        <Setter Property="Padding" Value="16"/>
+    </Style>
+    <Style x:Key="RecoveryMetricCard" TargetType="Border" BasedOn="{StaticResource RecoveryCard}">
+        <Setter Property="Background" Value="{DynamicResource RecoveryPanel2}"/>
+        <Setter Property="CornerRadius" Value="13"/>
+        <Setter Property="Padding" Value="11,9"/>
+    </Style>
+    <Style x:Key="RecoveryPill" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource RecoveryAccentSoft}"/>
+        <Setter Property="CornerRadius" Value="11"/>
+        <Setter Property="Padding" Value="11,5"/>
+    </Style>
+
+    <ControlTemplate x:Key="RecoveryButtonTemplate" TargetType="Button">
+        <Grid>
+            <Border x:Name="Face" CornerRadius="12" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+            <Border x:Name="HoverMask" CornerRadius="12" Background="{DynamicResource RecoveryHover}" Opacity="0" IsHitTestVisible="False"/>
+            <Border x:Name="FocusRing" CornerRadius="12" BorderBrush="{TemplateBinding Foreground}" BorderThickness="2"
+                    Opacity="0" IsHitTestVisible="False"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              RecognizesAccessKey="True"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HoverMask" Property="Opacity" Value="1"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="HoverMask" Property="Opacity" Value="0.7"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FocusRing" Property="Opacity" Value="1"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style x:Key="RecoveryButton" TargetType="Button">
+        <Setter Property="Template" Value="{StaticResource RecoveryButtonTemplate}"/>
+        <Setter Property="Background" Value="{DynamicResource RecoveryPanel2}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RecoveryTextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RecoveryLine}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="{StaticResource RecoveryFont}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="MinHeight" Value="42"/>
+        <Setter Property="Padding" Value="16,8"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    </Style>
+    <Style x:Key="RecoveryPrimaryButton" TargetType="Button" BasedOn="{StaticResource RecoveryButton}">
+        <Setter Property="Background" Value="{DynamicResource RecoveryAccentGradient}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RecoveryOnAccent}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <Style x:Key="RecoveryReport" TargetType="TextBox">
+        <Setter Property="FontFamily" Value="{StaticResource RecoveryFont}"/>
+        <Setter Property="Foreground" Value="{DynamicResource RecoveryTextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource RecoveryField}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource RecoveryLine}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource RecoveryTextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource RecoveryAccent}"/>
+        <Setter Property="SelectionOpacity" Value="0.4"/>
+        <Setter Property="Padding" Value="13,10"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Grid>
+                        <Border x:Name="ReportFace" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14"/>
+                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"/>
+                        <Border x:Name="ReportFocus" CornerRadius="14" BorderBrush="{DynamicResource RecoveryAccent}"
+                                BorderThickness="1.5" Opacity="0" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ReportFocus" Property="Opacity" Value="1"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Same slim, rounded scroll grip as Shabpa, without animation. Only the recovery window merges this resource. -->
+    <Style x:Key="RecoveryScrollThumb" TargetType="Thumb">
+        <Setter Property="Template">
+            <Setter.Value><ControlTemplate TargetType="Thumb">
+                <Border Background="{DynamicResource RecoveryScrollBrush}" CornerRadius="4" Margin="2" MinHeight="24" MinWidth="6"/>
+            </ControlTemplate></Setter.Value>
+        </Setter>
+    </Style>
+    <ControlTemplate x:Key="RecoveryVScroll" TargetType="ScrollBar">
+        <Grid Background="Transparent">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                <Track.Thumb><Thumb Style="{StaticResource RecoveryScrollThumb}"/></Track.Thumb>
+            </Track>
+        </Grid>
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Width" Value="11"/>
+        <Setter Property="MinWidth" Value="11"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template" Value="{StaticResource RecoveryVScroll}"/>
+        <Style.Triggers><Trigger Property="Orientation" Value="Horizontal"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+    </Style>
+</ResourceDictionary>

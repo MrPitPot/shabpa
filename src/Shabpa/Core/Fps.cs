@@ -13,20 +13,26 @@ public sealed record FrameStats(double Fps, double AverageFrameMs, double WorstF
     {
         if (presentTimesMs.Count < 2) return None;
         var gaps = new List<double>(presentTimesMs.Count - 1);
-        for (var i = 1; i < presentTimesMs.Count; i++)
+        double? previous = null;
+        foreach (var t in presentTimesMs)
         {
-            var gap = presentTimesMs[i] - presentTimesMs[i - 1];
-            if (gap > 0) gaps.Add(gap);
+            if (!double.IsFinite(t)) continue;
+            if (previous is double prev)
+            {
+                if (t <= prev) continue;
+                var gap = t - prev;
+                if (double.IsFinite(gap)) gaps.Add(gap);
+            }
+            previous = t;
         }
         if (gaps.Count == 0) return None;
 
-        var span = presentTimesMs[^1] - presentTimesMs[0];
-        var average = span / gaps.Count;
-        var sorted = gaps.Order().ToList();
-        var worst = sorted[^1];
-        // The frame time that 99 % of frames beat; its reciprocal is the 1 % low.
-        var p99 = sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(sorted.Count * 0.99) - 1)];
-        return new FrameStats(1000.0 / average, average, worst, 1000.0 / p99, gaps.Count + 1);
+        var average = gaps.Average();
+        var sorted = gaps.OrderDescending().ToArray();
+        // 1% low = reciprocal of mean frame time among the slowest 1%. A smaller sample has no full percentile.
+        var low = gaps.Count >= 100 ? 1000.0 / sorted.Take((int)Math.Ceiling(gaps.Count * 0.01)).Average() : 0;
+        var fps = 1000.0 / average;
+        return double.IsFinite(fps) && double.IsFinite(low) ? new FrameStats(fps, average, sorted[0], low, gaps.Count + 1) : None;
     }
 }
 
@@ -158,7 +164,7 @@ internal sealed class PresentTracks
             int address => unchecked((uint)address),
             _ => 0UL,
         };
-        if (chain == 0) return;
+        if (chain == 0 || !double.IsFinite(timeMs)) return;
         if (dxgi)
         {
             // DXGI_PRESENT_TEST only probes whether a present would succeed.
@@ -172,6 +178,7 @@ internal sealed class PresentTracks
             if (!_tracks.TryGetValue(key, out var track)) _tracks[key] = track = new Track();
             var now = Environment.TickCount64;
             if (now - track.LastSeen > Stale.TotalMilliseconds) track.Times.Clear();
+            if (track.Times.Count > 0 && timeMs <= track.Times.Last()) return;
             track.Times.Enqueue(timeMs);
             while (track.Times.Count > KeepFrames) track.Times.Dequeue();
             track.LastSeen = now;

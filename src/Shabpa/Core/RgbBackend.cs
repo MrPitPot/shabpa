@@ -83,34 +83,39 @@ public sealed class OpenRgbClient : IDisposable
     private int _serverCount = -1;
 
     /// <summary>Asks how many devices the server has and reads every one of them (they are only looked at: nothing is changed on them yet).</summary>
-    private void ReadDevices()
+    private bool ReadDevices(uint? knownCount = null, bool force = true)
     {
-        Send(0, MagicRequestControllerCount, []);
-        var count = BitConverter.ToUInt32(Receive(MagicRequestControllerCount), 0);
+        if (knownCount is null) Send(0, MagicRequestControllerCount, []);
+        var count = knownCount ?? BitConverter.ToUInt32(Receive(MagicRequestControllerCount), 0);
         var list = new List<RgbDevice>();
         for (var i = 0; i < Math.Min(count, 64u); i++)
         {
             Send((uint)i, RequestControllerData, _protocol >= 1 ? BitConverter.GetBytes(_protocol) : []);
             if (ParseController(i, Receive(RequestControllerData), _protocol) is { } device) list.Add(device);
         }
-        Devices = WithKeys(list);
+        var next = WithKeys(list);
+        var changed = force || _serverCount != count || Devices.Count != next.Count || Devices.Zip(next).Any(pair =>
+            pair.First.Key != pair.Second.Key || pair.First.Serial != pair.Second.Serial || pair.First.Location != pair.Second.Location ||
+            pair.First.Leds != pair.Second.Leds || !pair.First.Zones.SequenceEqual(pair.Second.Zones));
         _serverCount = (int)count;
+        if (!changed) return false;
         StopLanes();                                             // device numbers may have moved: every lane starts again
+        Devices = next;
         _controlledSet.Clear();
+        return true;
     }
 
     /// <summary>OpenRGB opens its port before it has finished looking for hardware, so a connection made early sees no device, or only some (memory and the motherboard come last).
     /// This asks again and reads the list anew when the number of devices changed. True when the list changed.</summary>
-    public bool Reload()
+    public bool Reload(bool inspectSameCount = false)
     {
         if (!Connected) return false;
         try
         {
             Send(0, MagicRequestControllerCount, []);
             var count = (int)BitConverter.ToUInt32(Receive(MagicRequestControllerCount), 0);
-            if (count == _serverCount) return false;
-            ReadDevices();
-            return true;
+            if (count == _serverCount && !inspectSameCount) return false;
+            return ReadDevices((uint)count, force: false);
         }
         catch (Exception ex) when (ex is SocketException or IOException or AggregateException or ObjectDisposedException or InvalidOperationException or InvalidDataException)
         {
@@ -172,6 +177,11 @@ public sealed class OpenRgbClient : IDisposable
     /// <summary>Like <see cref="Update"/>, but the frame is drawn by the lane at the moment it really goes out: <paramref name="frameAt"/> gets the device and how many seconds late
     /// that is compared with now, and shows the effect that much further on. Every device is then shown the same moment of the effect, however long it had to wait its turn.</summary>
     public bool UpdateAt(Func<RgbDevice, double, Rgb[]?> frameAt, bool force = false, bool wait = true)
+        => UpdatePrepared(d => frameAt(d, 0) is { Length: > 0 } ? late => frameAt(d, late) : null, force, wait);
+
+    /// <summary>Prepare the immutable renderer once per device, avoiding an unnecessary full frame
+    /// calculation before the lane renders the real frame. Null leaves the device untouched.</summary>
+    internal bool UpdatePrepared(Func<RgbDevice, Func<double, Rgb[]?>?> prepare, bool force = false, bool wait = true)
     {
         if (!Connected) return false;
         try
@@ -179,18 +189,21 @@ public sealed class OpenRgbClient : IDisposable
             var offered = new List<RgbLane>();
             foreach (var device in Devices)
             {
-                if (frameAt(device, 0) is not { Length: > 0 }) continue;                       // left out: never touched
+                if (prepare(device) is not { } render) continue;                       // left out: never touched
                 var lane = LaneFor(device);
                 _controlledSet.Add(device.Index);
                 var d = device;
                 var rich = RichColours;
                 lane.Offer(late =>
                 {
-                    if (frameAt(d, late) is not { Length: > 0 } frame) return null;
-                    var leds = RgbEngine.Resample(frame, d.Leds);
-                    if (rich) leds = [.. leds.Select(c => c.ForLight())];
+                    if (render(late) is not { Length: > 0 } frame) return null;
+                    var leds = frame.Length == d.Leds ? frame : RgbEngine.Resample(frame, d.Leds);
                     var colours = new byte[leds.Length * 3];
-                    for (var i = 0; i < leds.Length; i++) { colours[i * 3] = leds[i].R; colours[i * 3 + 1] = leds[i].G; colours[i * 3 + 2] = leds[i].B; }
+                    for (var i = 0; i < leds.Length; i++)
+                    {
+                        var c = rich ? leds[i].ForLight() : leds[i];
+                        colours[i * 3] = c.R; colours[i * 3 + 1] = c.G; colours[i * 3 + 2] = c.B;
+                    }
                     return colours;
                 }, force, MinIntervalMs(device, Smooth));
                 offered.Add(lane);
@@ -257,7 +270,9 @@ public sealed class OpenRgbClient : IDisposable
             if (at < 0) return false;
             list[at] = fresh;
             Devices = WithKeys(list);
-            if (_controlledSet.Contains(deviceIndex)) Send((uint)deviceIndex, SetCustomMode, []);
+            // Drop an old queued payload with the previous LED count before drawing again.
+            if (_lanes.Remove(deviceIndex, out var previous)) previous.Dispose();
+            _controlledSet.Remove(deviceIndex);
             return true;
         }
         catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException or InvalidDataException)

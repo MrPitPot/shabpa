@@ -39,7 +39,7 @@ public partial class MainWindow : Window
 
     /// <summary>Every screen worth a screenshot, including the tabs inside «کنترل سیستم».</summary>
     public IEnumerable<string> CaptureKeys =>
-        ["home", .. SystemPage.TabKeys.Select(t => $"system:{t}"), .. NetworkPage.TabKeys.Select(t => $"ping:{t}"), "gaming", "playtime", "playtime:eldenring", "weather", "dns", "download", "rgb", "comfort", "rewards", "tasks", .. TasksPage.TabKeys.Select(t => $"tasks:{t}"), "files", .. FilesPage.TabKeys.Select(t => $"files:{t}"), "health", .. HealthPage.TabKeys.Select(t => $"health:{t}"), "profiles", .. ProfilesPage.TabKeys.Select(t => $"profiles:{t}"), "mic", "support", "donate", "update", "settings", "kit"];
+        ["home", .. SystemPage.TabKeys.Select(t => $"system:{t}"), .. NetworkPage.TabKeys.Select(t => $"ping:{t}"), "gaming", "playtime", "playtime:eldenring", "weather", "dns", "download", "rgb", "comfort", "rewards", "tasks", .. TasksPage.TabKeys.Select(t => $"tasks:{t}"), "files", .. FilesPage.TabKeys.Select(t => $"files:{t}"), "health", .. HealthPage.TabKeys.Select(t => $"health:{t}"), .. DiagnosticsPage.TabKeys.Select(t => $"health:diagnostics:{t}"), "profiles", .. ProfilesPage.TabKeys.Select(t => $"profiles:{t}"), "mic", "support", "donate", "update", "settings", "kit"];
 
     public FrameworkElement CaptureRoot => Root;
 
@@ -141,14 +141,25 @@ public partial class MainWindow : Window
             _release.Stop();
             if (Shown || !hub.Settings.LowMemory) return;
             foreach (var key in _built.Keys.ToList())
-                if (!ReferenceEquals(_built[key], _current) && !KeepBuilt.Contains(key)) _built.Remove(key);
-            _ = Task.Run(MemoryCleaner.ReleaseOwn);
+                if (!ReferenceEquals(_built[key], _current) && !KeepBuilt.Contains(key))
+                {
+                    _built.Remove(key);
+                    _leftAt.Remove(key);
+                }
+            // Eliminate references to obsolete decoded images. Let ordinary GC reclaim these
+            // rather than forcing stop-the-world collection or trimming hot game/overlay pages.
+            ThemeScene.TrimArtworkCache();
         };
         if (hub.Settings.LowMemory) _release.Start(); // can start hidden in the tray
 
         var version = Updater.Current;
         var shown = version.Revision > 0 ? version.ToString(4) : version.Build == 0 ? version.ToString(2) : version.ToString(3);
         VersionText.Text = L.T($"ساخته‌ی PitPot Studio · نسخه‌ی {Fa.Digits(shown).Replace('.', '٫')}", $"Made by PitPot Studio · v{shown}");
+#if SHABPA_PRIVATE_NORMAL
+        VersionText.Text += L.T(" · آزمایشی", " · Experimental");
+        Title += L.T(" · آزمایشی", " · Experimental");
+#endif
+        if (PrivateQa.Enabled) { VersionText.Text += L.T(" · آزمایشی", " · Private QA"); Title += L.T(" · آزمایشی خصوصی", " · Private QA"); }
 
         RestorePlacement();
         PreviewKeyDown += OnShortcut;
@@ -288,6 +299,7 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        InitPrintScreenFallback();
         Ui.Chrome(this);
         // the window frame is rebuilt once the custom title bar takes over: ask for the rounded corners again when the window is up (Windows 11)
         Loaded += (_, _) => { if (Ui.RoundedCornersSupported()) Ui.Chrome(this); };
@@ -388,18 +400,23 @@ public partial class MainWindow : Window
     private void TrimPages()
     {
         var now = DateTime.UtcNow;
-        var recent = _leftAt.OrderByDescending(x => x.Value).Take(2).Select(x => x.Key).ToHashSet();
+        var lowMemory = Hub.I.Settings.LowMemory;
+        var recent = lowMemory ? null : _leftAt.OrderByDescending(x => x.Value).Take(2).Select(x => x.Key).ToHashSet();
+        var grace = TimeSpan.FromSeconds(lowMemory ? 10 : 90);
         foreach (var (key, page) in _built.ToList())
         {
-            if (ReferenceEquals(page, _current) || KeepBuilt.Contains(key) || recent.Contains(key)) continue;
-            if (_leftAt.TryGetValue(key, out var at) && now - at < TimeSpan.FromSeconds(90)) continue;
+            if (ReferenceEquals(page, _current) || KeepBuilt.Contains(key) || recent?.Contains(key) == true) continue;
+            if (_leftAt.TryGetValue(key, out var at) && now - at < grace) continue;
             _built.Remove(key);
             _leftAt.Remove(key);
         }
     }
 
     /// <summary>The page keys in the order of the list, without the tabs switched off (Ctrl+1 is the first tab that is there).</summary>
-    private IEnumerable<string> ShownKeys() => _pages.Keys.Where(k => !Hub.I.TabOff(k));
+    internal IEnumerable<string> ShownKeys() => NavPanel.Children.OfType<RadioButton>()
+        .Where(nav => nav.Visibility == Visibility.Visible)
+        .Select(nav => _pages.First(p => ReferenceEquals(p.Value.nav, nav)).Key)
+        .Where(key => !Hub.I.TabOff(key));
 
     /// <summary>The tabs switched off in Settings leave the list (and their pages are let go); a heading with nothing under it goes too. If the open page was switched off, Home opens.</summary>
     private void ApplyTabs()
@@ -472,8 +489,7 @@ public partial class MainWindow : Window
         if (!_pages.TryGetValue(parts[0], out var entry)) return;
         if (Hub.I.TabOff(parts[0])) return;                    // switched off in Settings
         var page = Page(parts[0]);
-        if (parts.Length > 1 && page is SystemPage system) system.Select(parts[1]);
-        if (parts.Length > 1 && page is TabsPage tabs) tabs.Select(parts[1]);
+        if (parts.Length > 1 && page is TabsPage tabs) tabs.SelectPath(parts.Skip(1));
         if (page is GameLogPage log) log.Open(parts.Length > 1 ? parts[1] : null);
         if (entry.nav.IsChecked != true)
         {

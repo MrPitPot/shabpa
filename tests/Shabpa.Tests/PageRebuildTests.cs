@@ -21,6 +21,8 @@ public class PageRebuildTests
         ("mic", () => new MicrophonePage()), ("weather", () => new WeatherPage()), ("support", () => new SupportPage()), ("donate", () => new DonatePage()), ("update", () => new UpdatePage()),
         ("settings", () => new SettingsPage()), ("kit", () => new KitPage()), ("rewards", () => new RewardsPage()),
         // leaves that sit inside the tab pages above, built on their own as well
+        ("diagnostics", () => new DiagnosticsPage()), ("game-diagnostics", () => new GameDiagnosticsPage()),
+        ("disk-diagnostics", () => new DiskDiagnosticsPage()), ("connection-diagnostics", () => new ConnectionDiagnosticsPage()),
         ("security", () => new SecurityPage()), ("health-overview", () => new HealthOverviewPage()), ("health-report", () => new HealthReportPage()),
         ("energy", () => new EnergyPage()), ("history", () => new HistoryPage()), ("memory", () => new MemoryPage()), ("power", () => new PowerPage()),
         ("remote", () => new RemotePage()), ("rules", () => new RulesPage()), ("wake", () => new WakePage()), ("usage", () => new UsagePage()),
@@ -93,6 +95,32 @@ public class PageRebuildTests
             var combined = Assert.IsType<StackedPage>(host.Content);
             var parts = Assert.IsType<StackPanel>(combined.Content).Children.OfType<PageBase>();
             Assert.Equal([first, second], parts.Select(part => part.GetType()));
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Diagnostic_routes_select_native_pages_in_both_languages(bool english)
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+            var old = L.En;
+            try
+            {
+                L.En = english;
+                Check(new HealthPage(), "diagnostics", typeof(DiagnosticsPage));
+                Check(new NetworkPage(), "diagnostics", typeof(ConnectionDiagnosticsPage));
+                Check(new FilesPage(), "activity", typeof(DiskDiagnosticsPage));
+            }
+            finally { L.En = old; }
+        });
+        static void Check(TabsPage page, string key, Type expected)
+        {
+            page.Select(key);
+            var layout = Assert.IsType<StackPanel>(page.Content);
+            Assert.IsType(expected, Assert.Single(layout.Children.OfType<ContentControl>()).Content);
         }
     }
 

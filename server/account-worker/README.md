@@ -1,31 +1,38 @@
-# Shabpa account server (optional)
+# Shabpa optional progress account (not enabled in bundled app)
 
-A small Cloudflare Worker for the **optional** account: the person logs in with Telegram and their progress (feathers, medals, counters)
-is kept in the cloud, so a Windows reinstall or a new PC does not wipe it. The app works completely without it; nobody is forced to sign up.
+Telegram remote-control pairing is not cloud backup. This separate account service
+authenticates a Telegram user and saves only level XP, known non-personal medal dates,
+best streak, tour completion, and recognized claim markers. It does **not** back up or
+authorize spendable feathers, purchases, wardrobe, names, birthday, game time, file
+paths, network usage, or settings. Local protected backups remain necessary.
+Existing client-submitted v1 snapshots are not authoritative evidence of funds.
 
-The free plan is enough. You need a **custom domain** (workers.dev is filtered in Iran), the same one planned for the shared bot relay.
+## Deployment prerequisites (not performed by this change)
 
-## Set up
-1. `npm i -g wrangler` and `wrangler login`
-2. `wrangler kv namespace create ACCOUNTS`, paste the id into `wrangler.toml`
-3. Secrets (never commit, never paste in chat):
-   - `wrangler secret put TELEGRAM_BOT_TOKEN` (the bot's token from BotFather)
-   - `wrangler secret put WEBHOOK_SECRET` (a long random string)
-   - `wrangler secret put PEPPER` (another long random string; changing it later detaches every account)
-4. `wrangler deploy`, then add your custom domain to the worker.
-5. Tell Telegram where to send messages: open `https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://YOUR-DOMAIN/telegram/<WEBHOOK_SECRET>`
-   (if the same bot is also used for the relay, route both from one worker instead).
-6. Put the domain in `AccountService.DefaultServer` (src/Shabpa/Core/Account.cs). Until then the app hides the whole feature.
+1. Provision/configure the existing ACCOUNTS KV namespace and a D1 database bound as
+   PROGRESS. Apply `schema.sql` using the approved deployment process.
+2. Use the already authorized Telegram bot integration and existing private
+   TELEGRAM_BOT_TOKEN, WEBHOOK_SECRET and PEPPER configuration. Never rotate PEPPER
+   casually, since this changes every opaque account identity. If the bot has an
+   active relay, integrate routing with that relay; do not replace its webhook.
+3. Deploy to the approved TLS origin. Confirm account isolation, authentication,
+   revocation and backup restore against a controlled test account.
+4. Only then set `AccountService.DefaultServer` to that exact verified HTTPS origin.
+   The application explicitly reports backup unavailable until configured.
 
-## How it works
-- `POST /v1/login/start` returns a one-time code and a `t.me` link. The app opens the link; in Telegram the person presses Start.
-- Telegram calls the webhook (the secret is in the path), the worker links the code to an opaque id: an HMAC of the Telegram id with `PEPPER`, so the stored data does not list Telegram ids.
-- The app polls `GET /v1/login/poll`, gets a random token once, and keeps it protected with Windows DPAPI. Only a hash of the token is stored here.
-- `GET/PUT /v1/save` reads and writes one file (at most 64 KB) with a revision number. A write with an old revision gets `409` with the current file, so two PCs never overwrite each other silently; the app merges and retries.
-- `POST /v1/logout` removes one token. `DELETE /v1/account` removes the save, every token and the id.
+## API
+/v1 login/start, login/poll, logout and account deletion retain their authenticated
+contract. /v2/progress uses schema=2, the authenticated account ID, D1 revision, and
+strictly allowlisted progress. GET must succeed before PUT. D1 conditional updates
+atomically detect conflicts; the client retries with monotonic metadata merge.
+Legacy /v1/save reads stay available to authenticated old clients; writes return 426
+to avoid old versions corrupting historical snapshots. Legacy data stays separate
+and is projected into recognized metadata on first v2 restore.
 
-## What is stored
-The opaque id, hashed tokens and the progress file. No name, no username, no paths, no usage history, no settings.
-It is protected in transit by TLS and at rest by Cloudflare; it is **not** end-to-end encrypted (so a lost password cannot lock you out), which is fine because it only holds game-like progress.
+The response explicitly says walletStatus=unavailable. A separate authenticated,
+transactional server ledger is required for authoritative feathers and purchases;
+they must not be reconstructed from arbitrary client claims. A successful progress
+sync is not proof that such a ledger exists. No production server configuration
+or secret is included here.
 
-Test the logic locally with `node test.mjs`.
+Run the fake-server regression checks with `node test.mjs`.

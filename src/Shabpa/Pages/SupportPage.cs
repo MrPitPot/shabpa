@@ -24,7 +24,9 @@ public sealed class SupportPage : PageBase
     private string _mineFilterKey = "all", _allFilterKey = "all";
     private List<TicketInfo> _allTickets = [];
     private readonly PasswordBox _adminKey = new();
-    private bool _busy;
+    private bool _busy, _ownerRequested, _adminBusy;
+    private long _nextOwnerCheck;
+    private const int OwnerCheckMs = 30_000;
 
     // layout: ticket form and "my tickets" side by side, the owner card under them (one column when the window is narrow)
     private readonly Grid _root = new() { Margin = new Thickness(-8, 0, -8, 0) };
@@ -106,6 +108,19 @@ public sealed class SupportPage : PageBase
         var refresh = new Button { Style = St("Btn"), Content = L.T("به‌روزرسانی", "Refresh"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
         refresh.Click += async (_, _) => await RefreshMineAsync();
         mine.Children.Add(refresh);
+        var ownerAccess = new Button
+        {
+            Style = St("Btn"), Content = L.T("ورود مدیر پشتیبانی", "Support administrator sign-in"),
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0),
+        };
+        ownerAccess.Click += (_, _) =>
+        {
+            _ownerRequested = true;
+            _adminCard.Visibility = Visibility.Visible;
+            _adminCard.BringIntoView();
+            _adminKey.Focus();
+        };
+        mine.Children.Add(ownerAccess);
         _mineFilter.Margin = new Thickness(0, 12, 0, 2);
         mine.Children.Add(_mineFilter);
         mine.Children.Add(_mine);
@@ -118,6 +133,7 @@ public sealed class SupportPage : PageBase
                 "If you own the project, enter the admin key to see and answer every ticket. The key is kept only on this PC, encrypted."));
         _adminKey.Style = St("InputPass");
         _adminKey.Width = 360;
+        _adminKey.MaxLength = 256;
         _adminKey.HorizontalAlignment = HorizontalAlignment.Left;
         _adminKey.Margin = new Thickness(0, 12, 0, 0);
         _adminKey.FlowDirection = FlowDirection.LeftToRight;
@@ -136,6 +152,9 @@ public sealed class SupportPage : PageBase
         issues.Click += (_, _) => OpenUrl(RepoIssue.IssuesUrl);
         row.Children.Add(save);
         row.Children.Add(forget);
+        var checkTickets = new Button { Style = St("Btn"), Content = L.T("به‌روزرسانی تیکت‌های مدیر", "Refresh owner tickets"), Margin = new Thickness(0, 0, 8, 0) };
+        checkTickets.Click += async (_, _) => await RefreshAllAsync();
+        row.Children.Add(checkTickets);
         row.Children.Add(issues);
         adminBody.Children.Add(row);
         _adminNote.Style = St("Label");
@@ -147,7 +166,9 @@ public sealed class SupportPage : PageBase
         adminBody.Children.Add(_all);
         FilterChips(_allFilter, _allFilterKey, v => { _allFilterKey = v; ShowAll(); });
         _adminCard = admin;
-        _adminCard.Visibility = OwnerVisible(Client.IsAdmin, Environment.GetEnvironmentVariable("SHABPA_OWNER")) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOwnerVisibility();
+        While<Action>(h => Client.OwnerAccessChanged += h, h => Client.OwnerAccessChanged -= h, OwnerAccessChanged);
+        Unloaded += (_, _) => { _adminKey.Clear(); ClearOwnerTickets(); _nextOwnerCheck = 0; };
 
         foreach (var block in new[] { _ticketCard, _mineCard, _adminCard })
         {
@@ -213,9 +234,26 @@ public sealed class SupportPage : PageBase
             : "";
     }
 
-    /// <summary>The owner card is for the project owner only: it shows on a PC that is already signed in as admin, or when
-    /// the environment variable SHABPA_OWNER=1 is set (how the owner opens it the first time). Everyone else never sees it.</summary>
-    public static bool OwnerVisible(bool signedInAsAdmin, string? ownerVariable) => signedInAsAdmin || ownerVariable == "1";
+    /// <summary>Visibility only, never authorization. The public entry button and Boofi expose the masked sign-in form;
+    /// only the server decides who can see or change tickets.</summary>
+    public static bool OwnerVisible(bool hasSavedCredential, string? ownerVariable) => hasSavedCredential || ownerVariable == "1";
+
+    private void UpdateOwnerVisibility() => _adminCard.Visibility =
+        _ownerRequested || OwnerVisible(Client.IsAdmin || Client.HasSavedAdminKey, Environment.GetEnvironmentVariable("SHABPA_OWNER"))
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ClearOwnerTickets()
+    {
+        _allTickets = [];
+        _all.Children.Clear();
+    }
+
+    private void OwnerAccessChanged()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(OwnerAccessChanged); return; }
+        if (!Client.IsAdmin) ClearOwnerTickets();
+        UpdateOwnerVisibility();
+    }
 
     public override void Refresh()    {
         var s = Hub.Settings.Support;
@@ -232,11 +270,20 @@ public sealed class SupportPage : PageBase
         UpdateViaNote();
         UpdateDiag();
         ShowMineLocal();
-        _adminNote.Text = Client.IsAdmin
-            ? L.T("وارد شدی. تیکت‌ها رو با «به‌روزرسانی» تازه کن.", "Signed in. Refresh to load tickets.")
-            : "";
-        if (Client.IsAdmin && _all.Children.Count == 0) _ = RefreshAllAsync();
+        UpdateOwnerVisibility();
+        if (!Client.IsAdmin) ClearOwnerTickets();
+        if (_adminNote.Text.Length == 0 && !Client.IsAdmin && Client.HasSavedAdminKey)
+            _adminNote.Text = L.T("اعتبار کلید باید از سرور بررسی شود.", "Waiting for server verification of the saved key.");
+        CheckOwnerTicketsWhenDue();
         if (Client.Available && Hub.State.Tickets.Count > 0) _ = RefreshMineAsync();      // opening the page sends nothing unless there is a ticket whose answer is awaited
+    }
+
+    public override void OnSecond() => CheckOwnerTicketsWhenDue();
+
+    private void CheckOwnerTicketsWhenDue()
+    {
+        if (!Hub.Demo && !Hub.DryRun && Client.HasSavedAdminKey && !_adminBusy && Environment.TickCount64 >= _nextOwnerCheck)
+            _ = RefreshAllAsync();
     }
 
     /// <summary>Sets a status line and lets it rise in, so a result does not just appear.</summary>
@@ -458,7 +505,8 @@ public sealed class SupportPage : PageBase
                 button.Click += async (_, _) =>
                 {
                     var error = await Client.ReplyAsync(id, reply.Text.Trim(), s2);
-                    _adminNote.Text = error ?? L.T("ثبت شد.", "Saved.");
+                    if (error is not null && !Client.IsAdmin) ClearOwnerTickets();
+                    Say(_adminNote, error is null ? "Green" : "Red", error ?? L.T("ثبت شد.", "Saved."));
                     if (error is null) await RefreshAllAsync();
                 };
                 bar.Children.Add(button);
@@ -483,7 +531,12 @@ public sealed class SupportPage : PageBase
                     admin ? L.T("برای همیشه از سرور پاک می‌شه و برای صاحبش هم از بین می‌ره.", "It is removed from the server for good and disappears for its sender too.")
                           : L.T("برای همیشه از سرور و از این فهرست پاک می‌شه.", "It is removed from the server and from this list for good."), L.T("حذف", "Delete"), danger: true)) return;
             var error = admin ? await Client.AdminDeleteAsync(id) : await Client.DeleteAsync(id);
-            if (error is not null) { Say(admin ? _adminNote : _sendNote, "Red", error); return; }
+            if (error is not null)
+            {
+                if (admin && !Client.IsAdmin) ClearOwnerTickets();
+                Say(admin ? _adminNote : _sendNote, "Red", error);
+                return;
+            }
             var local = Hub.State.Tickets.FirstOrDefault(r => r.Id == id);
             if (local is not null) { Hub.State.Tickets.Remove(local); Hub.Store.Save(); }
             if (admin) await RefreshAllAsync(); else await RefreshMineAsync();
@@ -496,56 +549,90 @@ public sealed class SupportPage : PageBase
 
     private async Task SaveAdminAsync()
     {
-        var s = Hub.Settings.Support;
-        var endpoint = _endpoint.Text.Trim();
-        if (endpoint.Length > 0 && !SupportClient.IsValidEndpoint(endpoint))
+        if (_adminBusy || Hub.Demo || Hub.DryRun) return;
+        var endpoint = SupportClient.CanonicalEndpoint(_endpoint.Text);
+        var password = _adminKey.Password;
+        _adminKey.Clear();
+        if (endpoint is null)
         {
-            Say(_adminNote, "Red", L.T("آدرس باید با https شروع بشه.", "The address must start with https."));
+            Say(_adminNote, "Red", L.T("آدرس معتبر https وارد کن؛ بدون نام کاربری، رمز یا پارامتر.", "Use a valid HTTPS address without credentials or extra parameters."));
             return;
         }
-        s.Endpoint = endpoint;
-        if (_adminKey.Password.Length > 0)
+        if (password.Length == 0)
         {
-            s.AdminKeyProtected = Secret.Protect(_adminKey.Password);
-            _adminKey.Clear();
+            if (endpoint != Client.Endpoint)
+            {
+                Say(_adminNote, "Gold", L.T("برای تغییر سرور باید کلید همان سرور را وارد کنی.", "Enter the owner key for the new server before switching."));
+                return;
+            }
+            await RefreshAllAsync();
+            return;
         }
-        Hub.Store.Save();
-        _adminNote.Foreground = Res("Muted");
-        Refresh();
-        await RefreshAllAsync();
+        _ownerRequested = true;
+        _adminBusy = true;
+        ClearOwnerTickets();
+        Say(_adminNote, "Muted", L.T("در حال تأیید کلید با سرور…", "Verifying the owner key with the server…"));
+        try
+        {
+            var (tickets, error) = await Client.SignInAsync(endpoint, password);
+            if (tickets is null || !Client.IsAdmin)
+            {
+                ClearOwnerTickets();
+                Say(_adminNote, "Red", error ?? L.T("ورود مدیر تأیید نشد.", "Owner sign-in was not verified."));
+                return;
+            }
+            _endpoint.Text = Hub.Settings.Support.Endpoint;
+            UpdateOwnerVisibility();
+            SetOwnerTickets(tickets);
+        }
+        finally { _adminBusy = false; _nextOwnerCheck = Environment.TickCount64 + OwnerCheckMs; }
     }
 
     private void ForgetAdmin()
     {
-        Hub.Settings.Support.AdminKeyProtected = "";
-        Hub.Store.Save();
-        _all.Children.Clear();
-        _allTickets = [];
-        _adminNote.Text = L.T("از حالت مدیر خارج شدی.", "Signed out of owner mode.");
+        _ownerRequested = true;
+        _adminKey.Clear();
+        Client.SignOut();
+        ClearOwnerTickets();
+        Say(_adminNote, "Muted", L.T("از حالت مدیر خارج شدی.", "Signed out of owner mode."));
     }
 
     private async Task RefreshAllAsync()
     {
-        if (!Client.IsAdmin || !Client.Available)
+        if (_adminBusy || Hub.Demo || Hub.DryRun) return;
+        if (!Client.HasSavedAdminKey || !Client.Available)
         {
-            Say(_adminNote, "Gold", Client.Available ? L.T("کلید مدیر وارد نشده.", "No admin key entered.") : L.T("آدرس سرور تنظیم نشده.", "The server address is not set."));
+            ClearOwnerTickets();
+            Say(_adminNote, "Gold", Client.Available ? L.T("کلید مدیر وارد نشده؛ ابتدا وارد شو.", "Enter the owner key to sign in.") : L.T("آدرس سرور تنظیم نشده.", "The server address is not set."));
             return;
         }
-        var (tickets, error) = await Client.AllAsync();
-        if (tickets is null)
+        _adminBusy = true;
+        try
         {
-            _all.Children.Clear();
-            Say(_adminNote, "Red", error ?? "");
-            return;
+            var (tickets, error) = await Client.AllAsync();
+            if (tickets is null || !Client.IsAdmin)
+            {
+                ClearOwnerTickets();
+                Say(_adminNote, "Red", error ?? L.T("ورود مدیر تأیید نشد.", "Owner sign-in was not verified."));
+                return;
+            }
+            SetOwnerTickets(tickets);
         }
+        finally { _adminBusy = false; _nextOwnerCheck = Environment.TickCount64 + OwnerCheckMs; }
+    }
+
+    private void SetOwnerTickets(List<TicketInfo> tickets)
+    {
+        if (!Client.IsAdmin || !IsLoaded) { ClearOwnerTickets(); return; }
         _allTickets = tickets;
-        Say(_adminNote, "Muted", L.T($"{Fa.Digits(tickets.Count.ToString())} تیکت", $"{tickets.Count} tickets"));
+        Say(_adminNote, "Green", L.T($"ورود مدیر تأیید شد · {Fa.Digits(tickets.Count.ToString())} تیکت", $"Owner verified · {tickets.Count} tickets"));
         ShowAll();
     }
 
     private void ShowAll()
     {
         _all.Children.Clear();
+        if (!Client.IsAdmin) { _allTickets = []; return; }
         var n = 0;
         foreach (var t in _allTickets.Where(t => SupportInfo.Matches(_allFilterKey, t.Status)).OrderByDescending(t => t.Created).Take(60)) Add(_all, TicketRow(t, admin: true), "a" + t.Id, n++);
     }

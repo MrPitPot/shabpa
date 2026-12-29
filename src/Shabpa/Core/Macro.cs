@@ -23,6 +23,12 @@ public sealed class MacroStep
 
 /// <summary>The clicks taught for one launcher: "open the downloads page, press resume". Stored on this PC only.
 /// Only the position and timing of mouse clicks inside that launcher's window are kept; no key, text or screen picture.</summary>
+internal static class SteamManualTest
+{
+    internal static bool Eligible(LauncherInfo launcher, LauncherMacro? macro, Guid id, bool demo, bool dryRun)
+        => !demo && !dryRun && launcher.Key == "steam" && macro?.MatchesSteam(launcher.ExePath, id) == true;
+}
+
 public sealed class LauncherMacro
 {
     public string LauncherKey { get; set; } = "";
@@ -259,29 +265,34 @@ public sealed class MacroRecorder : IDisposable
         if (under == IntPtr.Zero) return;
         var root = MacroNative.GetAncestor(under, 2); // GA_ROOT
         if (root == IntPtr.Zero) root = under;
-        var (pid, name) = MacroNative.ProcessOf(root);
-        if (DownloadPlan.IsSteam(_key, null) &&
-            !string.Equals(name, "steam", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(name, "steamwebhelper", StringComparison.OrdinalIgnoreCase)) return;
+        int pid;
+        string name;
         if (_key == "steam")
         {
-            if (!SteamTarget.Recordable(_window, root, data.Flags, SteamTarget.IsMain(root, pid, _macro.SteamClient))) return;
-            if (_macro.LessonId == Guid.Empty) _macro.LessonId = Guid.NewGuid();
+            pid = SteamTarget.WindowPid(root);
+            if (!SteamTarget.RecordHit(_window, root, under, pid, data.Flags, _macro.SteamClient, out name)) return;
         }
+        else (pid, name) = MacroNative.ProcessOf(root);
         if (!MacroMath.Accept(pid, _ownPid, name, _reference)) return;
 
-        if (_window == IntPtr.Zero || !MacroNative.IsWindow(_window))
-        {
-            // the first click names the launcher's window
-            _window = root;
-            _reference = name;
-            _macro.WindowProcess = name;
-            _macro.WindowClass = MacroNative.ClassOf(root);
-        }
-        if (!MacroNative.GetWindowRect(_window, out var rect)) return;
+        var target = _window == IntPtr.Zero || !MacroNative.IsWindow(_window) ? root : _window;
+        if (!MacroNative.GetWindowRect(target, out var rect)) return;
         var width = rect.Right - rect.Left;
         var height = rect.Bottom - rect.Top;
         if (width < 100 || height < 100) return;
+        var dx = data.Point.X - rect.Left;
+        var dy = data.Point.Y - rect.Top;
+        if (_key == "steam" && (dx < 0 || dy < 0 || dx >= width || dy >= height)) return;
+        if (_window != target)
+        {
+            // The first valid click names the launcher's window, not a rejected or incomplete hit.
+            var cls = MacroNative.ClassOf(target);
+            if (_key == "steam" && string.IsNullOrEmpty(cls)) return;
+            _window = target;
+            _reference = name;
+            _macro.WindowProcess = name;
+            _macro.WindowClass = cls;
+        }
         if (_macro.Steps.Count == 0)
         {
             _macro.Width = width;
@@ -291,8 +302,6 @@ public sealed class MacroRecorder : IDisposable
         }
 
         var now = Environment.TickCount64;
-        var dx = data.Point.X - rect.Left;
-        var dy = data.Point.Y - rect.Top;
         var (fx, fy) = MacroMath.Fractions(dx, dy, width, height);
         var step = new MacroStep { Dx = dx, Dy = dy, Fx = fx, Fy = fy, WaitMs = (int)Math.Min(now - _lastTick, 600000) };
         _lastTick = now;
@@ -308,6 +317,7 @@ public sealed class MacroRecorder : IDisposable
             step.Button = message == MacroNative.WmRButtonDown ? "right" : "left";
             _macro.Steps.Add(step);
         }
+        if (_key == "steam" && _macro.LessonId == Guid.Empty) _macro.LessonId = Guid.NewGuid();
         Changed?.Invoke(_macro.Steps.Count);
     }
 
@@ -337,14 +347,17 @@ public static class MacroPlayer
             var area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
             var minimized = MacroNative.IsIconic(h);
             if (!minimized && (r.Right - r.Left < 200 || r.Bottom - r.Top < 150)) return true;
-            var (pid, name) = MacroNative.ProcessOf(h);
-            if (!string.Equals(name, macro.WindowProcess, StringComparison.OrdinalIgnoreCase)) return true;
-            if (macro.WindowClass.Length > 0 && MacroNative.ClassOf(h) != macro.WindowClass) return true;
+            int pid;
+            string? name;
             if (macro.LauncherKey == "steam")
             {
-                if (!SteamTarget.IsMain(h, pid, macro.SteamClient)) return true;
-                if (best != null) ambiguous = true;
+                pid = SteamTarget.WindowPid(h);
+                name = SteamTarget.MainProcess(h, pid, macro.SteamClient);
             }
+            else (pid, name) = MacroNative.ProcessOf(h);
+            if (!string.Equals(name, macro.WindowProcess, StringComparison.OrdinalIgnoreCase)) return true;
+            if (macro.WindowClass.Length > 0 && MacroNative.ClassOf(h) != macro.WindowClass) return true;
+            if (macro.LauncherKey == "steam" && best != null) ambiguous = true;
             if (best is null || area > best.Value.area) best = (h, pid, area);
             return true;
         }, IntPtr.Zero);
@@ -410,7 +423,7 @@ public static class MacroPlayer
             {
                 if (FindWindow(macro) != window || dpi != macro.Dpi || rect.Right - rect.Left != macro.Width || rect.Bottom - rect.Top != macro.Height)
                     return MacroOutcome.LostWindow;
-                if (!SteamTarget.Send(window.hwnd, window.pid, x, y, step, () => ct.IsCancellationRequested || EscPressed() || MacroNative.ScreenLocked()))
+                if (!SteamTarget.Send(window.hwnd, window.pid, macro.SteamClient, x, y, step, () => ct.IsCancellationRequested || EscPressed() || MacroNative.ScreenLocked()))
                     return MacroOutcome.Interrupted;
                 continue;
             }

@@ -180,10 +180,22 @@ public sealed class Settings
     public bool BidarIdleLife { get; set; } = true;
     public bool DesktopBoofiEnabled { get; set; }
     public bool DesktopBoofiOffered { get; set; }
+
+    /// <summary>Apply the new defaults for settings controls removed in 3.20.26. Keep the stored power calibration
+    /// and all other preferences, including HalloweenSeenYear. The optional HTTPS mirror is kept if valid.</summary>
+    internal void NormalizeRetiredUiSettings()
+    {
+        Halloween = true;
+        (HiddenTabs ??= []).RemoveAll(key => key == "donate");
+        if (UpdateSources.NormalizeMirror(ExtraMirrorUrl ?? "") is null) ExtraMirrorUrl = "";
+    }
 }
 
 public sealed class AppState
 {
+    /// <summary>A historical local snapshot was selected. Account wallet must be reconciled with server authority before syncing.</summary>
+    public bool LocalRecoveryPending { get; set; }
+
     public Settings Settings { get; set; } = new();
     public List<ScheduledCommand> Queue { get; set; } = [];
     public Rule RuleDraft { get; set; } = new();
@@ -271,7 +283,10 @@ public sealed class RgbCustomEffect
 public sealed class RgbSettings
 {
     /// <summary>The lights are driven by Shabpa while this is on (and it is running).</summary>
-    public bool Enabled { get; set; }
+    private bool _enabled;
+    public bool Enabled { get => _enabled; set { _enabled = value; if (value) RestoreSavedState = true; } }
+    /// <summary>Lighting was deliberately configured. A saved OFF must be restored too; new installations remain untouched.</summary>
+    public bool RestoreSavedState { get; set; }
     /// <summary>One look for every group; off lets each group have its own.</summary>
     public bool Sync { get; set; } = true;
     public string Host { get; set; } = "127.0.0.1";

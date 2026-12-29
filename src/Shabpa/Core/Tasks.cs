@@ -23,7 +23,7 @@ public sealed class TodoItem
     public DateTime? ReminderTime => SnoozedUntil ?? (Due is { } due && RemindBefore >= 0 ? due.AddMinutes(-RemindBefore) : null);
 }
 
-public enum TaskView { Today, Upcoming, NoDate, Done }
+public enum TaskView { Today, Upcoming, NoDate, Done, Open }
 
 /// <summary>The task list and the rules around it. Pure logic over a list, so it is easy to test; the page and the
 /// hub only call it.</summary>
@@ -150,6 +150,8 @@ public sealed class TaskBook
             TaskView.Today => q.Where(i => !i.Done && i.Due is { } d && d.Date <= today).OrderBy(i => i.Due).ThenByDescending(i => i.Important),
             TaskView.Upcoming => q.Where(i => !i.Done && i.Due is { } d && d.Date > today).OrderBy(i => i.Due),
             TaskView.NoDate => q.Where(i => !i.Done && i.Due is null).OrderByDescending(i => i.Important).ThenBy(i => i.Created),
+            TaskView.Open => q.Where(i => !i.Done).OrderBy(i => i.Due is null).ThenBy(i => i.Due)
+                .ThenByDescending(i => i.Important).ThenBy(i => i.Created),
             _ => q.Where(i => i.Done).OrderByDescending(i => i.DoneAt ?? i.Created),
         };
     }
@@ -175,6 +177,35 @@ public sealed class TaskBook
         }
         if (changed) Changed?.Invoke();
         return due;
+    }
+}
+
+/// <summary>Presentation policy shared by the lightweight task and focus panels.</summary>
+internal static class TaskPanel
+{
+    internal const int PageSize = 40;
+    internal const int KeepExisting = int.MinValue;
+    internal const int NoDate = -1;
+    internal static DateTime? Due(int day, DateTime now, DateTime? original, int hour, int minute)
+    {
+        if (day == NoDate) return null;
+        if (day == KeepExisting)
+            return original is { } exact ? exact.Hour == hour && exact.Minute == minute ? exact : exact.Date.AddHours(hour).AddMinutes(minute) : null;
+        return now.Date.AddDays(day).AddHours(hour).AddMinutes(minute);
+    }
+    internal static int Reminder(int chosen, int original) => chosen == KeepExisting ? original : chosen;
+    internal static int Pages(int count) => Math.Max(1, (count + PageSize - 1) / PageSize);
+    internal static int BoundedPage(int requested, int count) => Math.Clamp(requested, 0, Pages(count) - 1);
+    internal static IReadOnlyList<TodoItem> Page(IEnumerable<TodoItem> ordered, int index) => ordered.Skip(Math.Max(0,index) * PageSize).Take(PageSize).ToList();
+
+    // Presets are explicit user choices. Never change long-break, round, or
+    // auto-continue preferences as a side effect of choosing a session length.
+    internal static readonly (int Play, int Break)[] Presets = [(25,5), (50,10), (90,10)];
+    internal static void ApplyPreset(FocusSettings settings, int index)
+    {
+        var p = Presets[index];
+        settings.FocusMinutes = p.Play;
+        settings.ShortBreakMinutes = p.Break;
     }
 }
 

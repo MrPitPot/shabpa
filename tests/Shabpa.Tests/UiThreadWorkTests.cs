@@ -88,7 +88,7 @@ public class UiThreadWorkTests
         {
             Prepare();
             var done = new ManualResetEventSlim();
-            SpacePage.DriveReader = () => { Thread.Sleep(1200); done.Set(); return [("C:\\", "C:\\"), ("D:\\", "D:\\")]; };
+            SpacePage.DriveReader = () => { Thread.Sleep(1200); done.Set(); return [("D:\\", "D:\\"), ("C:\\", "C:\\")]; };
             try
             {
                 var sw = Stopwatch.StartNew();
@@ -98,9 +98,13 @@ public class UiThreadWorkTests
                 var window = OffScreen(page);
                 window.Show();
                 var before = page.QuickButtons;
+                Assert.Equal(0, page.DriveButtons);
+                var folders = page.FolderButtons;
                 Assert.True(done.Wait(4000));
                 StaRunner.Pump(300);
-                Assert.Equal(before + 2, page.QuickButtons);   // the two drive buttons arrived afterwards
+                Assert.Equal(before + 2, page.QuickButtons);
+                Assert.Equal(folders, page.FolderButtons);
+                Assert.Equal(new[] { "C:\\", "D:\\" }, page.DriveOrder);   // the two drive buttons arrived afterwards
                 window.Close();
             }
             finally { SpacePage.DriveReader = null; }

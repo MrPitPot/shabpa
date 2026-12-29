@@ -11,13 +11,14 @@ namespace Shabpa.Pages;
 /// Nothing is deleted without a preview and an explicit confirmation, and deleted files go to the Recycle Bin.</summary>
 public sealed class FilesPage : TabsPage
 {
-    public static readonly string[] TabKeys = ["space", "duplicates", "cleanup", "backup"];
+    public static readonly string[] TabKeys = ["space", "activity", "duplicates", "cleanup", "backup"];
 
     public override string PageTitle => L.T("فایل و پشتیبان", "Files & backup");
 
     public FilesPage()
     {
         Add("space", L.T("فضای دیسک", "Disk space"), new SpacePage(), "tools-space");
+        Add("activity", L.T("پایش دیسک", "Disk activity"), new DiskDiagnosticsPage(), "tools-disk-activity");
         Add("duplicates", L.T("فایل‌های تکراری", "Duplicates"), new DuplicatesPage(), "tools-duplicates");
         Add("cleanup", L.T("پاک‌سازی", "Clean-up"), new CleanupPage(), "tools-cleanup");
         Add("backup", L.T("پشتیبان‌گیری", "Backup"), new BackupPage(), "tools-backup");
@@ -147,7 +148,7 @@ internal static class RecycleFeedback
 /// <summary>Where the space went in a folder: the biggest sub-folders and files.</summary>
 public sealed class SpacePage : PageBase
 {
-    private readonly WrapPanel _quick = new();
+    private readonly WrapPanel _quick = new(), _drives = new();
     private readonly TextBlock _status = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly StackPanel _folders = new();
     private readonly StackPanel _files = new();
@@ -173,7 +174,15 @@ public sealed class SpacePage : PageBase
     {
         var (card, body) = Ui2.Card(L.T("یه پوشه انتخاب کن", "Pick a folder"));
         SectionArtwork.Card(card, body, "space", "HueB");
-        _quick.Margin = new Thickness(0, 14, 0, 0);
+        // Keep drives on a separate row above well-known folders. The natural
+        // reading order is mirrored deliberately; drive letters are isolated LTR.
+        var direction = L.En ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+        _drives.FlowDirection = _quick.FlowDirection = direction;
+        _drives.Margin = new Thickness(0, 8, 0, 0);
+        _quick.Margin = new Thickness(0, 8, 0, 0);
+        body.Children.Add(Ui2.Label(L.T("درایوها", "Drives"), 14, 0));
+        body.Children.Add(_drives);
+        body.Children.Add(Ui2.Label(L.T("پوشه‌ها", "Folders"), 6, 0));
         foreach (var (name, path) in FolderPick.Quick())
         {
             var p = path;
@@ -263,11 +272,14 @@ public sealed class SpacePage : PageBase
     private static List<(string root, string name)> ReadDrives() =>
         DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => (root: d.RootDirectory.FullName, name: d.Name)).ToList();
 
-    internal int QuickButtons => _quick.Children.Count;
+    internal int QuickButtons => _quick.Children.Count + _drives.Children.Count;
+    internal int DriveButtons => _drives.Children.Count;
+    internal int FolderButtons => _quick.Children.Count;
+    internal IReadOnlyList<string> DriveOrder => _drives.Children.OfType<Button>().Select(b => (string)b.Tag).ToList();
 
     private void AddDrives(List<(string root, string name)> drives)
     {
-        foreach (var (root, name) in drives)
+        foreach (var (root, name) in drives.OrderBy(d => d.name, StringComparer.OrdinalIgnoreCase))
         {
             var p = root;
             var b = ListUi.Btn("mon", L.T("درایو", "Drive"), "Btn", () => Scan(p));
@@ -275,7 +287,8 @@ public sealed class SpacePage : PageBase
             if (b.Content is StackPanel driveRow)
                 driveRow.Children.Add(new TextBlock { Text = name.TrimEnd((char)92), FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
             b.Margin = new Thickness(0, 0, 8, 8);
-            _quick.Children.Add(b);
+            b.Tag = name;
+            _drives.Children.Add(b);
         }
     }
 
@@ -434,7 +447,7 @@ public sealed class SpacePage : PageBase
 /// <summary>Files with identical content in the chosen folder.</summary>
 public sealed class DuplicatesPage : PageBase
 {
-    private readonly WrapPanel _quick = new();
+    private readonly WrapPanel _quick = new(), _drives = new();
     private readonly TextBlock _status = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly StackPanel _groups = new();
     private readonly TextBlock _recycleStatus = RecycleFeedback.Status();
@@ -459,7 +472,15 @@ public sealed class DuplicatesPage : PageBase
     {
         var (card, body) = Ui2.Card(L.T("کجا بگردم؟", "Where to look?"));
         SectionArtwork.Card(card, body, "duplicates", "HueD");
-        _quick.Margin = new Thickness(0, 14, 0, 0);
+        // Keep drives on a separate row above well-known folders. The natural
+        // reading order is mirrored deliberately; drive letters are isolated LTR.
+        var direction = L.En ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+        _drives.FlowDirection = _quick.FlowDirection = direction;
+        _drives.Margin = new Thickness(0, 8, 0, 0);
+        _quick.Margin = new Thickness(0, 8, 0, 0);
+        body.Children.Add(Ui2.Label(L.T("درایوها", "Drives"), 14, 0));
+        body.Children.Add(_drives);
+        body.Children.Add(Ui2.Label(L.T("پوشه‌ها", "Folders"), 6, 0));
         foreach (var (name, path) in FolderPick.Quick())
         {
             var p = path;
@@ -688,8 +709,8 @@ public sealed class BackupPage : PageBase
     private DayOfWeek _day = DayOfWeek.Friday;
 
     public override string PageTitle => L.T("فایل و پشتیبان", "Files & backup");
-    public override string PageSubtitle => L.T("از پوشه‌هات به‌صورت خودکار و زمان‌بندی‌شده نسخه‌ی پشتیبان می‌گیره، درستیش رو چک می‌کنه و بدون جایگزین‌کردن فایل‌های فعلی بازیابی می‌کنه.",
-        "Backs up your folders on a schedule, checks the copies and restores without replacing current files.");
+    public override string PageSubtitle => L.T("از پوشه‌ها نسخهٔ پشتیبان ZIP زمان‌بندی‌شده می‌سازه، صحتش رو چک می‌کنه و بدون جایگزین‌کردن فایل‌های فعلی بازیابی می‌کنه.",
+        "Creates scheduled ZIP snapshots, checks them and restores without replacing current files.");
 
     public BackupPage()
     {
@@ -773,7 +794,7 @@ public sealed class BackupPage : PageBase
         time.Children.Add(_minute);
         TimeBoxes.Wire(_hour, _minute);
         right.Children.Add(time);
-        var verifyRow = K.SettingRow(L.T("بعد از کپی، فایل‌ها رو دوباره بخون و درستیشون رو چک کن", "After copying, read the files back and check them"), _verify);
+        var verifyRow = K.SettingRow(L.T("بعد از ساخت ZIP، فایل‌ها رو دوباره بخون و درستیشون رو چک کن", "After creating the ZIP, read the files back and check them"), _verify);
         verifyRow.Margin = new Thickness(0, 14, 0, 0);
         right.Children.Add(verifyRow);
         body.Children.Add(cols);
@@ -783,8 +804,8 @@ public sealed class BackupPage : PageBase
         save.Margin = new Thickness(0, 18, 0, 0);
         body.Children.Add(save);
         body.Children.Add(_hint);
-        body.Children.Add(Ui2.Label(L.T("چیزی از مقصد یا پوشه‌های اصلی حذف نمی‌شه؛ فقط فایل‌های جدید یا تغییرکرده کپی می‌شن. این یه «همگام‌سازی» نیست.",
-            "Nothing is deleted at the destination or the source; only new or changed files are copied. This is not a sync."), 10, 0));
+        body.Children.Add(Ui2.Label(L.T("هر اجرا یک ZIP مستقل با نام تاریخ‌دار می‌سازه؛ هیچ نسخهٔ قبلی یا فایل اصلی پاک نمی‌شه. فایل‌های از قبل فشرده ممکنه کاهش حجم زیادی نداشته باشن. پوشه‌ها و فایل‌های پیوندی دنبال نمی‌شن.",
+            "Each run creates a dated ZIP snapshot and leaves earlier snapshots and originals untouched. Already-compressed files may not get much smaller. Linked files and folders are not followed."), 10, 0));
         _root.Children.Add(card);
         ListUi.Place(card, 1, 0, 12);
         Content = _root;
@@ -923,6 +944,25 @@ public sealed class BackupPage : PageBase
             buttons.Children.Add(B("play", L.T("اجرا با پیش‌نمایش", "Run (with preview)"), () => RunWithPreview(job), "BtnPrimary"));
             buttons.Children.Add(B("shield", L.T("بررسی درستی نسخه‌ها", "Verify copies"), () => VerifyJob(job)));
             buttons.Children.Add(B("refresh", L.T("بازیابی…", "Restore…"), () => RestoreJob(job)));
+            if (!string.IsNullOrEmpty(job.LatestArchive))
+            {
+                buttons.Children.Add(B("folder", L.T("بازیابی ZIP قبلی…", "Restore earlier ZIP…"), () =>
+                {
+                    using var pick = new System.Windows.Forms.OpenFileDialog
+                    {
+                        Filter = "ZIP (*.zip)|*.zip", InitialDirectory = Backups.JobFolder(job), CheckFileExists = true
+                    };
+                    if (pick.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                    if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(pick.FileName)), Path.GetFullPath(Backups.JobFolder(job)), StringComparison.OrdinalIgnoreCase))
+                    {
+                        Hub.Notify(L.T("بازیابی", "Restore"), L.T("ZIP همین پشتیبان‌گیری رو انتخاب کن.", "Select a ZIP from this backup job's folder."));
+                        return;
+                    }
+                    RestoreJob(job, Path.GetFileName(pick.FileName));
+                }));
+                if (File.Exists(Path.Combine(Backups.JobFolder(job), "shabpa-backup.json")))
+                    buttons.Children.Add(B("refresh", L.T("بازیابی نسخهٔ قدیمی (بدون ZIP)…", "Restore old loose copy…"), () => RestoreJob(job, "")));
+            }
             buttons.Children.Add(B(job.Enabled ? "min" : "play", job.Enabled ? L.T("غیرفعال کردن زمان‌بندی", "Pause schedule") : L.T("فعال کردن زمان‌بندی", "Resume schedule"), () =>
             {
                 job.Enabled = !job.Enabled;
@@ -954,7 +994,7 @@ public sealed class BackupPage : PageBase
             Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), problem);
             return;
         }
-        Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), L.T("در حال بررسی تغییرات…", "Checking what changed…"));
+        Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), L.T("در حال بررسی فایل‌های نسخهٔ پشتیبان…", "Checking backup files…"));
         _ = Task.Run(() =>
         {
             BackupPlan plan;
@@ -968,13 +1008,16 @@ public sealed class BackupPage : PageBase
             {
                 if (plan.ToCopy.Count == 0)
                 {
-                    Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), L.T("همه‌چیز از قبل پشتیبان‌گیری شده؛ چیزی برای کپی نیست.", "Everything is already backed up; nothing to copy."));
+                    Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), job.ZipSnapshots ? L.T("هیچ فایلی برای ساخت ZIP پیدا نشد.", "No files were found for the ZIP.") : L.T("همه‌چیز از قبل پشتیبان‌گیری شده؛ چیزی برای کپی نیست.", "Everything is already backed up; nothing to copy."));
                     return;
                 }
                 var detail = string.Join("\n", plan.ToCopy.Take(10).Select(p => $"• {p.Key}")) + (plan.ToCopy.Count > 10 ? L.T($"\n… و {Fa.Digits((plan.ToCopy.Count - 10).ToString())} فایل دیگه", $"\n… and {plan.ToCopy.Count - 10} more") : "");
                 if (!ConfirmWindow.AskAlways(L.T("اجرای پشتیبان‌گیری", "Run backup"),
-                        L.T($"{Fa.Digits(plan.ToCopy.Count.ToString())} فایل ({Fa.Bytes(plan.Bytes)}) کپی می‌شه؛ {Fa.Digits(plan.Unchanged.ToString())} فایل بدون تغییره و رد می‌شه.",
-                            $"{plan.ToCopy.Count} file(s) ({Fa.Bytes(plan.Bytes)}) will be copied; {plan.Unchanged} unchanged file(s) are skipped."),
+                        job.ZipSnapshots
+                            ? L.T($"{Fa.Digits(plan.ToCopy.Count.ToString())} فایل با حجم اولیهٔ {Fa.Bytes(plan.Bytes)} در ZIP جدید ذخیره می‌شه. نسخه‌های قبلی دست‌نخورده می‌مونن.",
+                                $"{plan.ToCopy.Count} files ({Fa.Bytes(plan.Bytes)} before compression) will be saved in a new ZIP. Earlier snapshots are kept.")
+                            : L.T($"{Fa.Digits(plan.ToCopy.Count.ToString())} فایل ({Fa.Bytes(plan.Bytes)}) کپی می‌شه؛ {Fa.Digits(plan.Unchanged.ToString())} فایل بدون تغییره و رد می‌شه.",
+                                $"{plan.ToCopy.Count} file(s) ({Fa.Bytes(plan.Bytes)}) will be copied; {plan.Unchanged} unchanged file(s) are skipped."),
                         L.T("شروع کن", "Start"), detail: detail)) return;
                 if (!Hub.StartBackup(job)) Hub.Notify(L.T("پشتیبان‌گیری", "Backup"), L.T("یه پشتیبان‌گیری دیگه در حال اجراست.", "Another backup is running."));
             });
@@ -987,22 +1030,32 @@ public sealed class BackupPage : PageBase
         _ = Task.Run(() =>
         {
             var r = Backups.Verify(job);
-            Dispatcher.BeginInvoke(() => Hub.Notify(L.T("بررسی نسخه‌ها", "Verifying copies"),
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (r.Ok && r.Checked > 0) Hub.Rewards.CompleteBeginnerAction("backupVerifyCompleted");
+                Hub.Notify(L.T("بررسی نسخه‌ها", "Verifying copies"),
                 r.Ok
                     ? L.T($"{Fa.Digits(r.Checked.ToString())} فایل بررسی شد و همه سالمه ✅", $"{r.Checked} file(s) checked, all intact ✅")
                     : L.T($"{Fa.Digits(r.Mismatched.Count.ToString())} فایل خراب و {Fa.Digits(r.Missing.Count.ToString())} فایل گم‌شده پیدا شد. دوباره پشتیبان‌گیری کن.",
-                        $"{r.Mismatched.Count} damaged and {r.Missing.Count} missing file(s). Run the backup again.")));
+                        $"{r.Mismatched.Count} damaged and {r.Missing.Count} missing file(s). Run the backup again."));
+            });
         });
     }
 
-    private void RestoreJob(BackupJob job)
+    private async void RestoreJob(BackupJob job, string? archiveName = null)
     {
         var start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
         if (FolderPick.Choose(start, L.T("فایل‌ها کجا بازیابی بشن؟ (فایل‌های فعلی جایگزین نمی‌شن)", "Where should files be restored? (current files are not replaced)")) is not { } target) return;
-        var items = Backups.PlanRestore(job, target);
+        List<RestoreItem> items;
+        try { items = await Task.Run(() => Backups.PlanRestore(job, target, archiveName: archiveName)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Hub.Notify(L.T("بازیابی", "Restore"), L.T("خوندن نسخهٔ پشتیبان ممکن نبود.", "The backup could not be read."));
+            return;
+        }
         if (items.Count == 0)
         {
-            Hub.Notify(L.T("بازیابی", "Restore"), L.T("چیزی برای بازیابی نیست.", "There is nothing to restore."));
+            Hub.Notify(L.T("بازیابی", "Restore"), L.T("نسخهٔ قابل بازیابی پیدا نشد یا خالیه؛ اول صحت نسخه رو بررسی کن.", "No restorable files were found; verify the backup first."));
             return;
         }
         var collide = items.Count(i => i.WouldCollide);

@@ -576,17 +576,25 @@ internal sealed class LiveGameCard : GlassCard
         Visibility = Visibility.Visible;
         FlowDirection = Ui.Flow;
         _title.Text = "🎮 " + L.T("بازی در حال اجرا: ", "Now playing: ") + s.GameName + (s.GameTime > TimeSpan.Zero ? " · " + Fa.Duration(s.GameTime) : "");
-        var parts = new List<string> { L.T($"پردازنده {Fa.N(s.CpuLoad, 0)}٪", $"CPU {Fa.N(s.CpuLoad, 0)}%") };
-        if (s.GpuLoad is { } gl) parts.Add(L.T($"گرافیک {Fa.N(gl, 0)}٪", $"GPU {Fa.N(gl, 0)}%"));
-        parts.Add(L.T($"رم {Fa.N(s.RamPercent, 0)}٪", $"RAM {Fa.N(s.RamPercent, 0)}%"));
-        if (s.CpuTempC is { } ct) parts.Add(L.T($"دمای پردازنده {Fa.N(ct, 0)}°", $"CPU {Fa.N(ct, 0)}°C"));
-        if (s.Gpu.TempC is { } gt) parts.Add(L.T($"دمای گرافیک {Fa.N(gt, 0)}°", $"GPU {Fa.N(gt, 0)}°C"));
-        if (s.Fps > 0) parts.Add(L.T($"{Fa.N(s.Fps, 0)} فریم", $"{Fa.N(s.Fps, 0)} FPS"));
-        parts.Add($"↓{Fa.N(s.DownMbps, 1)} ↑{Fa.N(s.UpMbps, 1)} Mbps");
-        if (s.PingMs is { } p) parts.Add(L.T($"پینگ {Fa.N(p, 0)}", $"ping {Fa.N(p, 0)} ms"));
-        _numbers.Text = string.Join(L.En ? "  ·  " : "  ·  ", parts);
-        var level = GameImpact.Level(s.CpuLoad, s.GpuLoad, s.RamPercent, s.CpuTempC, s.Gpu.TempC);
-        _impact.Text = L.T("تأثیر روی سیستم: ", "Effect on the system: ") + GameImpact.Describe(s.CpuLoad, s.GpuLoad, s.RamPercent, s.CpuTempC, s.Gpu.TempC);
+        var fresh = s.IsFresh(Environment.TickCount64);
+        var cpu = fresh && s.CpuLoadAvailable ? TelemetryValidity.Range(s.CpuLoad, 0, 100) : null;
+        var ram = fresh && s.RamTotalGb > 0 ? TelemetryValidity.Range(s.RamPercent, 0, 100) : null;
+        var gpu = fresh ? s.GpuLoad : null;
+        var parts = new List<string>();
+        var missing = L.T("ناموجود", "Unavailable");
+        parts.Add(cpu is double cl ? L.T($"پردازنده {Fa.N(cl, 0)}٪", $"CPU {Fa.N(cl, 0)}%") : L.T("پردازنده ", "CPU ") + missing);
+        parts.Add(gpu is double gl ? L.T($"گرافیک {Fa.N(gl, 0)}٪", $"GPU {Fa.N(gl, 0)}%") : L.T("گرافیک ", "GPU ") + missing);
+        parts.Add(ram is double rl ? L.T($"رم {Fa.N(rl, 0)}٪", $"RAM {Fa.N(rl, 0)}%") : L.T("رم ", "RAM ") + missing);
+        if (fresh && s.CpuTempC is { } ct) parts.Add(L.T($"دمای پردازنده {Fa.N(ct, 0)}°", $"CPU {Fa.N(ct, 0)}°C"));
+        if (fresh && s.Gpu.TempC is { } gt) parts.Add(L.T($"دمای گرافیک {Fa.N(gt, 0)}°", $"GPU {Fa.N(gt, 0)}°C"));
+        if (fresh && s.Fps > 0 && double.IsFinite(s.Fps)) parts.Add(L.T($"{Fa.N(s.Fps, 0)} فریم", $"{Fa.N(s.Fps, 0)} FPS"));
+        if (fresh && s.NetworkRatesAvailable) parts.Add($"↓{Fa.N(s.DownMbps, 1)} ↑{Fa.N(s.UpMbps, 1)} Mbps");
+        if (Hub.Ping.Latest is { } p) parts.Add(L.T($"پینگ {Fa.N(p, 0)}", $"ping {Fa.N(p, 0)} ms"));
+        _numbers.Text = string.Join("  ·  ", parts);
+        var enough = cpu.HasValue && ram.HasValue && gpu.HasValue;
+        var level = enough ? GameImpact.Level(cpu!.Value, gpu, ram!.Value, s.CpuTempC, s.Gpu.TempC) : 0;
+        _impact.Text = L.T("تأثیر روی سیستم: ", "Effect on the system: ") +
+            (enough ? GameImpact.Describe(cpu!.Value, gpu, ram!.Value, s.CpuTempC, s.Gpu.TempC) : missing);
         _impact.Foreground = level == 2 ? new SolidColorBrush(Color.FromRgb(0xEF, 0x5B, 0x5B)) : level == 1 ? new SolidColorBrush(Color.FromRgb(0xF2, 0xA5, 0x3A)) : (Brush)Application.Current.FindResource("Muted");
     }
 }

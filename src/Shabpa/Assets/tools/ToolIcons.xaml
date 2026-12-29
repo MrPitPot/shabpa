@@ -27,4 +27,6 @@
     <StreamGeometry x:Key="I.tools-reward-wardrobe" po:Freeze="True">M4 5h16v15H4zm8 0v15m-3-8h.1m5.9 0h.1M7 20v2m10-2v2</StreamGeometry>
     <StreamGeometry x:Key="I.tools-reward-themes" po:Freeze="True">M5 4h14v16H5zm0 11 4-4 3 3 4-5 3 3m-9-5h.1</StreamGeometry>
     <StreamGeometry x:Key="I.tools-overlay-colours" po:Freeze="True">M12 4c5 0 8 3 8 7 0 2-2 3-4 3h-1c-1 0-1 2 0 3 0 2-2 3-4 3a8 8 0 0 1 1-16zm-4 6h.1m3-3h.1m4 1h.1m1 3h.1</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-disk-activity" po:Freeze="True">M4 4h16v16H4zm0 11h16M7 17.5h.1M7 10h3l2-4 2 7 2-3h2</StreamGeometry>
+    <StreamGeometry x:Key="I.tools-diagnostics" po:Freeze="True">M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm5 11 5 5M7 10h6m-3-3v6</StreamGeometry>
 </ResourceDictionary>

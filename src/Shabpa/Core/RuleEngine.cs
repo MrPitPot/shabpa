@@ -90,6 +90,12 @@ public sealed class RuleEngine
             case RuleKind.Network:
             {
                 var speed = rule.Upload ? s.UpMbps : s.DownMbps;
+                if (!s.NetworkRatesAvailable || !double.IsFinite(speed) || speed < 0)
+                {
+                    _since = null;
+                    return Status = new RuleStatus(RuleState.Waiting, default, hold,
+                        L.T("سرعت شبکه فعلاً ناموجود است.", "Network rate temporarily unavailable."));
+                }
                 var what = rule.Upload ? L.T("آپلود", "upload") : L.T("دانلود", "download");
                 met = speed < rule.ThresholdMbps;
                 if (!met) _armed = true;
@@ -103,6 +109,13 @@ public sealed class RuleEngine
             }
             case RuleKind.Load:
             {
+                if (!s.CpuLoadAvailable || !s.GpuLoadAvailable ||
+                    TelemetryValidity.Range(s.CpuLoad, 0, 100) is null || TelemetryValidity.Range(s.GpuLoad, 0, 100) is null)
+                {
+                    _since = null;
+                    return Status = new RuleStatus(RuleState.Waiting, default, hold,
+                        L.T("بار پردازنده یا گرافیک فعلاً ناموجود است.", "CPU or GPU load temporarily unavailable."));
+                }
                 met = s.CpuLoad < rule.LoadPercent && s.GpuLoad < rule.LoadPercent;
                 text = met
                     ? L.T($"پردازنده {Fa.N(s.CpuLoad, 0)}٪ و گرافیک {Fa.N(s.GpuLoad, 0)}٪، زیر آستانه‌ست.", $"CPU {Fa.N(s.CpuLoad, 0)}% and GPU {Fa.N(s.GpuLoad, 0)}%, below the threshold.")

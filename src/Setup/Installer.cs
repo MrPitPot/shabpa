@@ -60,6 +60,7 @@ public sealed record InstallTarget(string Dir, RegistryKey RegistryRoot, string 
     public string Exe => Path.Combine(Dir, "Shabpa.exe");
     public string Uninstaller => Path.Combine(Dir, "uninstall.exe");
     public string StartMenuLink => Path.Combine(StartMenuDir, "Shabpa.lnk");
+    public string SafeModeLink => Path.Combine(StartMenuDir, "Shabpa - Safe mode.lnk");
     public string DesktopLink => Path.Combine(DesktopDir, "Shabpa.lnk");
 }
 
@@ -100,10 +101,10 @@ public static class Installer
             catch (WaitHandleCannotBeOpenedException) { /* not running, or an old version without the event */ }
 
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && Process.GetProcessesByName("Shabpa").Length > 0) Thread.Sleep(200);
+            while (DateTime.UtcNow < deadline && NormalAppRunning()) Thread.Sleep(200);
             foreach (var process in Process.GetProcessesByName("Shabpa"))
             {
-                try { SetupLog.Warn("killing Shabpa pid " + process.Id); MarkRunFlag(null, process.Id); process.Kill(); process.WaitForExit(3000); }
+                try { if (!IsNormalApp(process)) continue; SetupLog.Warn("killing Shabpa pid " + process.Id); MarkRunFlag(null, process.Id); process.Kill(); process.WaitForExit(3000); }
                 catch { /* already gone */ }
                 finally { process.Dispose(); }
             }
@@ -113,6 +114,20 @@ public static class Installer
             // Never let "could not look at the process list" stop an install.
             SetupLog.Warn("stop running app failed (continuing): " + ex.Message);
         }
+    }
+
+    private static bool IsNormalApp(Process process)
+    {
+        try { return string.Equals(process.MainModule?.FileName, Path.Combine(InstallTarget.ProgramFilesDir(), "Shabpa", "Shabpa.exe"), StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
+    private static bool NormalAppRunning()
+    {
+        var running = false;
+        foreach (var process in Process.GetProcessesByName("Shabpa"))
+            using (process) running |= IsNormalApp(process);
+        return running;
     }
 
     /// <summary>The speed-limit driver (WinDivert) stays loaded by Windows after the app that used it has gone, and a loaded driver's file cannot be replaced
@@ -179,6 +194,11 @@ public static class Installer
         try { (version, files) = Payload.Unpack(payload); }
         catch (InvalidDataException ex) { throw new SetupException(ExitCodes.PayloadDamaged, ex.Message, ex); }
         SetupLog.Info("payload: version " + version + ", " + files.Count + " files");
+        if (!TestHooks.Active)
+        {
+            var checkpoint = Shabpa.Persistence.ProfileCheckpoint.CaptureForInstaller(Environment.GetEnvironmentVariable("SHABPA_DATA"));
+            SetupLog.Info(checkpoint is null ? "local recovery checkpoint: absent or unavailable" : "local recovery checkpoint: saved");
+        }
 
         long total = files.Sum(f => (long)f.Data.Length), done = 0;
         try
@@ -228,6 +248,7 @@ public static class Installer
 
         // Shortcuts are a convenience: the install is complete without them (a stripped image may have no shell folders).
         TryShortcut(target.StartMenuLink, target.Exe, target.Dir);
+        TryShortcut(target.SafeModeLink, target.Exe, target.Dir, "--safe-mode");
         if (options.DesktopShortcut) TryShortcut(target.DesktopLink, target.Exe, target.Dir);
         else TryDelete(target.DesktopLink);
         progress?.Invoke(1);
@@ -286,6 +307,7 @@ public static class Installer
         if (cleanSystem) RemoveSystemTraces();
 
         TryDelete(target.StartMenuLink);
+        TryDelete(target.SafeModeLink);
         TryDelete(target.DesktopLink);
         try { target.RegistryRoot.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
@@ -341,11 +363,11 @@ public static class Installer
         // open, and other tools (GoodbyeDPI and friends) share the same service name.
     }
 
-    private static void TryShortcut(string link, string exe, string workingDir)
+    private static void TryShortcut(string link, string exe, string workingDir, string args = "")
     {
         try
         {
-            Shortcut(link, exe, workingDir);
+            Shortcut(link, exe, workingDir, args);
             SetupLog.Info("shortcut: " + link);
         }
         catch (Exception ex)
@@ -354,7 +376,7 @@ public static class Installer
         }
     }
 
-    private static void Shortcut(string link, string exe, string workingDir)
+    private static void Shortcut(string link, string exe, string workingDir, string args)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(link))!);
         try
@@ -364,6 +386,7 @@ public static class Installer
             try
             {
                 shellLink.SetPath(exe);
+                shellLink.SetArguments(args);
                 shellLink.SetWorkingDirectory(workingDir);
                 shellLink.SetIconLocation(exe, 0);
                 shellLink.SetDescription("Shabpa");
@@ -382,6 +405,7 @@ public static class Installer
         {
             var shortcut = shell.CreateShortcut(link);
             shortcut.TargetPath = exe;
+            shortcut.Arguments = args;
             shortcut.WorkingDirectory = workingDir;
             shortcut.IconLocation = exe + ",0";
             shortcut.Description = "Shabpa";

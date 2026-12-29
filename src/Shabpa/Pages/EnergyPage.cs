@@ -244,7 +244,7 @@ public sealed class EnergyPage : PageBase
         var missing = L.T("ناموجود", "Unavailable");
         string Watts(double w) => Fa.N(w,1) + L.T(" وات", " W");
         var cpu = EnergyPower.CpuValid(s,now) ? Watts(s.CpuWatts) : missing;
-        var graphics = gpu == null ? missing : Watts(gpu.Watts);
+        var graphics = gpu == null ? missing : Watts(gpu.Watts) + " (" + EnergyPower.Caption(gpu.Source, L.En) + ")";
         var summary = L.T($"پردازنده {cpu}  ·  گرافیک {graphics}", $"CPU {cpu}  ·  GPU {graphics}");
         if (_liveSub.Text != summary) _liveSub.Text = summary;
 

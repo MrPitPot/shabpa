@@ -13,7 +13,7 @@ public sealed class ProfilesPage : TabsPage
 {
     public static readonly string[] TabKeys = ["profiles", "automation", "history"];
 
-    public override string PageTitle => L.T("پروفایل‌ها", "Profiles");
+    public override string PageTitle => L.T("پروفایل و خودکارسازی", "Profiles & automation");
 
     public ProfilesPage()
     {

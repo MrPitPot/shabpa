@@ -1,3 +1,4 @@
+import { readProgress, writeProgress, validProgressPut } from "./progress.js";
 // Shabpa optional account: «log in with Telegram» and one small progress file per person.
 // Nothing here is needed to use the app; the app works fully without it.
 //
@@ -99,25 +100,33 @@ export default {
       const who = await auth(request, env);
       if (!who) return json({ error: "unauthorized" }, 401);
 
+      // v2 only accepts allowlisted progress metadata, with a D1 atomic compare-and-set.
+      // This endpoint explicitly has no wallet authority. Bot credits/purchases must not use this backup.
+      if (p === "/v2/progress" && ["GET", "PUT"].includes(request.method)) {
+        if (!env.PROGRESS) return json({ error: "progress-not-configured" }, 503);
+        if (request.method === "GET") {
+          const saved = await readProgress(env, who.uid);
+          return json({ schema: 2, accountId: who.uid, ...saved, walletStatus: "unavailable" });
+        }
+        if (!(await limit(env, "putv2", who.uid, LIMITS.putsPerHour, 3600))) return json({ error: "slow-down" }, 429);
+        const raw = await request.text();
+        if (enc.encode(raw).length > LIMITS.blob) return json({ error: "too-big" }, 413);
+        let input;
+        try { input = JSON.parse(raw); } catch { return json({ error: "bad-json" }, 400); }
+        if (!validProgressPut(input)) return json({ error: "bad-progress" }, 400);
+        const next = await writeProgress(env, who.uid, input);
+        return next === null ? json({ error: "conflict" }, 409) : json({ rev: next });
+      }
+
       if (p === "/v1/save" && request.method === "GET") {
         const s = await env.ACCOUNTS.get("save:" + who.uid, "json");
         return s ? json(s) : json({ error: "none" }, 404);
       }
 
-      if (p === "/v1/save" && request.method === "PUT") {
-        if (!(await limit(env, "put", who.uid, LIMITS.putsPerHour, 3600))) return json({ error: "slow-down" }, 429);
-        const raw = await request.text();
-        if (raw.length > LIMITS.blob + 256) return json({ error: "too-big" }, 413);
-        let body;
-        try { body = JSON.parse(raw); } catch { return json({ error: "bad-json" }, 400); }
-        if (typeof body.blob !== "string" || body.blob.length > LIMITS.blob || !Number.isInteger(body.rev) || body.rev < 0) return json({ error: "bad-request" }, 400);
-        const cur = await env.ACCOUNTS.get("save:" + who.uid, "json");
-        const curRev = cur ? cur.rev : 0;
-        if (body.rev !== curRev) return json({ error: "conflict", ...cur }, 409);   // someone else (another PC) saved in between
-        const next = { rev: curRev + 1, updated: new Date().toISOString(), blob: body.blob };
-        await env.ACCOUNTS.put("save:" + who.uid, JSON.stringify(next));
-        return json({ rev: next.rev, updated: next.updated });
-      }
+      // Do not let a downgraded client overwrite a legacy backup or send arbitrary personal/wallet JSON.
+      // Legacy reads remain available to the same account for explicitly reviewed recovery only.
+      if (p === "/v1/save" && request.method === "PUT")
+        return json({ error: "upgrade-required" }, 426);
 
       if (p === "/v1/logout" && request.method === "POST") {
         await env.ACCOUNTS.delete("tok:" + who.hash);
@@ -128,6 +137,7 @@ export default {
 
       // delete everything we hold about this person
       if (p === "/v1/account" && request.method === "DELETE") {
+        if (env.PROGRESS) await env.PROGRESS.prepare("DELETE FROM progress_v2 WHERE uid = ?").bind(who.uid).run();
         for (const h of (await env.ACCOUNTS.get("utok:" + who.uid, "json")) || []) await env.ACCOUNTS.delete("tok:" + h);
         await env.ACCOUNTS.delete("utok:" + who.uid);
         await env.ACCOUNTS.delete("save:" + who.uid);

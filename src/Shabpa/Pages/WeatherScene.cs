@@ -170,6 +170,13 @@ public sealed class WeatherScene : Grid
         if (w < 10 || h < 10) return;
 
         AddHorizon(w, h);
+        if (Hub.I?.Settings.LowMemory == true)
+        {
+            // Keep the condition gradient/horizon and readable labels; skip all particle objects
+            // (up to 160 raindrops plus clouds, splashes, stars, etc.) when motion cannot run.
+            UpdateScrim();
+            return;
+        }
         switch (_sky)
         {
             case Sky.Clear:

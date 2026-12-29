@@ -11,15 +11,16 @@ namespace Shabpa.Pages;
 /// repair anything or to be an antivirus.</summary>
 public sealed class HealthPage : TabsPage
 {
-    public static readonly string[] TabKeys = ["overview", "security", "updates", "report"];
+    public static readonly string[] TabKeys = ["overview", "diagnostics", "security", "updates", "report"];
 
     public override string PageTitle => L.T("سلامت و امنیت", "Health & security");
 
     public HealthPage()
     {
         Add("overview", L.T("سلامت سیستم", "System health"), new HealthOverviewPage(), "tools-health");
+        Add("diagnostics", L.T("عیب‌یاب", "Diagnostics"), new DiagnosticsPage(), "tools-diagnostics");
         Add("security", L.T("امنیت و استارتاپ", "Security & startup"), new SecurityPage(), "tools-security");
-        Add("updates", L.T("به‌روزرسانی‌ها", "Updates"), new StackedPage(PageTitle,
+        Add("updates", L.T("برنامه و درایور", "Apps & drivers"), new StackedPage(PageTitle,
             L.T("برنامه‌ها و درایورهایی که نسخه‌ی جدید دارن.", "Programs and drivers that have a newer version."),
             (L.T("برنامه‌ها", "Programs"), new AppUpdatesPage()), (L.T("درایورها", "Drivers"), new DriversPage())), "tools-apps");
         Add("report", L.T("گزارش", "Report"), new HealthReportPage(), "tools-report");

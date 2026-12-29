@@ -9,3 +9,10 @@ id = "REPLACE_WITH_NAMESPACE_ID"
 
 [vars]
 BOT_USERNAME = "ShabPa_Bot"
+
+# v2 progress requires a separately created D1 database (no existing account/wallet data is overwritten).
+# Execute schema.sql and uncomment/configure these fields before deployment.
+# [[d1_databases]]
+# binding = "PROGRESS"
+# database_name = "shabpa-progress"
+# database_id = "REPLACE_WITH_ACTUAL_DATABASE_ID"

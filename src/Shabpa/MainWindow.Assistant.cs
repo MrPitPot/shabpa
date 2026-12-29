@@ -62,11 +62,15 @@ public partial class MainWindow
         OnDockSetting();
     }
 
+    private bool MainDockAllowed => BoofiInteraction.MainDockAllowed(Hub.I.Settings.ShowAssistantDock,
+        (Application.Current as App)?.DesktopBoofiVisible == true);
+    internal void RefreshAssistantDock() => OnDockSetting();
+
     private void OnDockSetting()
     {
-        var show = Hub.I.Settings.ShowAssistantDock;
+        var show = MainDockAllowed;
         if (_dock is not null) _dock.Visibility = show && !_popupOpen ? Visibility.Visible : Visibility.Collapsed;
-        if (!show && _popupOpen) CloseAssistant();
+        if (!show && _popupOpen) CloseAssistant(immediate: (Application.Current as App)?.DesktopBoofiVisible == true);
         if (!(show && Hub.I.Settings.BidarIdleLife)) _life?.GoHome(); // life switched off: he returns to his corner and stays still
     }
 
@@ -144,6 +148,11 @@ public partial class MainWindow
     /// <summary>Shows Bidar and his speech bubble; the box is ready to type in.</summary>
     public void OpenAssistant()
     {
+        if (Application.Current is App app && app.DesktopBoofiVisible)
+        {
+            app.OpenDesktopBoofiChat();
+            return;
+        }
         if (_popupOpen) { _assistant?.FocusInput(); return; }
         if (_popup is null) BuildPopup();
         _popupOpen = true;
@@ -168,7 +177,7 @@ public partial class MainWindow
     }
 
     /// <summary>Hides the bubble and brings the small owl back.</summary>
-    public void CloseAssistant()
+    public void CloseAssistant(bool immediate = false)
     {
         if (!_popupOpen || _popup is null) return;
         _popupOpen = false;
@@ -178,7 +187,7 @@ public partial class MainWindow
             _popup.Visibility = Visibility.Collapsed;
             OnDockSetting();
         }
-        if (!Motion.Enabled)
+        if (immediate || !Motion.Enabled)
         {
             Done();
             return;
@@ -198,7 +207,7 @@ public partial class MainWindow
 
     private BrainContext HostContext() => new()
     {
-        LifeEnabled = Hub.I.Settings.ShowAssistantDock && Hub.I.Settings.BidarIdleLife,
+        LifeEnabled = MainDockAllowed && Hub.I.Settings.BidarIdleLife,
         MotionOn = Motion.Enabled,
         LowMemory = Hub.I.Settings.LowMemory,
         GameRunning = Hub.I.Snapshot.GameRunning,

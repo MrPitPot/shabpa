@@ -17,7 +17,8 @@ public static class Motion
     public static bool? TestOverride;
 
     /// <summary>The user's choice in Settings, low-memory mode, and Windows' own "animation effects" switch.</summary>
-    public static bool Enabled => TestOverride ?? (Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true }) && SystemParameters.ClientAreaAnimation);
+    internal static bool SafeRecovery { get; set; }
+    public static bool Enabled => !SafeRecovery && (TestOverride ?? (Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true }) && SystemParameters.ClientAreaAnimation));
     internal static bool ProcessSoftwareRendering => RenderOptions.ProcessRenderMode == System.Windows.Interop.RenderMode.SoftwareOnly;
     internal static bool SoftwareRendering => ProcessSoftwareRendering || Hub.I?.MainWindowSoftwareRendering == true;
     internal static bool RichEnabled => Enabled && !SoftwareRendering;

@@ -186,7 +186,15 @@ public sealed partial class BidarOwl
         foreach (var slot in new[] { "neck", "glasses", "hat", "watch", "lantern" })
         {
             if (Get(slot) is not { } part) continue;
-            if (part.HasBehind && Pic($"{part.Id}_b.png") is { } back)
+            if (slot == "lantern" && BoofiGlowArt.Shape($"{part.Id}_b.png", Left, Top, Side) is { } halo)
+            {
+                var glow = new Ellipse { Width = halo.Bounds.Width, Height = halo.Bounds.Height, Fill = halo.Brush, IsHitTestVisible = false };
+                Canvas.SetLeft(glow, halo.Bounds.X); Canvas.SetTop(glow, halo.Bounds.Y);
+                // Keep the original depth; the desktop rig flips the lantern as a group.
+                if (_turn != null) _gLantern.Children.Add(glow);
+                else _gBack.Children.Add(glow);
+            }
+            else if (part.HasBehind && Pic($"{part.Id}_b.png") is { } back)
             {
                 if (slot == "hat") Canvas.SetTop(back, Top + HatDrop(part.Id));
                 if (slot == "lantern" && _turn != null) _gLantern.Children.Add(back);
@@ -208,7 +216,15 @@ public sealed partial class BidarOwl
                     break;
                 default:
                     Canvas.SetLeft(front, Left - 1.5); Canvas.SetTop(front, Top + 7.9); // same shift for the right wing (mirrored)
-                    _gLantern.Children.Add(front);
+                    if (BoofiGlow.FadeFront($"{part.Id}.png"))
+                    {
+                        var masked = new Grid { Width = Side, Height = Side, IsHitTestVisible = false, OpacityMask = BoofiGlowArt.EdgeMask(true) };
+                        front.OpacityMask = BoofiGlowArt.EdgeMask(false);
+                        masked.Children.Add(front);
+                        Canvas.SetLeft(masked, Left - 1.5); Canvas.SetTop(masked, Top + 7.9);
+                        _gLantern.Children.Add(masked);
+                    }
+                    else _gLantern.Children.Add(front);
                     break;
             }
         }

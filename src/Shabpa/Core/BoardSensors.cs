@@ -12,6 +12,7 @@ public sealed class BoardSensors : IDisposable
 
     private Computer? _computer;
     private bool _failed;
+    private long _retryAt;
 
     /// <summary>The graphics card figures from the last read.</summary>
     public GpuReading? LastGpu { get; set; }
@@ -23,7 +24,7 @@ public sealed class BoardSensors : IDisposable
     public Reading Read()
     {
         CpuPackage = null;
-        if (_failed) return default;
+        if (_failed || Environment.TickCount64 < _retryAt) return default;
         try
         {
             if (!Elevation.IsElevated)
@@ -42,16 +43,17 @@ public sealed class BoardSensors : IDisposable
             double? coreMax = null, package = null;
             var extra = new Dictionary<string, double>();
             foreach (var hardware in _computer.Hardware)
-                Visit(hardware, extra, ref coreMax, ref package, ref rpm, ref percent);
+                if (hardware.HardwareType is not (HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel))
+                    Visit(hardware, extra, ref coreMax, ref package, ref rpm, ref percent);
             temp = package ?? coreMax;
             var gpu = ReadGpu(_computer);
             // Reuse the CPU update above. Never add package, socket and cores.
             var packages = _computer.Hardware.Where(h => h.HardwareType == HardwareType.Cpu)
                 .SelectMany(h => h.Sensors).Where(s => s.SensorType == SensorType.Power &&
-                    s.Name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase) && s.Value is >= 0 and < 1000).Take(2).ToArray();
-            if (packages.Length == 1 && packages[0].Value is { } watts)
+                    s.Name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            if (packages.Length == 1 && packages[0].Value is >= 0 and < 1000 && packages[0].Value is { } watts)
                 CpuPackage = (watts, packages[0].Identifier.ToString());
-            if (temp is null && rpm is null && percent is null && gpu is null)
+            if (temp is null && rpm is null && percent is null && gpu is null && CpuPackage is null && extra.Count == 0)
             {
                 Problem = "nodata";
                 return default;
@@ -61,8 +63,10 @@ public sealed class BoardSensors : IDisposable
         }
         catch (Exception ex)
         {
-            _failed = true;
             Problem = "error";
+            _retryAt = Environment.TickCount64 + 60000; // transient provider errors can recover without a restart
+            try { _computer?.Close(); } catch { }
+            _computer = null;
             Log.Write($"board sensors: {ex.Message}");
             return default;
         }
@@ -82,11 +86,19 @@ public sealed class BoardSensors : IDisposable
         {
             foreach (var name in names)
                 foreach (var s in card.Sensors)
-                    if (s.SensorType == type && s.Value is { } v && s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)) return v;
+                    if (s.SensorType == type && s.Value is { } v && float.IsFinite(v) && s.Name.Contains(name, StringComparison.OrdinalIgnoreCase)) return v;
             return null;
         }
 
-        var memory = Pick(SensorType.Temperature, "Memory Junction", "Memory");
+        double? Temperature(params string[] labels)
+        {
+            foreach (var label in labels)
+                foreach (var sensor in card.Sensors)
+                    if (sensor.SensorType == SensorType.Temperature && sensor.Name.Equals(label, StringComparison.OrdinalIgnoreCase) &&
+                        sensor.Value is >= 1 and <= 150) return sensor.Value;
+            return null;
+        }
+        var memory = Temperature("GPU Memory Junction", "GPU Memory", "Memory Junction", "Memory");
         // A generic "Total", "Core" or "Package" is not evidence of total board power.
         LhmPower? power = null;
         // AMD's GPU Package can represent several different PMLog channels in LHM 0.9.6.
@@ -100,14 +112,15 @@ public sealed class BoardSensors : IDisposable
         }
         return new GpuReading
         {
-            TempC = Pick(SensorType.Temperature, "GPU Core", "GPU"),
-            HotspotC = Pick(SensorType.Temperature, "Hot Spot", "Hotspot"),
+            TempC = Temperature("GPU Core", "GPU Temperature", "Core", "GPU"),
+            HotspotC = Temperature("GPU Hot Spot", "GPU Hotspot", "Hot Spot", "Hotspot"),
             MemTempC = memory,
             CoreMHz = Pick(SensorType.Clock, "GPU Core", "Core"),
             MemMHz = Pick(SensorType.Clock, "GPU Memory", "Memory"),
             FanRpm = Pick(SensorType.Fan, "GPU Fan", "Fan"),
             FanPercent = Pick(SensorType.Control, "GPU Fan", "Fan"),
             Name = card.Name,
+            ModuleCardCount = cards.Length,
             ModulePower = power,
             BoardWatts = power is { Board: true } ? power.Watts : null,
             PowerW = power?.Watts,
@@ -122,17 +135,17 @@ public sealed class BoardSensors : IDisposable
         bool Has(string part) => name.Contains(part, StringComparison.OrdinalIgnoreCase);
         switch (type)
         {
-            case SensorType.Temperature:
+            case SensorType.Temperature when value is >= 1 and <= 150:
                 if (name.Equals("System", StringComparison.OrdinalIgnoreCase)) extra.TryAdd("systemp", value);
                 else if (Has("VRM")) extra.TryAdd("vrmtemp", value);
                 else if (Has("PCH") || Has("Chipset")) extra.TryAdd("pchtemp", value);
                 else if (Has("Socket")) extra.TryAdd("sockettemp", value);
                 break;
-            case SensorType.Fan:
+            case SensorType.Fan when value is >= 0 and <= 20000:
                 if (Has("Pump")) extra.TryAdd("pumprpm", value);
-                else if (Has("System Fan") && value > 0) extra.TryAdd("sysfanrpm", value);
+                else if (Has("System Fan")) extra.TryAdd("sysfanrpm", value);
                 break;
-            case SensorType.Voltage:
+            case SensorType.Voltage when value is > 0 and <= 15:
                 if (name.Equals("Vcore", StringComparison.OrdinalIgnoreCase)) extra.TryAdd("vcore", value);
                 else if (name.Equals("+12V", StringComparison.OrdinalIgnoreCase)) extra.TryAdd("v12", value);
                 else if (name.Equals("+5V", StringComparison.OrdinalIgnoreCase)) extra.TryAdd("v5", value);
@@ -145,20 +158,20 @@ public sealed class BoardSensors : IDisposable
         hardware.Update();
         foreach (var sensor in hardware.Sensors)
         {
-            if (sensor.Value is not { } value) continue;
+            if (sensor.Value is not { } value || !float.IsFinite(value)) continue;
             var name = sensor.Name;
             if (hardware.HardwareType == HardwareType.SuperIO) CollectBoard(extra, sensor.SensorType, name, value);
             switch (sensor.SensorType)
             {
-                case SensorType.Temperature when hardware.HardwareType == HardwareType.Cpu:
-                    if (name.Contains("Package", StringComparison.OrdinalIgnoreCase) || name == "CPU Total") package = value;
+                case SensorType.Temperature when hardware.HardwareType == HardwareType.Cpu && value is >= 1 and <= 150:
+                    if (name.Contains("Package", StringComparison.OrdinalIgnoreCase) || name == "CPU Total") package = Math.Max(package ?? value, value);
                     else if (name.Contains("Core Max", StringComparison.OrdinalIgnoreCase) || name == "Core (Tctl/Tdie)" || name.StartsWith("CPU Core", StringComparison.Ordinal))
-                        coreMax ??= value;
+                        coreMax = Math.Max(coreMax ?? value, value);
                     break;
-                case SensorType.Fan when name.Contains("CPU", StringComparison.OrdinalIgnoreCase):
+                case SensorType.Fan when hardware.HardwareType == HardwareType.SuperIO && value is >= 0 and <= 20000 && name.Contains("CPU", StringComparison.OrdinalIgnoreCase):
                     rpm ??= value;
                     break;
-                case SensorType.Control when name.Contains("CPU", StringComparison.OrdinalIgnoreCase):
+                case SensorType.Control when hardware.HardwareType == HardwareType.SuperIO && value is >= 0 and <= 100 && name.Contains("CPU", StringComparison.OrdinalIgnoreCase):
                     percent ??= value;
                     break;
             }

@@ -6,86 +6,26 @@ using System.Text.Json;
 
 namespace Shabpa.Core;
 
-// The optional account («ذخیره‌ی ابری»). Everything works without it. When a person chooses to log in with Telegram, the progress
-// (feathers, medals, counters; nothing personal) is kept in the cloud so a Windows reinstall or a new PC does not wipe it.
-// Local first: the app always uses its own copy; the cloud copy is merged in and written back now and then.
+// Optional, separately authenticated progress backup. Telegram remote-control linking is NOT a cloud account.
+// Neither the local cosmetic wallet nor transferred bot credits are authoritative account balances. Only
+// allowlisted XP/medal/claim metadata crosses this interface; a wallet ledger requires a separate verified backend.
 
 /// <summary>What this PC remembers about the account (state.json → Cloud). The token is encrypted for this Windows user.</summary>
 public sealed class CloudState
 {
     public string Token { get; set; } = "";
+    /// <summary>The server-verified opaque progress account; retained on logout to avoid mixing accounts.</summary>
+    public string AccountId { get; set; } = "";
+    /// <summary>A token is used only with the HTTPS server that issued it.</summary>
+    public string Server { get; set; } = "";
+    /// <summary>Local recovery needs wallet reconciliation. Optional progress backup has no wallet authority.</summary>
+    public bool NeedsWalletReconcile { get; set; }
     public int Rev { get; set; }
     public DateTime? LastSync { get; set; }
     /// <summary>The gentle «keep your progress» suggestion: when it was last shown, how often, and whether the person said no.</summary>
     public DateTime? LastSuggested { get; set; }
     public int Suggested { get; set; }
     public bool NoThanks { get; set; }
-}
-
-/// <summary>Joins two copies of the progress (this PC's and the cloud's) without losing anything either one earned.</summary>
-public static class RewardsMerge
-{
-    /// <summary>The result is a new state; neither input is changed.</summary>
-    public static RewardsState Merge(RewardsState local, RewardsState remote)
-    {
-        // the copy with more earned feathers is the base (a reinstall has almost nothing; the cloud wins), the other adds what it has extra
-        var (a, b) = remote.TotalFeathers > local.TotalFeathers ? (remote, local) : (local, remote);
-        var m = new RewardsState
-        {
-            FirstRun = a.FirstRun < b.FirstRun ? a.FirstRun : b.FirstRun,
-            Feathers = a.Balance,                          // the real balance, never the large number the owner's key shows
-            TotalFeathers = a.TotalFeathers,
-            TourDone = a.TourDone || b.TourDone,
-            TourOffered = a.TourOffered || b.TourOffered,
-            NightOwl = a.NightOwl || b.NightOwl,
-            LongestGameMinutes = Math.Max(a.LongestGameMinutes, b.LongestGameMinutes),
-            LastLevel = Math.Max(a.LastLevel, b.LastLevel),
-            BestStreak = Math.Max(a.BestStreak, b.BestStreak),
-        };
-        foreach (var src in new[] { b, a })
-            foreach (var (id, at) in src.Medals)
-                m.Medals[id] = m.Medals.TryGetValue(id, out var have) && have < at ? have : at;
-        m.Days = [.. a.Days.Union(b.Days).Order()];
-        m.Pages = [.. a.Pages.Union(b.Pages)];
-        m.Games = [.. a.Games.Union(b.Games).Take(60)];
-        m.Claimed = [.. a.Claimed.Union(b.Claimed)];   // never forget a payment
-        // the wardrobe: parts bought on either copy are kept; the other copy's purchases are paid from the base copy's feathers
-        m.Owned = [.. a.Owned.Union(b.Owned)];
-        m.Worn = new(a.Worn);
-        foreach (var (slot, id) in b.Worn) m.Worn.TryAdd(slot, id);
-        m.Presets = a.Presets.Any(x => x.Count > 0) ? [.. a.Presets] : [.. b.Presets];
-        m.ActivePreset = a.Presets.Any(x => x.Count > 0) ? a.ActivePreset : b.ActivePreset;
-        var extra = b.Owned.Except(a.Owned).Sum(id => BoofiCatalog.Find(id)?.Price ?? (id.StartsWith(PremiumTheme.Prefix) ? PremiumTheme.Find(id[PremiumTheme.Prefix.Length..])?.Price ?? 0 : 0));
-        m.Feathers = Math.Max(0, m.Feathers - extra);
-        m.DoneTasks = [.. a.DoneTasks.Union(b.DoneTasks).TakeLast(400)];
-        m.Active = Max(a.Active, b.Active);
-        m.Counters = Max(a.Counters, b.Counters);
-        // today's and this week's counters belong to whichever copy is from the later day/week
-        var today = string.CompareOrdinal(local.DayKey, remote.DayKey) >= 0 ? local : remote;
-        m.DayKey = today.DayKey; m.DayCounters = new(today.DayCounters); m.DayPages = [.. today.DayPages];
-        var week = string.CompareOrdinal(local.WeekKey, remote.WeekKey) >= 0 ? local : remote;
-        m.WeekKey = week.WeekKey; m.WeekCounters = new(week.WeekCounters);
-        return m;
-    }
-
-    private static Dictionary<string, int> Max(Dictionary<string, int> x, Dictionary<string, int> y)
-    {
-        var r = new Dictionary<string, int>(x);
-        foreach (var (k, v) in y) r[k] = r.TryGetValue(k, out var have) ? Math.Max(have, v) : v;
-        return r;
-    }
-
-    /// <summary>True when two states hold the same progress (so there is nothing to write back). Order does not matter.</summary>
-    public static bool Same(RewardsState a, RewardsState b) =>
-        a.Feathers == b.Feathers && a.TotalFeathers == b.TotalFeathers && a.FirstRun == b.FirstRun && a.TourDone == b.TourDone && a.TourOffered == b.TourOffered
-        && a.NightOwl == b.NightOwl && a.LongestGameMinutes == b.LongestGameMinutes && a.LastLevel == b.LastLevel && a.BestStreak == b.BestStreak
-        && a.DayKey == b.DayKey && a.WeekKey == b.WeekKey
-        && SameMap(a.Medals, b.Medals) && SameMap(a.Active, b.Active) && SameMap(a.Counters, b.Counters) && SameMap(a.DayCounters, b.DayCounters) && SameMap(a.WeekCounters, b.WeekCounters)
-        && SameSet(a.Owned, b.Owned) && SameMap(a.Worn, b.Worn) && SameSet(a.Days, b.Days) && SameSet(a.Pages, b.Pages) && SameSet(a.Games, b.Games) && SameSet(a.Claimed, b.Claimed) && SameSet(a.DoneTasks, b.DoneTasks) && SameSet(a.DayPages, b.DayPages);
-
-    private static bool SameSet(List<string> x, List<string> y) => x.Count == y.Count && !x.Except(y).Any();
-    private static bool SameMap<T>(Dictionary<string, T> x, Dictionary<string, T> y) where T : IEquatable<T> =>
-        x.Count == y.Count && x.All(kv => y.TryGetValue(kv.Key, out var v) && v.Equals(kv.Value));
 }
 
 public sealed class AccountService
@@ -98,8 +38,7 @@ public sealed class AccountService
     private readonly HttpMessageHandler? _handler;
     private HttpClient? _http;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _dirty;
-    private DateTime _lastPush = DateTime.MinValue;
+    private DateTime _lastAttempt = DateTime.MinValue;
     private int _tick;
 
     public AccountService(Hub hub, Func<string>? server = null, HttpMessageHandler? handler = null)
@@ -110,8 +49,17 @@ public sealed class AccountService
     }
 
     private CloudState State => _hub.State.Cloud;
-    public bool Available => _server().Length > 0;
-    public bool SignedIn => Available && State.Token.Length > 0;
+    internal static string? SafeServer(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.AbsolutePath != "/") return null;
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+    public bool Available => SafeServer(_server()) is not null;
+    public bool SignedIn => Available && !string.IsNullOrEmpty(State.Token) &&
+        string.Equals(State.Server, SafeServer(_server()), StringComparison.Ordinal);
+    /// <summary>No authoritative wallet service is configured in this build.</summary>
+    public bool WalletAvailable => false;
     public DateTime? LastSync => State.LastSync;
     /// <summary>The last problem, in words the person can read (empty when all is well).</summary>
     public string Problem { get; private set; } = "";
@@ -120,15 +68,16 @@ public sealed class AccountService
     public void Start()
     {
         if (!Available) return;
-        _hub.Rewards.Changed += () => _dirty = true;
         _hub.Second += OnSecond;
-        if (SignedIn) _ = Task.Run(() => SyncAsync());
+        if (SignedIn) _ = SyncAsync();
     }
 
     private void OnSecond()
     {
         _tick++;
-        if (SignedIn && _dirty && DateTime.UtcNow - _lastPush > TimeSpan.FromMinutes(5)) _ = Task.Run(() => SyncAsync());
+        // Pull periodically even when not locally dirty, so a second PC's progress can arrive.
+        // A failed request also advances this interval: avoid retry storms while disconnected.
+        if (SignedIn && DateTime.UtcNow - _lastAttempt > TimeSpan.FromMinutes(5)) _ = SyncAsync();
         if (_tick % 60 == 0) MaybeSuggest();
     }
 
@@ -144,8 +93,8 @@ public sealed class AccountService
         State.Suggested++;
         _hub.Store.Save();
         _hub.Notify(L.T("پیشرفتت رو نگه دار", "Keep your progress"),
-            L.T("اگه ویندوز رو دوباره نصب کنی پَرها و مدال‌هات می‌پرن. اگه خواستی (اختیاری) با تلگرام وارد شو تا توی ابر ذخیره بشن.",
-                "If you reinstall Windows your feathers and medals are gone. If you like (it is optional), log in with Telegram to keep them in the cloud."),
+            L.T("اگه خواستی با ورود جداگانهٔ تلگرام، سطح و مدال‌ها رو ذخیره کن. موجودی و خریدها نیاز به پشتیبان محلی دارن.",
+                "If you like, a separate Telegram sign-in backs up levels and medals. Feathers and purchases need a local backup."),
             "rewards");
     }
 
@@ -158,7 +107,7 @@ public sealed class AccountService
         if (_handler is not null) handler = _handler;
         else
         {
-            var real = new HttpClientHandler();
+            var real = new HttpClientHandler { AllowAutoRedirect = false };
             var proxy = _hub.Settings.ProxyUrl.Trim();
             if (proxy.Length > 0) { try { real.Proxy = new WebProxy(proxy); real.UseProxy = true; } catch { /* a bad proxy address is reported on the bot page */ } }
             handler = real;
@@ -167,19 +116,33 @@ public sealed class AccountService
         return _http;
     }
 
-    private Uri Url(string path) => new(_server().TrimEnd('/') + path);
-
-    private async Task<(HttpStatusCode status, JsonElement body)> Call(HttpMethod method, string path, object? body, bool authorized, CancellationToken ct)
+    private async Task<(HttpStatusCode status, JsonElement body)> Call(HttpMethod method, string server, string path,
+        object? body, string? protectedToken, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(method, Url(path));
-        if (authorized) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Secret.Unprotect(State.Token));
-        if (body is not null) req.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+        var endpoint = SafeServer(server) ?? throw new InvalidOperationException("Invalid account server");
+        using var req = new HttpRequestMessage(method, new Uri(endpoint + path));
+        if (protectedToken is not null)
+        {
+            var token = Secret.Unprotect(protectedToken);
+            if (string.IsNullOrWhiteSpace(token)) return (HttpStatusCode.Unauthorized, default);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+        if (body is not null) req.Content = new StringContent(JsonSerializer.Serialize(body,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }), Encoding.UTF8, "application/json");
         using var res = await Http().SendAsync(req, ct).ConfigureAwait(false);
         var text = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         JsonElement el = default;
-        if (text.Length > 0) { try { el = JsonDocument.Parse(text).RootElement.Clone(); } catch { /* not JSON */ } }
+        if (text.Length > 0) { try { using var doc = JsonDocument.Parse(text); el = doc.RootElement.Clone(); } catch (JsonException) { /* not JSON */ } }
         return (res.StatusCode, el);
     }
+
+    private static bool AccountIdOk(string? id) => id is { Length: 43 } && id.All(c =>
+        c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_');
+
+    internal static bool CanUseAccount(string? savedId, string? serverId) => AccountIdOk(serverId) &&
+        (string.IsNullOrEmpty(savedId) || string.Equals(savedId, serverId, StringComparison.Ordinal));
+
+    private bool Current(string server, string token) => SignedIn && State.Server == server && State.Token == token;
 
     // ---- login with Telegram -------------------------------------------------------------------------------
 
@@ -189,10 +152,16 @@ public sealed class AccountService
         if (!Available) return null;
         try
         {
-            var (status, body) = await Call(HttpMethod.Post, "/v1/login/start", null, false, ct);
-            if (status != HttpStatusCode.OK || !body.TryGetProperty("code", out var c) || !body.TryGetProperty("url", out var u)) { Fail(status); return null; }
+            var server = SafeServer(_server())!;
+            var (status, body) = await Call(HttpMethod.Post, server, "/v1/login/start", null, null, ct);
+            if (status != HttpStatusCode.OK || body.ValueKind != JsonValueKind.Object ||
+                !body.TryGetProperty("code", out var c) || c.ValueKind != JsonValueKind.String ||
+                !body.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String ||
+                !Uri.TryCreate(u.GetString(), UriKind.Absolute, out var link) || link.Scheme != "https" ||
+                !link.Host.Equals("t.me", StringComparison.OrdinalIgnoreCase) || link.UserInfo.Length != 0)
+            { Fail(status); return null; }
             Problem = "";
-            return (c.GetString() ?? "", u.GetString() ?? "");
+            return (c.GetString() ?? "", link.AbsoluteUri);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Problem = Offline(); return null; }
     }
@@ -200,26 +169,32 @@ public sealed class AccountService
     /// <summary>Waits (up to about five minutes) until the person pressed Start in Telegram, then keeps the token and syncs.</summary>
     public async Task<bool> FinishLogin(string code, CancellationToken ct = default, TimeSpan? every = null)
     {
+        var server = SafeServer(_server());
+        if (server is null || SignedIn) return false;
         var delay = every ?? TimeSpan.FromSeconds(2);
         var until = DateTime.UtcNow.AddMinutes(5);
-        while (DateTime.UtcNow < until && !ct.IsCancellationRequested)
+        while (DateTime.UtcNow < until && !ct.IsCancellationRequested && !SignedIn && SafeServer(_server()) == server)
         {
             try
             {
-                var (status, body) = await Call(HttpMethod.Get, "/v1/login/poll?code=" + Uri.EscapeDataString(code), null, false, ct);
-                if (status == HttpStatusCode.OK && body.TryGetProperty("token", out var t) && (t.GetString() ?? "").Length > 0)
+                var (status, body) = await Call(HttpMethod.Get, server, "/v1/login/poll?code=" + Uri.EscapeDataString(code), null, null, ct);
+                if (status == HttpStatusCode.OK && body.ValueKind == JsonValueKind.Object && body.TryGetProperty("token", out var t) &&
+                    t.ValueKind == JsonValueKind.String && (t.GetString() ?? "").Length > 0)
                 {
+                    if (ct.IsCancellationRequested || SignedIn || SafeServer(_server()) != server) return false;
+                    // The server must supply and verify the account id before any local progress is sent.
                     State.Token = Secret.Protect(t.GetString()!);
+                    State.Server = server;
                     State.Rev = 0;
+                    State.LastSync = null;
                     _hub.Store.Save();
                     Problem = "";
                     Changed?.Invoke();
-                    await SyncAsync();
-                    return true;
+                    return await SyncAsync(ct);
                 }
                 if (status == HttpStatusCode.Gone) { Problem = L.T("لینک ورود منقضی شد. دوباره امتحان کن.", "The login link expired. Try again."); return false; }
             }
-            catch (Exception e) when (e is HttpRequestException) { Problem = Offline(); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Security.Cryptography.CryptographicException) { Problem = Offline(); }
             try { await Task.Delay(delay, ct); } catch (TaskCanceledException) { return false; }
         }
         return false;
@@ -227,53 +202,91 @@ public sealed class AccountService
 
     // ---- sync ----------------------------------------------------------------------------------------------
 
-    /// <summary>Reads the cloud copy, merges it into this PC's progress and writes back if anything is new. Safe to call any time.</summary>
+    /// <summary>Pull the authenticated account's versioned progress first, then perform compare-and-set writes.
+    /// A wallet is never uploaded or restored from a legacy client save. Malformed/unknown/404 is not an empty cloud.</summary>
     public async Task<bool> SyncAsync(CancellationToken ct = default)
     {
-        if (!SignedIn || _hub.State.Rewards.Unlimited || !await _gate.WaitAsync(0, ct)) return false;      // the owner's unlimited-feathers key is a local test mode: nothing of it goes to the cloud
+        if (!SignedIn || _hub.State.Rewards.Unlimited || ct.IsCancellationRequested || !await _gate.WaitAsync(0, ct)) return false;
+        var token = State.Token;
+        var server = State.Server;
+        _lastAttempt = DateTime.UtcNow;
         try
         {
             for (var attempt = 0; attempt < 3; attempt++)
             {
-                var (status, body) = await Call(HttpMethod.Get, "/v1/save", null, true, ct);
-                RewardsState? remote = null;
-                var rev = 0;
-                if (status == HttpStatusCode.OK && body.TryGetProperty("blob", out var blob) && body.TryGetProperty("rev", out var r))
+                var (status, body) = await Call(HttpMethod.Get, server, "/v2/progress", null, token, ct);
+                if (!Current(server, token) || ct.IsCancellationRequested) return false;
+                if (status == HttpStatusCode.Unauthorized) { SignedOutByServer(server, token); return false; }
+                if (status != HttpStatusCode.OK || !TryReadProgress(body, out var accountId, out var rev, out var remote, out var legacy))
+                { Fail(status); return false; }
+                if (!CanUseAccount(State.AccountId, accountId))
                 {
-                    rev = r.GetInt32();
-                    try { remote = JsonSerializer.Deserialize<RewardsState>(blob.GetString() ?? ""); } catch { remote = null; }
+                    // Keep the current local profile and its binding. Switching Telegram ids is not permission to
+                    // upload the old user's achievements or adopt the other account's progress.
+                    SignedOutByServer(server, token);
+                    Problem = L.T("این حساب تلگرام با حساب پیشرفت این پروفایل یکی نیست. هیچ داده‌ای جابه‌جا نشد.",
+                        "This Telegram account does not match this profile's progress account. No data was transferred.");
+                    Changed?.Invoke();
+                    return false;
                 }
-                else if (status == HttpStatusCode.Unauthorized) { SignedOutByServer(); return false; }
-                else if (status != HttpStatusCode.NotFound) { Fail(status); return false; }
+                if (State.AccountId != accountId || legacy && !State.NeedsWalletReconcile)
+                {
+                    State.AccountId = accountId!;
+                    State.NeedsWalletReconcile |= legacy; // a raw historical client blob is NOT proof of wallet funds
+                    _hub.Store.Save();
+                }
+                if (remote is not null) _hub.Rewards.AdoptCloudProgress(remote);
+                var local = RewardsCloudProgress.From(_hub.State.Rewards);
+                if (!Current(server, token) || ct.IsCancellationRequested) return false;
+                if (remote is not null && RewardsCloudProgress.Same(local, remote) && rev > 0)
+                { Done(rev); return true; }
 
-                var local = _hub.State.Rewards;
-                var merged = remote is null ? local : RewardsMerge.Merge(local, remote);
-                if (remote is not null && !RewardsMerge.Same(local, merged)) { _hub.Rewards.Adopt(merged); local = _hub.State.Rewards; }
-
-                if (remote is not null && RewardsMerge.Same(merged, remote)) { Done(rev); return true; }  // the cloud already has everything
-                var put = await Call(HttpMethod.Put, "/v1/save", new { rev, blob = JsonSerializer.Serialize(local) }, true, ct);
-                if (put.status == HttpStatusCode.OK && put.body.TryGetProperty("rev", out var nr)) { Done(nr.GetInt32()); return true; }
-                if (put.status == HttpStatusCode.Conflict) continue;                                   // another PC saved first: read, merge, try again
-                if (put.status == HttpStatusCode.Unauthorized) { SignedOutByServer(); return false; }
-                Fail(put.status);
-                return false;
+                var put = await Call(HttpMethod.Put, server, "/v2/progress", new { schema = 2, rev, progress = local }, token, ct);
+                if (!Current(server, token) || ct.IsCancellationRequested) return false;
+                if (put.status == HttpStatusCode.OK && put.body.ValueKind == JsonValueKind.Object &&
+                    put.body.TryGetProperty("rev", out var nr) && nr.ValueKind == JsonValueKind.Number && nr.TryGetInt32(out var next) && next == rev + 1)
+                { Done(next); return true; }
+                if (put.status == HttpStatusCode.Conflict) continue;
+                if (put.status == HttpStatusCode.Unauthorized) { SignedOutByServer(server, token); return false; }
+                Fail(put.status); return false;
             }
+            Problem = L.T("پیشرفت روی دستگاه دیگری تغییر کرد؛ بعداً دوباره بررسی می‌کنم.", "Another device changed the progress; a later sync will retry.");
+            Changed?.Invoke();
             return false;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Problem = Offline(); Changed?.Invoke(); return false; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
+        { Problem = Offline(); Changed?.Invoke(); return false; }
         finally { _gate.Release(); }
+    }
+
+    internal static bool TryReadProgress(JsonElement body, out string? id, out int rev, out RewardsCloudProgress? progress, out bool legacy)
+    {
+        id = null; rev = 0; progress = null; legacy = false;
+        if (body.ValueKind != JsonValueKind.Object ||
+            !body.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var version) || version != 2 ||
+            !body.TryGetProperty("accountId", out var aid) || aid.ValueKind != JsonValueKind.String ||
+            !AccountIdOk(aid.GetString()) ||
+            !body.TryGetProperty("rev", out var revision) || revision.ValueKind != JsonValueKind.Number || !revision.TryGetInt32(out rev) || rev < 0 || rev == int.MaxValue ||
+            !body.TryGetProperty("walletStatus", out var wallet) || wallet.ValueKind != JsonValueKind.String ||
+            wallet.GetString() != "unavailable" || !body.TryGetProperty("progress", out var data)) return false;
+        id = aid.GetString();
+        legacy = body.TryGetProperty("legacyBackup", out var l) && l.ValueKind == JsonValueKind.True;
+        if (data.ValueKind == JsonValueKind.Null) return rev == 0;
+        return RewardsCloudProgress.TryRead(data, out progress);
     }
 
     private void Done(int rev)
     {
-        State.Rev = rev; State.LastSync = DateTime.Now; _lastPush = DateTime.UtcNow; _dirty = false; Problem = "";
+        State.Rev = rev; State.LastSync = DateTime.Now; Problem = "";
         _hub.Store.Save();
         Changed?.Invoke();
     }
 
-    private void SignedOutByServer()
+    private void SignedOutByServer(string server, string token)
     {
-        State.Token = ""; Problem = L.T("ورودت منقضی شده؛ دوباره وارد شو.", "Your login expired; log in again.");
+        if (!Current(server, token)) return;
+        State.Token = ""; State.Server = ""; State.LastSync = null; State.Rev = 0;
+        Problem = L.T("ورودت منقضی شده؛ دوباره وارد شو.", "Your login expired; log in again.");
         _hub.Store.Save(); Changed?.Invoke();
     }
 
@@ -290,22 +303,30 @@ public sealed class AccountService
     /// <summary>Logs this PC out. The progress stays here and in the cloud.</summary>
     public async Task SignOut()
     {
-        try { if (SignedIn) await Call(HttpMethod.Post, "/v1/logout", null, true, CancellationToken.None); } catch { /* the token is dropped here either way */ }
-        State.Token = ""; State.LastSync = null; State.Rev = 0;
+        var token = SignedIn ? State.Token : "";
+        var server = State.Server;
+        State.Token = ""; State.Server = ""; State.LastSync = null; State.Rev = 0;
+        // AccountId remains bound to the local profile (so a different Telegram id cannot inherit its progress).
         _hub.Store.Save(); Changed?.Invoke();
+        try { if (token.Length > 0) await Call(HttpMethod.Post, server, "/v1/logout", null, token, CancellationToken.None); }
+        catch { /* local sign-out is complete even if the server is offline */ }
     }
 
-    /// <summary>Removes everything the server holds about this person. The progress on this PC stays.</summary>
+    /// <summary>Removes server account data only after server confirmation. The local profile remains bound to its
+    /// prior identity and can explicitly start a new backup with the same Telegram account.</summary>
     public async Task<bool> DeleteAccount()
     {
         if (!SignedIn) return false;
+        var token = State.Token;
+        var server = State.Server;
         try
         {
-            var (status, _) = await Call(HttpMethod.Delete, "/v1/account", null, true, CancellationToken.None);
-            if (status != HttpStatusCode.OK && status != HttpStatusCode.Unauthorized) { Fail(status); return false; }
+            var (status, _) = await Call(HttpMethod.Delete, server, "/v1/account", null, token, CancellationToken.None);
+            if (!Current(server, token)) return false;
+            if (status != HttpStatusCode.OK) { Fail(status); return false; }
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Problem = Offline(); Changed?.Invoke(); return false; }
-        State.Token = ""; State.LastSync = null; State.Rev = 0; State.NoThanks = false;
+        State.Token = ""; State.Server = ""; State.LastSync = null; State.Rev = 0; State.NoThanks = false;
         _hub.Store.Save(); Changed?.Invoke();
         return true;
     }

@@ -3,18 +3,19 @@ using Shabpa.Core;
 
 namespace Shabpa.Tests;
 
-/// <summary>A tab switched off in Settings leaves the list and its background work stops; only the listed tabs can be switched off (Home, Settings and Updates always stay).</summary>
+/// <summary>A tab switched off in Settings leaves the list and its background work stops; only the listed tabs can be switched off (Home, Settings, Updates and Donate always stay).</summary>
 public class TabSwitchTests
 {
     private static Hub NewHub() => new(new Store(Path.Combine(Path.GetTempPath(), "shabpa-tab-" + Guid.NewGuid().ToString("N"))) { ReadOnly = true }, dryRun: true, demo: true);
 
     [Fact]
-    public void Home_settings_and_updates_can_never_be_switched_off()
+    public void Home_settings_updates_and_donate_can_never_be_switched_off()
     {
-        Assert.DoesNotContain(OptionalTabs.All, t => t.Key is "home" or "settings" or "update" or "kit");
+        Assert.DoesNotContain(OptionalTabs.All, t => t.Key is "home" or "settings" or "update" or "kit" or "donate");
         var hub = NewHub();
         hub.SetTab("home", false);
         hub.SetTab("settings", false);
+        hub.SetTab("donate", false);
         Assert.Empty(hub.Settings.HiddenTabs);
         Assert.Equal(["rgb", "tasks"], OptionalTabs.Clean(["rgb", "home", "rgb", "nonsense", "tasks"]));
     }
@@ -53,9 +54,10 @@ public class TabSwitchTests
     public void A_hand_edited_list_cannot_lock_home_or_settings_and_a_tab_comes_back_even_if_listed_twice()
     {
         var hub = NewHub();
-        hub.Settings.HiddenTabs = ["home", "settings", "rgb", "rgb", "nonsense"];
+        hub.Settings.HiddenTabs = ["home", "settings", "donate", "rgb", "rgb", "nonsense"];
         Assert.False(hub.TabOff("home"));
         Assert.False(hub.TabOff("settings"));
+        Assert.False(hub.TabOff("donate"));
         Assert.True(hub.TabOff("rgb"));
         hub.SetTab("rgb", true);
         Assert.False(hub.TabOff("rgb"));                                   // both copies are gone

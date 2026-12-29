@@ -25,6 +25,17 @@ assert.equal(mine[0].diag, undefined, "diagnostics are not echoed to the user li
 
 assert.equal((await call("GET", "/admin/tickets")).status, 403);
 assert.equal((await call("GET", "/admin/tickets", null, { "x-admin-key": "wrong" })).status, 403);
+assert.equal((await call("POST", "/admin/tickets/" + id + "/reply", { text: "unauthorized", admin: true }, { "x-admin-key": "wrong" })).status, 403);
+assert.equal((await call("DELETE", "/admin/tickets/" + id, null, { "x-admin-key": "wrong" })).status, 403);
+assert.equal((await call("GET", "/admin/tickets?admin=true&key=" + env.ADMIN_KEY)).status, 403);
+const originalKey = env.ADMIN_KEY;
+env.ADMIN_KEY = "";
+assert.equal((await call("GET", "/admin/tickets", null, { "x-admin-key": originalKey })).status, 403);
+env.ADMIN_KEY = "rotated-fake-test-key";
+assert.equal((await call("GET", "/admin/tickets", null, { "x-admin-key": originalKey })).status, 403);
+assert.equal((await call("POST", "/admin/tickets/" + id + "/reply", { text: "revoked" }, { "x-admin-key": originalKey })).status, 403);
+assert.equal((await call("DELETE", "/admin/tickets/" + id, null, { "x-admin-key": originalKey })).status, 403);
+env.ADMIN_KEY = originalKey;
 r = await call("GET", "/admin/tickets", null, { "x-admin-key": env.ADMIN_KEY });
 assert.equal((await r.json()).tickets[0].diag, "v2.8.0");
 

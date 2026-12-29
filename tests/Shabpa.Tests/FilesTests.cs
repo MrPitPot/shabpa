@@ -194,7 +194,7 @@ public class BackupTests
 {
     private static BackupJob Job(TempTree src, TempTree dst, string name = "docs") => new()
     {
-        Name = name, Sources = [src.Root], Destination = dst.Root, Frequency = BackupFrequency.Manual, VerifyAfter = true,
+        Name = name, Sources = [src.Root], Destination = dst.Root, Frequency = BackupFrequency.Manual, VerifyAfter = true, ZipSnapshots = false,
     };
 
     [Fact]

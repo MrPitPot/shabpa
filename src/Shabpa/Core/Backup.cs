@@ -29,6 +29,10 @@ public sealed class BackupJob
     public DayOfWeek Day { get; set; } = DayOfWeek.Friday;
     public bool Enabled { get; set; } = true;
     public bool VerifyAfter { get; set; } = true;
+    // New runs are independent compressed snapshots. The old loose-file reader
+    // remains available for jobs which have not yet produced a ZIP.
+    public bool ZipSnapshots { get; set; } = true;
+    public string LatestArchive { get; set; } = "";
     public DateTime Created { get; set; } = DateTime.Now;
     public DateTime? LastRun { get; set; }
     public List<BackupRunLog> History { get; set; } = [];
@@ -66,6 +70,7 @@ public sealed class ManifestEntry
 public sealed class BackupManifest
 {
     public int Version { get; set; } = 1;
+    public Guid JobId { get; set; }
     /// <summary>Source folder tag to its original path.</summary>
     public Dictionary<string, string> Sources { get; set; } = [];
     /// <summary>"tag/relative/path" to what was copied.</summary>
@@ -83,9 +88,12 @@ public sealed record VerifyResult(int Checked, IReadOnlyList<string> Missing, IR
     public bool Ok => Missing.Count == 0 && Mismatched.Count == 0;
 }
 
-public sealed record RestoreItem(string Key, string TargetPath, long Size, bool WouldCollide);
+public sealed record RestoreItem(string Key, string TargetPath, long Size, bool WouldCollide)
+{
+    internal string? ArchiveName { get; init; }
+}
 
-public static class Backups
+public static partial class Backups
 {
     private const string ManifestName = "shabpa-backup.json";
     private const string TempSuffix = ".shabpa-part";
@@ -128,6 +136,12 @@ public static class Backups
         File.Move(tmp, path, true);
     }
 
+    private static string WithSeparator(string path)
+    {
+        var p = Path.GetFullPath(path);
+        return Path.EndsInDirectorySeparator(p) ? p : p + Path.DirectorySeparatorChar;
+    }
+
     /// <summary>Why this job cannot run, or null if it can.</summary>
     public static string? Problem(BackupJob job)
     {
@@ -137,14 +151,22 @@ public static class Backups
         if (!Path.IsPathRooted(job.Destination) || job.Destination.StartsWith("\\\\?\\", StringComparison.Ordinal))
             return L.T("آدرس مقصد باید کامل باشه (مثلاً D:\\Backup).", "The destination must be a full path (for example D:\\Backup).");
         string dest;
-        try { dest = Path.GetFullPath(job.Destination).TrimEnd('\\') + "\\"; }
+        try { dest = WithSeparator(job.Destination); }
         catch { return L.T("آدرس مقصد درست نیست.", "The destination path is not valid."); }
         foreach (var source in job.Sources)
         {
             string full;
-            try { full = Path.GetFullPath(source).TrimEnd('\\') + "\\"; }
+            try { full = WithSeparator(source); }
             catch { return L.T("آدرس یکی از پوشه‌ها درست نیست.", "One of the folders has an invalid path."); }
             if (!Directory.Exists(source)) return L.T($"پوشه پیدا نشد: {source}", $"Folder not found: {source}");
+            if (job.ZipSnapshots)
+            {
+                try { RejectLinks(source); RejectLinks(job.Destination); RejectLinks(JobFolder(job)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return L.T("پوشهٔ پیوندی یا مقصد نامعتبر برای پشتیبان‌گیری قابل استفاده نیست.", "A linked or inaccessible path cannot be backed up safely.");
+                }
+            }
             if (dest.StartsWith(full, StringComparison.OrdinalIgnoreCase)) return L.T("مقصد نباید داخل خود پوشه‌ی پشتیبان‌گیری باشه.", "The destination cannot be inside a folder being backed up.");
             if (full.StartsWith(dest, StringComparison.OrdinalIgnoreCase)) return L.T("پوشه‌ی منبع نباید داخل مقصد باشه.", "A source folder cannot be inside the destination.");
         }
@@ -174,16 +196,21 @@ public static class Backups
     public static BackupPlan Plan(BackupJob job, CancellationToken ct = default)
     {
         var tags = Tags(job.Sources);
-        var manifest = LoadManifest(job);
+        var manifest = job.ZipSnapshots ? new BackupManifest() : LoadManifest(job);
+        var walk = job.ZipSnapshots ? new EnumerationOptions
+        {
+            IgnoreInaccessible = false, RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+        } : Walk;
         var copy = new List<PlannedCopy>();
         var problems = new List<string>();
         var unchanged = 0;
         long bytes = 0;
-        var jobFolder = JobFolder(job).TrimEnd('\\') + "\\";
+        var jobFolder = WithSeparator(JobFolder(job));
         foreach (var (tag, source) in tags)
         {
-            var root = Path.GetFullPath(source).TrimEnd('\\') + "\\";
-            foreach (var path in Directory.EnumerateFiles(source, "*", Walk))
+            var root = WithSeparator(source);
+            if (job.ZipSnapshots) RejectLinks(source);
+            foreach (var path in Directory.EnumerateFiles(source, "*", walk))
             {
                 ct.ThrowIfCancellationRequested();
                 if (path.StartsWith(jobFolder, StringComparison.OrdinalIgnoreCase)) continue;
@@ -194,10 +221,10 @@ public static class Backups
                     problems.Add(path);
                     continue;
                 }
-                var key = tag + "/" + path[root.Length..].Replace('\\', '/');
+                var key = tag + "/" + path[root.Length..].Replace(Path.DirectorySeparatorChar, '/').Replace('\\', '/');
                 var ticks = info.LastWriteTimeUtc.Ticks;
                 var target = Path.Combine(JobFolder(job), tag, path[root.Length..]);
-                if (manifest.Files.TryGetValue(key, out var old) && old.Size == info.Length
+                if (!job.ZipSnapshots && manifest.Files.TryGetValue(key, out var old) && old.Size == info.Length
                     && Math.Abs(old.ModifiedUtcTicks - ticks) <= TimeSpan.TicksPerSecond * 2 && File.Exists(target))
                 {
                     unchanged++;
@@ -212,11 +239,12 @@ public static class Backups
 
     private static string TargetOf(BackupJob job, string key)
     {
+        if (!ValidKey(key)) throw new InvalidDataException("Invalid backup entry");
         var slash = key.IndexOf('/');
         var tag = key[..slash];
-        var rel = key[(slash + 1)..].Replace('/', '\\');
+        var rel = key[(slash + 1)..].Replace('/', Path.DirectorySeparatorChar);
         var full = Path.GetFullPath(Path.Combine(JobFolder(job), tag, rel));
-        var root = Path.GetFullPath(JobFolder(job)).TrimEnd('\\') + "\\";
+        var root = WithSeparator(JobFolder(job));
         if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("path escapes the backup folder");
         return full;
     }
@@ -227,6 +255,7 @@ public static class Backups
     {
         var problem = Problem(job);
         if (problem is not null) return new BackupResult(false, 0, 0, [], 0, [], problem);
+        if (job.ZipSnapshots) return RunArchive(job, plan, ct, progress);
         Directory.CreateDirectory(JobFolder(job));
 
         // enough room? keep a little spare
@@ -303,6 +332,7 @@ public static class Backups
     /// <summary>Re-reads the backed-up files and compares them with what was recorded when they were copied.</summary>
     public static VerifyResult Verify(BackupJob job, CancellationToken ct = default, HashSet<string>? only = null)
     {
+        if (!string.IsNullOrEmpty(job.LatestArchive)) return VerifyArchive(job, job.LatestArchive, ct, only);
         var manifest = LoadManifest(job);
         var missing = new List<string>();
         var bad = new List<string>();
@@ -343,16 +373,18 @@ public static class Backups
 
     /// <summary>What restoring into <paramref name="targetFolder"/> would write. Nothing is overwritten: a file that
     /// already exists there is restored next to it with " (restored)" added.</summary>
-    public static List<RestoreItem> PlanRestore(BackupJob job, string targetFolder, Func<string, bool>? include = null)
+    public static List<RestoreItem> PlanRestore(BackupJob job, string targetFolder, Func<string, bool>? include = null, string? archiveName = null)
     {
+        archiveName ??= job.LatestArchive;
+        if (!string.IsNullOrEmpty(archiveName)) return PlanArchiveRestore(job, archiveName, targetFolder, include);
         var manifest = LoadManifest(job);
         var items = new List<RestoreItem>();
-        var root = Path.GetFullPath(targetFolder).TrimEnd('\\') + "\\";
+        var root = WithSeparator(targetFolder);
         foreach (var (key, entry) in manifest.Files.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (include is not null && !include(key)) continue;
             if (key.Contains("..") || Path.IsPathRooted(key) || key.IndexOf('/') <= 0) continue; // a damaged or hostile manifest
-            var target = Path.GetFullPath(Path.Combine(root, key.Replace('/', '\\')));
+            var target = Path.GetFullPath(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)));
             if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
             items.Add(new RestoreItem(key, target, entry.Size, File.Exists(target)));
         }
@@ -365,7 +397,7 @@ public static class Backups
         var name = Path.GetFileNameWithoutExtension(path);
         var ext = Path.GetExtension(path);
         var candidate = Path.Combine(dir, $"{name} (restored){ext}");
-        for (var i = 2; File.Exists(candidate); i++) candidate = Path.Combine(dir, $"{name} (restored {i}){ext}");
+        for (var i = 2; File.Exists(candidate) || Directory.Exists(candidate); i++) candidate = Path.Combine(dir, $"{name} (restored {i}){ext}");
         return candidate;
     }
 
@@ -373,6 +405,7 @@ public static class Backups
     /// is removed again and reported, never left in place.</summary>
     public static (int restored, IReadOnlyList<string> failed) Restore(BackupJob job, IReadOnlyList<RestoreItem> items, CancellationToken ct = default)
     {
+        if (items.Any(i => i.ArchiveName != null)) return RestoreArchive(job, items, ct);
         var manifest = LoadManifest(job);
         var failed = new List<string>();
         var restored = 0;

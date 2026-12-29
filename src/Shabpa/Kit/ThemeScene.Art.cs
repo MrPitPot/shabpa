@@ -17,8 +17,9 @@ namespace Shabpa.Kit;
 public sealed partial class ThemeScene
 {
     private static Dictionary<string, JsonElement>? _specs;
-    private static readonly Dictionary<string, BitmapSource> Sprites = new();
-    private static readonly List<(string file, int width, BitmapSource image)> Plates = new();
+    private static readonly ResourceBudget<(string File, int Width), BitmapSource> Images = new();
+    private static bool LowMemoryArt => Hub.I?.Settings.LowMemory == true;
+    internal static void TrimArtworkCache() => Images.Trim(0);
 
     private static JsonElement? SpecFor(string key)
     {
@@ -41,7 +42,9 @@ public sealed partial class ThemeScene
         {
             var img = new BitmapImage();
             img.BeginInit();
-            img.UriSource = new Uri($"pack://application:,,,/Assets/themes/{file}", UriKind.Absolute);
+            // Own the decoded image lifetime: avoid WPF's separate URI image cache retaining discarded themes.
+            using var stream = Application.GetResourceStream(new Uri($"pack://application:,,,/Assets/themes/{file}", UriKind.Absolute))!.Stream;
+            img.StreamSource = stream;
             if (width > 0) img.DecodePixelWidth = width;
             img.CacheOption = BitmapCacheOption.OnLoad;
             img.EndInit();
@@ -51,38 +54,25 @@ public sealed partial class ThemeScene
         catch { return null; }
     }
 
-    private static BitmapSource? Sprite(string file)
+    private static BitmapSource? CachedImage(string file, int width = 0)
     {
-        if (Sprites.TryGetValue(file, out var hit)) return hit;
-        var img = Load(file);
-        if (img is not null) Sprites[file] = img;
-        return img;
-    }
-
-    /// <summary>The painting decoded no wider than it is shown (a 2400-pixel picture behind a small preview would waste memory).
-    /// Only the last two are kept: the running theme's and the one in the store preview.</summary>
-    private static BitmapSource? Plate(string key, double pixels)
-    {
-        var width = pixels >= 2000 ? 0 : (int)Math.Ceiling(pixels / 320) * 320;
-        var file = key + ".jpg";
-        foreach (var p in Plates) if (p.file == file && p.width == width) return p.image;
+        var limit = ArtworkBudget.CacheBytes(LowMemoryArt);
+        Images.Trim(limit);
+        if (Images.TryGet((file, width), out var hit)) return hit;
         var img = Load(file, width);
-        if (img is null) return null;
-        Plates.Insert(0, (file, width, img));
-        if (Plates.Count > 2) Plates.RemoveAt(2);
-        if (Sprites.Count > 64) Sprites.Clear();
+        if (img is not null)
+            Images.Put((file, width), img, ArtworkBudget.DecodedBytes(img.PixelWidth, img.PixelHeight, img.Format.BitsPerPixel), limit);
         return img;
     }
 
-    /// <summary>The small still picture of a theme for the store's grid (480 by 240).</summary>
-    public static ImageSource? Thumb(string key)
-    {
-        var file = key + ".thumb.jpg";
-        if (Sprites.TryGetValue(file, out var hit)) return hit;
-        var img = Load(file);
-        if (img is not null) Sprites[file] = img;
-        return img;
-    }
+    private static BitmapSource? Sprite(string file) => CachedImage(file);
+
+    /// <summary>Only decode a plate as wide as needed; low-memory mode uses at most 960 pixels.</summary>
+    private static BitmapSource? Plate(string key, double pixels) =>
+        CachedImage(key + ".jpg", ArtworkBudget.PlateWidth(pixels, LowMemoryArt));
+
+    /// <summary>The still picture of a theme for the store grid, smaller when resources are restricted.</summary>
+    public static ImageSource? Thumb(string key) => CachedImage(key + ".thumb.jpg", ArtworkBudget.ThumbWidth(LowMemoryArt));
 
     private static double Num(JsonElement l, string name, double fallback) =>
         l.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : fallback;
@@ -148,6 +138,13 @@ public sealed partial class ThemeScene
         SetLeft(bg, ox);
         SetTop(bg, oy);
         Children.Add(bg);
+        // A painted backdrop is enough in the resource-saving mode. No hidden sprite image decodes,
+        // grids, transforms or animations are created merely to hold their first frame.
+        if (LowMemoryArt)
+        {
+            if (Veiled) Scrim(key, w, h);
+            return true;
+        }
 
         var sizes = spec.GetProperty("sprites");
         var li = 0;

@@ -213,14 +213,70 @@ public class RewardsTests
     [Fact]
     public void The_quest_tables_match_the_economy_plan()
     {
-        Assert.Equal(25, RewardsCatalog.Once.Count);
+        Assert.Equal(31, RewardsCatalog.Once.Count);
         // the 24 other one-time quests were 227 feathers in the plan and pay a third more now (each rounded to a whole feather); the welcome gift stays the promised 200
         Assert.Equal(("o.profile", 200), (RewardsCatalog.Once[0].Id, RewardsCatalog.Once[0].Reward));
-        Assert.InRange(RewardsCatalog.Once.Skip(1).Sum(q => q.Reward), 227 * 1.3 - 6, 227 * 1.3 + 12);
+        Assert.InRange(RewardsCatalog.Once.Skip(1).Take(24).Sum(q => q.Reward), 227 * 1.3 - 6, 227 * 1.3 + 12);
         Assert.Equal(5, RewardsCatalog.DailyBonus);
         Assert.Equal(20, RewardsCatalog.WeeklyBonus);
         Assert.Equal(4, RewardsCatalog.HourlyFeathers);
         Assert.All(RewardsCatalog.Once, q => Assert.Equal(q.Id, RewardsCatalog.ClaimKey(q, DateTime.Now))); // one-time quests are paid once, ever
+    }
+
+    [Fact]
+    public void New_beginner_missions_have_unique_permanent_ids_and_modest_rewards()
+    {
+        var all = RewardsCatalog.Once;
+        Assert.Equal(all.Count, all.Select(q => q.Id).Distinct().Count());
+        var newMissions = all.Skip(25).ToList();
+        Assert.Equal(6, newMissions.Count);
+        Assert.All(newMissions, q =>
+        {
+            Assert.Equal(QuestKind.Once, q.Kind);
+            Assert.InRange(q.Reward, 5, 8);
+            Assert.NotEmpty(q.Fa);
+            Assert.NotEmpty(q.En);
+            Assert.Equal(q.Id, RewardsCatalog.ClaimKey(q, new DateTime(2026, 12, 29)));
+            Assert.Equal(q.Id, RewardsCatalog.ClaimKey(q, new DateTime(2027, 1, 15)));
+        });
+    }
+
+    [Fact]
+    public void New_missions_use_real_completed_actions_without_repaying_after_restart_or_rollover()
+    {
+        var (hub, e, _, set) = Engine(new DateTime(2026, 12, 29, 12, 0, 0));
+        var ids = RewardsCatalog.Once.Skip(25).Select(q => q.Id).ToList();
+        e.Evaluate();
+        Assert.All(ids, id => Assert.DoesNotContain(id, e.State.Claimed));
+        e.Visit("playtime");
+        e.Visit("health:diagnostics");
+        e.Visit("files:backup");
+        Assert.All(ids, id => Assert.DoesNotContain(id, e.State.Claimed));
+        e.GameFinished("First game", 30, new DateTime(2026, 12, 29, 11, 0, 0));
+        Assert.Contains("o.gamehistory", e.State.Claimed);
+        Assert.DoesNotContain("o.twogames", e.State.Claimed);
+        e.GameFinished("FIRST GAME", 30, new DateTime(2026, 12, 29, 11, 0, 0));
+        Assert.DoesNotContain("o.twogames", e.State.Claimed);
+        e.GameFinished("Second game", 30, new DateTime(2026, 12, 29, 11, 0, 0));
+        Assert.Contains("o.twogames", e.State.Claimed);
+        foreach (var counter in new[] { "connectionCheckCompleted", "shaderScanCompleted", "frameCaptureCompleted", "backupVerifyCompleted" })
+            e.CompleteBeginnerAction(counter);
+        Assert.All(ids, id => Assert.Contains(id, e.State.Claimed));
+        // Save/load representation and a long rollover preserve each permanent entitlement.
+        var json = System.Text.Json.JsonSerializer.Serialize(e.State);
+        hub.State.Rewards = System.Text.Json.JsonSerializer.Deserialize<RewardsState>(json)!;
+        set(new DateTime(2027, 1, 15, 12, 0, 0));
+        var restarted = new RewardsEngine(hub, () => new DateTime(2027, 1, 15, 12, 0, 0));
+        restarted.Evaluate();
+        var paid = restarted.State.Feathers;
+        foreach (var counter in new[] { "connectionCheckCompleted", "shaderScanCompleted", "frameCaptureCompleted", "backupVerifyCompleted" })
+        {
+            restarted.CompleteBeginnerAction(counter);
+            restarted.CompleteBeginnerAction(counter);
+            Assert.Equal(1, restarted.State.Counters[counter]);
+        }
+        Assert.Equal(paid, restarted.State.Feathers);
+        Assert.All(ids, id => Assert.Equal(1, restarted.State.Claimed.Count(k => k == id)));
     }
 
     [Fact]

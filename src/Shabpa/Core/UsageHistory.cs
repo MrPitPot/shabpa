@@ -195,9 +195,17 @@ public sealed class UsageHistory
                 {
                     if (request != Volatile.Read(ref _requested)) return;
                     Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                    var tmp = file + ".tmp";
-                    File.WriteAllText(tmp, json);
-                    File.Move(tmp, file, true);
+                    if (File.Exists(file))
+                    {
+                        try
+                        {
+                            var old = File.ReadAllBytes(file);
+                            if (JsonSerializer.Deserialize<List<UsageDay>>(old,Json) is { } valid && valid.All(d=>d?.Apps != null))
+                                Store.AtomicFile(file + ".bak",old);
+                        }
+                        catch { /* retain older good backup */ }
+                    }
+                    Store.AtomicFile(file, System.Text.Encoding.UTF8.GetBytes(json));
                 }
             }
             catch (Exception ex)
@@ -235,23 +243,25 @@ public sealed class UsageHistory
 
     public void Load(string file)
     {
-        try
+        foreach (var candidate in new[] { file,file+".bak" })
         {
-            if (!File.Exists(file)) return;
-            var days = JsonSerializer.Deserialize<List<UsageDay>>(File.ReadAllText(file), Json) ?? [];
-            lock (_gate)
+            try
             {
-                foreach (var day in days)
+                if (!File.Exists(candidate)) continue;
+                var days = JsonSerializer.Deserialize<List<UsageDay>>(File.ReadAllText(candidate),Json);
+                if (days is null || days.Any(d=>d?.Apps is null)) continue;
+                lock (_gate)
                 {
-                    if (day.HourDown.Length != 24) day.HourDown = new long[24];
-                    if (day.HourUp.Length != 24) day.HourUp = new long[24];
-                    _days[day.Date] = day;
+                    foreach (var day in days)
+                    {
+                        if (day.HourDown?.Length != 24) day.HourDown = new long[24];
+                        if (day.HourUp?.Length != 24) day.HourUp = new long[24];
+                        _days[day.Date] = day;
+                    }
                 }
+                return;
             }
-        }
-        catch (Exception ex)
-        {
-            Log.Write($"usage load failed: {ex.Message}");
+            catch (Exception ex) { Log.Write($"usage load failed: {ex.GetType().Name}"); }
         }
     }
 

@@ -90,8 +90,28 @@ internal static class BoofiArt
                 var top = h / 2 - (focus.Y + 20) * s;
                 foreach (var file in layers)
                 {
+                    if (BoofiGlowArt.Shape(file, left, top, side) is { } glow)
+                    {
+                        dc.DrawEllipse(glow.Brush, null, new Point(glow.Bounds.X + glow.Bounds.Width / 2, glow.Bounds.Y + glow.Bounds.Height / 2),
+                            glow.Bounds.Width / 2, glow.Bounds.Height / 2);
+                        drawn++;
+                        continue;
+                    }
                     if (Load(file, decode) is not { } picture) continue;
-                    dc.DrawImage(picture, new Rect(left, top, side, side));
+                    var rect = new Rect(left, top, side, side);
+                    if (BoofiGlow.FadeFront(file))
+                    {
+                        // Set the brush mapping to the image rect, independently of other layers.
+                        var maskX = BoofiGlowArt.EdgeMask(true).Clone();
+                        var maskY = BoofiGlowArt.EdgeMask(false).Clone();
+                        maskX.MappingMode = maskY.MappingMode = BrushMappingMode.Absolute;
+                        maskX.StartPoint = maskY.StartPoint = rect.TopLeft;
+                        maskX.EndPoint = rect.TopRight; maskY.EndPoint = rect.BottomLeft;
+                        dc.PushOpacityMask(maskX); dc.PushOpacityMask(maskY);
+                        dc.DrawImage(picture, rect);
+                        dc.Pop(); dc.Pop();
+                    }
+                    else dc.DrawImage(picture, rect);
                     drawn++;
                 }
                 dc.Pop();

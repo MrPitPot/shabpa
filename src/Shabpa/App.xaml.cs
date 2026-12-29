@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -13,7 +14,7 @@ public partial class App : Application
 {
     // Test aid: SHABPA_INSTANCE=<tag> gives a test run its own single-instance names, so it never
     // hands over to (or gets quit by) a real Shabpa that is already running. Unset in normal use.
-    private static readonly string InstanceTag = Environment.GetEnvironmentVariable("SHABPA_INSTANCE") is { Length: > 0 } t ? "." + t : "";
+    private static readonly string InstanceTag = PrivateQa.Enabled ? PrivateQa.Tag : Environment.GetEnvironmentVariable("SHABPA_INSTANCE") is { Length: > 0 } t ? "." + t : "";
     private static readonly string MutexName = "Shabpa.SingleInstance" + InstanceTag;
     private static readonly string ShowEventName = "Shabpa.Show" + InstanceTag;
     /// <summary>Set by the installer to make a running copy exit cleanly before files are replaced.</summary>
@@ -34,6 +35,33 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // An independent recovery surface starts before the normal mutex, state load and all integrations.
+        if (e.Args.Any(a => a.Equals("--safe-mode", StringComparison.OrdinalIgnoreCase)))
+        {
+            // Resolve the same profile location without constructing Store/AppState or running its recovery logic.
+            var folder = PrivateQa.DataFolder ?? Environment.GetEnvironmentVariable("SHABPA_DATA") ??
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Shabpa");
+            var appearance = RecoveryAppearance.ReadForStartup(folder);
+            L.En = appearance.WithLanguageOverride(Value(e.Args, "--lang"));
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+            Motion.SafeRecovery = true;
+            CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            // Only the compiled palette and recovery-specific static styles are loaded here.
+            // No normal Theme.xaml, custom backgrounds, visual scenes, integrations or scheduled work.
+            var recovery = new RecoveryWindow(folder, Palette.Find(appearance.ThemeKey));
+            recovery.Closed += (_, _) => Shutdown();
+            // The installer can close both copies, without the recovery window touching the normal process.
+            var quitRecovery = new EventWaitHandle(false, EventResetMode.ManualReset, QuitEventName);
+            new Thread(() =>
+            {
+                using (quitRecovery) quitRecovery.WaitOne();
+                Dispatcher.BeginInvoke(() => recovery.Close());
+            }) { IsBackground = true, Name = "recovery-quit-listener" }.Start();
+            recovery.Show();
+            return;
+        }
+
         Kit.SmoothScroll.Install();
         // All user-facing text is formatted by hand (Fa). Without this, a Persian regional format makes
         // .NET print Jalali dates and "/" decimals into things like the Task Scheduler XML.
@@ -45,6 +73,7 @@ public partial class App : Application
         // The wake task's whole job: runs next to a possibly already-running instance, then exits.
         if (args.Contains("--wake"))
         {
+            if (PrivateQa.Enabled) { Shutdown(1); return; }
             Log.File = Path.Combine(new Store().Folder, "shabpa.log");
             WakeScheduler.HandleWake();
             Shutdown();
@@ -332,6 +361,7 @@ public partial class App : Application
         // Used by the installer: switch start-with-Windows on or off for this exe, then exit.
         if (Value(e.Args, "--autostart") is { } autostart)
         {
+            if (PrivateQa.Enabled) { Shutdown(1); return; }
             Log.File = Path.Combine(new Store().Folder, "shabpa.log");
             var error = Autostart.Set(autostart == "on", Hub.ExePath, Elevation.IsElevated);
             if (error is not null) Log.Write($"autostart: {error}");
@@ -349,7 +379,7 @@ public partial class App : Application
 #endif
         // --live keeps real sensors and the real graphics card in a screenshot run (nothing is saved or executed).
         var demo = args.Contains("--demo") || (shots is not null && !args.Contains("--live"));
-        var dryRun = args.Contains("--dry-run") || demo;
+        var dryRun = PrivateQa.Enabled || args.Contains("--dry-run") || demo;
 
         if (shots is null)
         {
@@ -383,7 +413,7 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, ex) =>
         {
-            Log.Write($"unhandled: {ex.Exception}");
+            Log.Critical($"unhandled: {ex.Exception}");
             ex.Handled = true;
         };
 
@@ -393,12 +423,14 @@ public partial class App : Application
         if (demo) store.ReadOnly = true;
         else
         {
-            store.Load();
             if (shots is not null) store.ReadOnly = true;
+            store.Load();
+            if (!dryRun && !store.ReadOnly && (store.RecoveryNeeded || args.Contains("--recover-profile"))) ChooseLocalRecovery(store);
         }
 
         // Language and theme are fixed for the lifetime of the process (command line wins, for screenshots).
         var settings = store.State.Settings;
+        if (PrivateQa.Enabled) { settings.AutoUpdateCheck = false; settings.AssistantKey = ""; }
         if (args.Contains("--software-render")) settings.LowMemory = true; // test aid (screenshot runs never save)
 #if DEBUG || SHABPA_TESTHOOKS
         // Isolate the renderer in the restore probe without also turning off animations.
@@ -670,6 +702,13 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (Motion.SafeRecovery)
+        {
+            // No normal modules (including diagnostics, tray or run marker) were started in this process.
+            base.OnExit(e);
+            return;
+        }
+        Core.DiskDiagnostics.RequestStop(); Core.DiskDiagnostics.WaitForStop();
         TrayTrace.Stop();
         Core.RunMarker.End();
         base.OnExit(e);
@@ -677,6 +716,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        Core.DiskDiagnostics.RequestStop();
         try
         {
             if (_window is { IsVisible: true }) _window.SavePlacement();
@@ -689,7 +729,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             // a step of the goodbye failed: the exit still happens, and it is still a clean one (not "previous run ended unexpectedly")
-            Log.Write($"quit: {ex.GetType().Name}: {ex.Message}");
+            Log.Critical($"quit: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {
@@ -701,12 +741,64 @@ public partial class App : Application
 
     /// <summary>Starts a fresh copy and hands over to it. With <paramref name="elevated"/> Windows asks for
     /// admin rights first; returns false if the user said no.</summary>
-    public bool Restart(bool elevated = false, string? page = null)
+    private static void ChooseLocalRecovery(Store store)
+    {
+        bool en = store.State.Settings.Language == "en";
+        string T(string fa,string english) => en ? english : fa;
+        var candidates = store.RecoveryCandidates();
+        if (candidates.Count == 0)
+        {
+            MessageBox.Show(T("نسخهٔ معتبر محلی پیدا نشد. اطلاعات فعلی دست‌نخورده می‌ماند.", "No valid local recovery copy was found. Current data is unchanged."), "Shabpa");
+            return;
+        }
+        var window = new Window
+        {
+            Title = T("بازیابی اطلاعات محلی شب‌پا", "Shabpa local recovery"), Width = 620, Height = 490,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.CanResize,
+            FlowDirection = en ? FlowDirection.LeftToRight : FlowDirection.RightToLeft
+        };
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = T("یک نسخه را خودت انتخاب کن. اطلاعات فعلی ابتدا محفوظ می‌ماند؛ اعتبار حساب از نسخهٔ محلی به سرور اضافه نمی‌شود. نسخه‌های قدیمی فقط تنظیمات و پیشرفت را برمی‌گردانند و تاریخچه بازی/اینترنت موجود را دست نمی‌زنند. زمان‌بندی‌های قدیمی برق و دانلود دوباره فعال نمی‌شن؛ نسخهٔ اصلی محفوظ می‌مونه.",
+                "Choose one copy yourself. Current data is preserved first; a local recovery never adds server credit. Legacy copies restore settings and progress only, leaving existing game and internet history untouched. Old automatic power/download actions are not reactivated; the original snapshot is kept."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,10)
+        });
+        var list = new ListBox { Height = 275 };
+        var identities = candidates.Select(c => c.Identity).Distinct().ToList();
+        foreach (var c in candidates)
+        {
+            var level = RewardsCatalog.LevelFor(c.State.Rewards.TotalFeathers).Level;
+            var linked = c.Identity == "local" ? T("محلی", "Local") : T("حساب مرتبط", "Linked profile") + " " + (identities.IndexOf(c.Identity) + 1);
+            var name = c.State.Settings.Birthday.Name;
+            var mode = c.Snapshot is null ? T("فقط وضعیت", "State only") : T("نسخهٔ کامل", "Full checkpoint");
+            list.Items.Add(new ListBoxItem { Tag = c, Content = $"{c.Written:yyyy-MM-dd HH:mm} | {Path.GetFileName(c.StateFile)} | {T("سطح", "Level")} {level} | {linked} | {mode}" + (string.IsNullOrWhiteSpace(name) ? "" : $" | {name}") });
+        }
+        panel.Children.Add(list);
+        var buttons = new WrapPanel { Margin = new Thickness(0,14,0,0) };
+        var restore = new Button { Content = T("بازیابی نسخهٔ انتخاب‌شده", "Restore selected copy"), IsEnabled = false, Padding = new Thickness(12,7,12,7), Margin = new Thickness(5) };
+        var cancel = new Button { Content = T("انصراف", "Cancel"), Padding = new Thickness(12,7,12,7), Margin = new Thickness(5), IsCancel = true };
+        list.SelectionChanged += (_,_) => restore.IsEnabled = list.SelectedItem is ListBoxItem;
+        restore.Click += (_,_) =>
+        {
+            if (list.SelectedItem is not ListBoxItem { Tag: RecoveryCandidate chosen }) return;
+            if (MessageBox.Show(window, T("نسخهٔ انتخاب‌شده جایگزین وضعیت فعلی شود؟ نسخهٔ فعلی قبل از تغییر حفظ می‌شود.", "Replace your current profile with this selected copy? The current profile is first preserved."), "Shabpa", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (store.RestoreProfile(chosen,explicitChoice:true)) window.DialogResult = true;
+            else MessageBox.Show(window,T("بازیابی انجام نشد. نسخه‌های قبلی دست‌نخورده‌اند.", "Recovery failed. Earlier copies remain preserved."),"Shabpa");
+        };
+        cancel.Click += (_,_) => window.DialogResult = false;
+        buttons.Children.Add(restore); buttons.Children.Add(cancel); panel.Children.Add(buttons);
+        window.Content = new ScrollViewer { Content = panel };
+        window.ShowDialog();
+    }
+
+    public bool Restart(bool elevated = false, string? page = null, bool recoverProfile = false)
     {
         // Keep the mode flags the app was started with (--dry-run, --demo), drop one-shot ones.
         var keep = _args.Where(a => a.ToLowerInvariant() is "--dry-run" or "--demo").ToList();
         keep.Add("--restart");
         if (page is not null) keep.AddRange(["--page", page]);
+        if (recoverProfile) keep.Add("--recover-profile");
         try
         {
             using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Hub.ExePath, string.Join(' ', keep))
@@ -818,7 +910,7 @@ public partial class App : Application
         if (!e.Cancel)
         {
             Core.RunMarker.NoteExit(Core.RunMarker.ExitSession);
-            Log.Write($"session ending ({e.ReasonSessionEnding})");
+            Log.Critical($"session ending ({e.ReasonSessionEnding})");
         }
     }
 

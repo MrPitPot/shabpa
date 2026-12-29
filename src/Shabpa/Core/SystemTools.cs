@@ -340,6 +340,7 @@ public static class Autostart
     /// rights (a Run-key entry would start it without them). Returns an error message or null.</summary>
     public static string? Set(bool enabled, string exePath, bool elevated = false)
     {
+        if (PrivateQa.Enabled) return "autostart-disabled-private-qa";
         string? error = null;
         try { return error = SetCore(enabled, exePath, elevated); }
         finally

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,7 +11,7 @@ namespace Shabpa.Kit;
 public sealed class DropdownBox : Border
 {
     private readonly TextBlock _text = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 13, FontWeight = FontWeights.Medium };
-    private readonly Popup _popup = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.Fade };
+    private readonly Popup _popup = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.None };
     private readonly StackPanel _list = new();
     private readonly List<(string key, string title)> _options;
     private string _value;
@@ -26,7 +27,9 @@ public sealed class DropdownBox : Border
         Height = 38;
         Cursor = Cursors.Hand;
         Padding = new Thickness(12, 0, 12, 0);
-        CornerRadius = new CornerRadius(10);
+        CornerRadius = new CornerRadius(14);
+        Focusable = true;
+        KeyboardNavigation.SetIsTabStop(this, true);
         BorderThickness = new Thickness(1.5);
         BorderBrush = Ui.Live("Line");
         Background = Ui.Live("Panel3");
@@ -46,9 +49,27 @@ public sealed class DropdownBox : Border
         {
             Child = _list, Padding = new Thickness(6), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1.5), Margin = new Thickness(8), MinWidth = width,
             BorderBrush = Ui.Live("Line"), Background = Ui.Live("Panel3"),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 3, Opacity = 0.4, Color = Colors.Black },
         };
-        MouseLeftButtonUp += (_, _) => Open();
+        MouseLeftButtonUp += (_, e) => { Focus(); Open(); e.Handled = true; };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key is Key.Space or Key.Enter or Key.Down or Key.F4)
+            {
+                Open(); e.Handled = true;
+            }
+        };
+        GotKeyboardFocus += (_, _) => SetResourceReference(BorderBrushProperty, "Accent");
+        LostKeyboardFocus += (_, _) => SetResourceReference(BorderBrushProperty, "Line");
+        _list.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { _popup.IsOpen = false; Focus(); e.Handled = true; return; }
+            if (e.Key is not (Key.Down or Key.Up)) return;
+            var items = _list.Children.OfType<Button>().ToArray();
+            var current = Array.FindIndex(items, button => button.IsKeyboardFocused);
+            if (items.Length > 0) items[Math.Clamp(current + (e.Key == Key.Down ? 1 : -1), 0, items.Length - 1)].Focus();
+            e.Handled = true;
+        };
+        Unloaded += (_, _) => _popup.IsOpen = false;
         Show();
     }
 
@@ -58,7 +79,11 @@ public sealed class DropdownBox : Border
         set { _value = value; Show(); }
     }
 
-    private void Show() => _text.Text = _options.FirstOrDefault(o => o.key == _value).title ?? "";
+    private void Show()
+    {
+        _text.Text = _options.FirstOrDefault(o => o.key == _value).title ?? "";
+        AutomationProperties.SetName(this, _text.Text);
+    }
 
     private void Open()
     {
@@ -67,17 +92,25 @@ public sealed class DropdownBox : Border
         foreach (var (key, title) in _options)
         {
             var chosen = key == _value;
-            var item = new Border { Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
-            var label = new TextBlock { Text = (chosen ? "✓  " : "     ") + title, FontSize = 13, FontWeight = chosen ? FontWeights.Bold : FontWeights.Medium };
-            label.SetResourceReference(TextBlock.ForegroundProperty, chosen ? "Accent" : "Text");
-            item.Child = label;
-            item.MouseEnter += (_, _) => item.SetResourceReference(BackgroundProperty, "Panel2");
-            item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
-            var captured = key;
-            item.MouseLeftButtonUp += (_, e) =>
+            var item = new Button
             {
-                e.Handled = true;
+                Style = (Style)FindResource("BtnIcon"),
+                Padding = new Thickness(10, 8, 10, 8),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = Brushes.Transparent,
+                Content = (chosen ? "✓  " : "     ") + title,
+                FontSize = 13,
+                FontWeight = chosen ? FontWeights.Bold : FontWeights.Medium,
+                Tag = key,
+            };
+            item.SetResourceReference(Control.ForegroundProperty, chosen ? "Accent" : "Text");
+            AutomationProperties.SetName(item, title);
+            var captured = key;
+            item.Click += (_, _) =>
+            {
                 _popup.IsOpen = false;
+                Focus();
                 if (captured == _value) return;
                 _value = captured;
                 Show();
@@ -86,5 +119,8 @@ public sealed class DropdownBox : Border
             _list.Children.Add(item);
         }
         _popup.IsOpen = true;
+        var selected = _list.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, _value))
+                       ?? _list.Children.OfType<Button>().FirstOrDefault();
+        selected?.Focus();
     }
 }

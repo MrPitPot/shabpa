@@ -367,6 +367,11 @@ public static class LauncherDetector
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true, WorkingDirectory = folder, Arguments = arguments });
     }
 
+    /// <summary>Open the Windows screenshot picker through the desktop shell only. A URI association may be
+    /// user-controlled: it must not execute in the administrator process. No capture/result is read by Shabpa.</summary>
+    internal static bool TryOpenScreenSnipAsUser()
+        => TryShellExecuteAsUser("ms-screenclip:", "", "");
+
     /// <summary>Starts a file through Explorer's desktop view (a process with the user's normal token), so an elevated Shabpa does not pass its own rights on.</summary>
     private static bool TryShellExecuteAsUser(string file, string folder, string arguments)
     {

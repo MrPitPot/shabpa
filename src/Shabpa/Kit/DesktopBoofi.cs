@@ -81,6 +81,17 @@ internal sealed partial class DesktopBoofi : Window
         return new IntPtr(3); // MA_NOACTIVATE, deliver the click
     }
 
+    private IntPtr DesktopHitTest(IntPtr h, int message, IntPtr wp, IntPtr lp, ref bool handled)
+    {
+        if (message == 0x84 && !_pressed && GetCursorPos(out var p) && OverlayWin.Rect(h, out var r) &&
+            !DeskFootprint.Hit(p.X - r.X, p.Y - r.Y, _monitor.Scale))
+        {
+            handled = true;
+            return new IntPtr(-1); // HTTRANSPARENT: the new visual-only border never starts a drag.
+        }
+        return IntPtr.Zero;
+    }
+
     internal DesktopBoofi(Action<string> open, Action disable)
     {
         _open = open;
@@ -93,6 +104,9 @@ internal sealed partial class DesktopBoofi : Window
         _owl.Still = true; // the desktop controller already owns idle motion
         _owl.UseOutfit = true;
         Content = _owl;
+        // The extra transparent border gives visual effects room to draw, not more click area.
+        _owl.Margin = new Thickness(0, 0, 0, DeskFootprint.VisualPad);
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(DesktopHitTest);
         _owl.HorizontalAlignment = HorizontalAlignment.Center;
         _owl.VerticalAlignment = VerticalAlignment.Bottom;
         _owl.PreviewMouseLeftButtonDown += (_, e) =>
@@ -217,8 +231,13 @@ internal sealed partial class DesktopBoofi : Window
             Show();
             SetPos(_pos);
         }
+        if (_chat?.IsVisible == true)
+        {
+            if (!_anger.Sulking(DateTime.Now)) return; // stay beside the conversation, do not fly away
+            _chat.Close();
+        }
         if (_paused || _pressed || _framesActive) return;
-        if (_anger.Forgave(DateTime.Now)) { Stand(); Say(AngerMeter.Forgive(L.En)); return; }
+        if (_anger.Forgave(DateTime.Now)) { Stand(); Say(AngerMeter.Forgive(L.En, _rng)); return; }
         if (_perch != IntPtr.Zero)
         {
             if (ExposedSeat(_perch) is not { } target)
@@ -375,11 +394,11 @@ internal sealed partial class DesktopBoofi : Window
         var impact = _body.TakeImpact();
         int n = _anger.Threw(DateTime.Now);
         Stand();
-        if (n >= 3) { Say(AngerMeter.Line(5,L.En,_rng)); return; }
+        if (n >= 3) { _chat?.Close(); Say(AngerMeter.Line(5,L.En,_rng)); return; }
         var hard = impact > 1100 * _monitor.Scale;
         _owl.SetMood(hard ? BidarMood.Angry : BidarMood.Surprised);
         if (hard) _owl.Shiver();
-        Say(hard ? L.T("قرار نبود این‌قدر جدی پرتم کنی!", "Okay, that was a little personal.") : AngerMeter.Line(n,L.En,_rng));
+        Say(hard ? AngerMeter.HardLine(L.En, _rng) : AngerMeter.Line(n,L.En,_rng));
     }
 
     private void Press(Pt cursor)
@@ -408,6 +427,7 @@ internal sealed partial class DesktopBoofi : Window
         if (!_moved)
         {
             _moved = true;
+            _chat?.Close();
             _perch = IntPtr.Zero;
             _pose = DeskPose.Held;
             _owl.TurnAway(false);
@@ -439,13 +459,17 @@ internal sealed partial class DesktopBoofi : Window
         if (!_moved)
         {
             Stand();
-            OpenChat();
-            if (_pose == DeskPose.Sulking) Say(AngerMeter.Grumble(L.En,_rng));
-            else { _owl.SetMood(BidarMood.Happy); _owl.WaveWing(); Say(L.T("شب‌به‌خیر، هم‌پرواز!", "Hey, wingmate!")); }
+            if (!CanChat) { if (_anger.Sulking(DateTime.Now)) Say(AngerMeter.Grumble(L.En,_rng)); }
+            else { _owl.SetMood(BidarMood.Happy); _owl.WaveWing(); OpenChat(); }
             return;
         }
         var (vx,vy) = DeskBody.Velocity(_samples);
-        if (!DeskSpace.Thrown(vx,vy,_monitor.Scale)) { Stand(); return; }
+        if (!DeskSpace.Thrown(vx,vy,_monitor.Scale))
+        {
+            Stand();
+            Say(_anger.Sulking(DateTime.Now) ? AngerMeter.Grumble(L.En,_rng) : AngerMeter.PlayLine(L.En,_rng));
+            return;
+        }
         if (Math.Abs(vx) > 1) _turnSide = Math.Sign(vx);
         _pose = DeskPose.Thrown;
         _body.X = _pos.X; _body.Y = _pos.Y;

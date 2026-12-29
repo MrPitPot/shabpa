@@ -65,6 +65,12 @@ public sealed partial class BidarOwl : Decorator
 
     // ---- parts ------------------------------------------------------------------------------------------------------------------
     private Canvas? _vector;
+    // Layout stays 100x120; artwork may extend beyond it without consuming extra space.
+    protected override Geometry? GetLayoutClip(Size layoutSlotSize) => null;
+    private sealed class OverflowViewbox : Viewbox
+    {
+        protected override Geometry? GetLayoutClip(Size layoutSlotSize) => null;
+    }
     private readonly Canvas _art = new() { Width = 100, Height = 120, Background = Brushes.Transparent };
     private readonly ScaleTransform _squash = new(1, 1, 50, 112);
     private readonly TranslateTransform _lift = new();
@@ -263,7 +269,7 @@ public sealed partial class BidarOwl : Decorator
         Canvas.SetTop(_fx, 18);
         _art.Children.Add(_fx);
 
-        Child = new Viewbox { Stretch = Stretch.Uniform, Child = _art };
+        Child = new OverflowViewbox { Stretch = Stretch.Uniform, Child = _art };
         FlowDirection = FlowDirection.LeftToRight; // the character never mirrors (the lantern is always in the right wing)
         Cursor = Cursors.Hand;
         Focusable = false;

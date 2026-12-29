@@ -41,6 +41,7 @@ public static class SettingsBackup
         s.BotSecretProtected = "";
         s.Support.DeviceId = "";
         s.Support.AdminKeyProtected = "";
+        s.Support.AdminEndpoint = "";
         s.Support.Contact = "";            // an e-mail or a Telegram name typed for support tickets
         s.ProxyUrl = "";                   // can hold «user:password@host»
         s.Launchers = [];                  // paths of programs on this PC (they hold the Windows user name)
@@ -99,6 +100,7 @@ public static class SettingsBackup
         incoming.BotEndpoint = keep.BotEndpoint;
         incoming.Support.DeviceId = keep.Support.DeviceId;
         incoming.Support.AdminKeyProtected = keep.Support.AdminKeyProtected;
+        incoming.Support.AdminEndpoint = keep.Support.AdminEndpoint;
         incoming.Support.Endpoint = keep.Support.Endpoint;               // a file from someone else cannot point support tickets (and the admin key) at another server
         incoming.Support.Contact = keep.Support.Contact;
         incoming.ProxyUrl = keep.ProxyUrl;
@@ -106,6 +108,9 @@ public static class SettingsBackup
         incoming.WindowPlacement = keep.WindowPlacement;
         incoming.Overnight = keep.Overnight;
         incoming.Birthday = keep.Birthday;
+        // Restoring older settings must not bring back a disabled hidden option or repeat a greeting already seen.
+        incoming.HalloweenSeenYear = Math.Max(keep.HalloweenSeenYear, incoming.HalloweenSeenYear);
+        incoming.NormalizeRetiredUiSettings();
         // values that would be unsafe or senseless are brought back into range
         incoming.CountdownSeconds = Math.Clamp(incoming.CountdownSeconds, 5, 600);
         incoming.Comfort.DimLevel = Math.Clamp(incoming.Comfort.DimLevel, 0.05, 0.92);

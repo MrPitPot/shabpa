@@ -42,7 +42,7 @@ public class DeskSpaceTests
             var p = DeskSpace.Perch(window,work,rig.Width,rig.Height,dpi)!.Value;
             body.Land(p);
             var host = rig.Host(new Pt(body.X,body.Y));
-            Assert.InRange(Math.Abs(host.y + (104 - 7 * .75) * dpi - window.Y),0,1);
+            Assert.InRange(Math.Abs(host.y + (DeskFootprint.HostHeight - DeskFootprint.VisualPad - 7 * .75) * dpi - window.Y),0,1);
             Assert.Equal(0,body.VY);
             Assert.True(body.Resting);
             body.Advance(.05, () => throw new InvalidOperationException());

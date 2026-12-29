@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <Compile Include="../../src/Shabpa/Core/GameDiagnosticAnalysis.cs;../../src/Shabpa/Core/GameDiagnosticResult.cs;../../src/Shabpa/Core/GameObservation.cs;../../src/Shabpa/Core/GameWindow.cs;../../src/Shabpa/Core/NearbyResources.cs;../../src/Shabpa/Core/SlowWindow.cs" />
+    <Compile Include="../../src/Shabpa/Core/ForecastTemperatureScale.cs" />
+    <Compile Include="../../src/Shabpa/Core/DiskWriteMeter.cs;../../src/Shabpa/Core/DiskWriteResult.cs;../../src/Shabpa/Core/DiskWriteRow.cs" />
+    <Compile Include="../../src/Shabpa/Core/ConnectionProtocol.cs;../../src/Shabpa/Core/ConnectionProbe.cs;../../src/Shabpa/Core/ConnectionResult.cs;../../src/Shabpa/Core/ProbeOutcome.cs;../../src/Shabpa/Core/PingStats.cs" />
+    <Compile Include="../../src/Shabpa/Core/RecoveryAppearance.cs" />
+    <Compile Include="../../src/Shabpa/Core/RecoveryReport.cs;../../src/Shabpa/Core/ReportPrivacy.cs;../../src/Shabpa/Core/ShaderFolderScan.cs;../../src/Shabpa/Core/ShaderFolder.cs" />
+  </ItemGroup>
+</Project>

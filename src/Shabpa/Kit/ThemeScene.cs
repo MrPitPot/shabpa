@@ -169,7 +169,7 @@ public sealed partial class ThemeScene : Canvas
         }
         SetPlaying(ShouldAnimate);
         if (_needsLayout || WantsAnimatedArt != _animateArt) QueueBuild();
-        if (MotionAllowed) _motionWatch.Start();
+        if (MotionAllowed && Hub.I?.Settings.LowMemory != true) _motionWatch.Start();
         else _motionWatch.Stop();
     }
 

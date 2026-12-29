@@ -93,6 +93,41 @@ public class NavigationBreadcrumbTests
     }
 
     [Fact]
+    public async Task A_blocked_marker_disk_write_cannot_block_navigation_or_watchdog_and_the_latest_note_survives()
+    {
+        var d = Folder();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            RunMarker.Begin(d, "9.9.9", () => "HomePage", startTimer: false);
+            RunMarker.BeforeDiskWrite = () => { entered.Set(); release.Wait(TimeSpan.FromSeconds(10)); };
+            RunMarker.Note("page home");
+            Assert.True(await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(3))));
+            var responsive = Task.Run(() =>
+            {
+                RunMarker.Note("page next");
+                RunMarker.NoteTree(10, 20);
+                return RunMarker.LastStep();
+            });
+            string step;
+            try { step = await responsive.WaitAsync(TimeSpan.FromSeconds(1)); }
+            finally { release.Set(); }
+            Assert.Contains("page next", step);
+            Assert.True(await Task.Run(() => SpinWait.SpinUntil(() => Read(d).Action == "page next", 3000)));
+            Assert.Equal(20, Read(d).Visuals);
+            RunMarker.End();
+            await Task.Delay(350);
+            Assert.False(File.Exists(Path.Combine(d, RunMarker.FileName)));
+        }
+        finally
+        {
+            release.Set(); RunMarker.BeforeDiskWrite = null;
+            RunMarker.End(); Directory.Delete(d, true);
+        }
+    }
+
+    [Fact]
     public void Notes_do_nothing_before_Begin_and_after_End()
     {
         RunMarker.End();

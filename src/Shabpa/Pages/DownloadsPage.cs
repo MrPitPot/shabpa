@@ -481,7 +481,9 @@ public sealed class DownloadsPage : PageBase
             learn.Margin = new Thickness(8, 0, 0, 0);
             learn.Padding = new Thickness(14, 7, 14, 7);
             var panel = new StackPanel { Orientation = Orientation.Horizontal };
-            if (macro is not null && !DownloadPlan.IsSteam(l.Key, l.ExePath))
+            bool canTry = macro is not null && (!DownloadPlan.IsSteam(l.Key, l.ExePath) ||
+                (SteamManualTest.Eligible(l, macro, macro.LessonId, Hub.Demo, Hub.DryRun) && LauncherDetector.Reject(l.ExePath) == null));
+            if (canTry)
             {
                 var test = ListUi.Btn(null, L.T("امتحان کن", "Try it"), "Btn", () => TryLesson(launcher));
                 test.Margin = new Thickness(8, 0, 0, 0);
@@ -496,7 +498,7 @@ public sealed class DownloadsPage : PageBase
                 : L.T($"{Fa.Digits(macro.Steps.Count.ToString())} کلیک · {Fa.RelativeDay(macro.Recorded, DateTime.Now)} {Fa.Clock(macro.Recorded)}", $"{macro.Steps.Count} clicks · {Fa.RelativeDay(macro.Recorded, DateTime.Now)} {Fa.Clock(macro.Recorded)}");
 
             teachRow = ListUi.Item("edit", macro is null ? "HueC" : "HueB", l.Name, sub, panel, first);
-            _teach.Children.Add(_teachMemo.Item(l.Key + (macro is null ? ":0" : ":1"), teachRow));
+            _teach.Children.Add(_teachMemo.Item(l.Key + $":{macro?.LessonId}:{macro?.Recorded.Ticks}:{canTry}:{l.ExePath}", teachRow));
             first = false;
         }
         _teachMemo.End();
@@ -537,7 +539,7 @@ public sealed class DownloadsPage : PageBase
             Application.Current.MainWindow?.Show();
             if (Application.Current.MainWindow is { } w) { w.WindowState = WindowState.Normal; w.Activate(); }
             Mo.Say(_teachNote, steam && count > 0
-                ? L.T("مراحل ذخیره شد. برای اجرا زمان‌بندی جدید بسازید.", "Saved. Confirm a new schedule to replay.")
+                ? L.T("مراحل ذخیره شد. برای آزمایش «امتحان کن» را بزنید یا زمان‌بندی جدید بسازید.", "Saved. Use Try it to test, or confirm a new schedule.")
                 : count > 0
                 ? L.T($"{Fa.Digits(count.ToString())} کلیک یاد گرفته شد. «امتحان کن» رو بزن تا ببینی درست کار می‌کنه.", $"{count} clicks learned. Press “Try it” to see that it works.")
                 : L.T("چیزی ذخیره نشد.", "Nothing was saved."));
@@ -552,12 +554,30 @@ public sealed class DownloadsPage : PageBase
 
     private void TryLesson(LauncherInfo launcher)
     {
-        if (DownloadPlan.IsSteam(launcher.Key, launcher.ExePath)) return;
+        bool steam = DownloadPlan.IsSteam(launcher.Key, launcher.ExePath);
         if (Hub.MacroBusy || Hub.MacroFor(launcher.Key) is not { } macro) return;
         if (!ConfirmWindow.AskAlways(L.T("امتحان کلیک‌ها؟", "Try the clicks?"),
-                L.T($"«{launcher.Name}» باز می‌شه و شب‌پا کلیک‌های یادگرفته‌شده رو ماوس‌وار انجام می‌ده. ماوس رو دست نزن؛ با Esc می‌تونی هر لحظه متوقفش کنی.",
-                    $"“{launcher.Name}” opens and Shabpa repeats the clicks with the mouse. Leave the mouse alone; Esc stops it at any moment."), L.T("امتحان کن", "Try")))
+                L.T($"«{launcher.Name}» باز می‌شه و شب‌پا کلیک‌های یادگرفته‌شده رو ماوس‌وار انجام می‌ده. ماوس رو دست نزن؛ با Esc می‌تونی هر لحظه متوقفش کنی. این کلیک‌ها واقعی‌اند و آزمون هیچ خاموشی یا زمان‌بندی نمی‌سازد.",
+                    $"“{launcher.Name}” opens and Shabpa repeats the clicks with the mouse. Leave the mouse alone; Esc stops it at any moment. These are real clicks; this test creates no schedule or shutdown."), L.T("امتحان کن", "Try")))
             return;
+        if (steam)
+        {
+            try
+            {
+                if (!Hub.TrySteamLesson(launcher, macro.LessonId, outcome =>
+                {
+                    if (Application.Current.MainWindow is { } w) { w.Show(); w.WindowState = WindowState.Normal; w.Activate(); }
+                    Mo.Say(_teachNote, MacroPlayer.Describe(outcome));
+                }))
+                {
+                    Mo.Say(_teachNote, L.T("درس معتبر نیست یا آزمایش دیگری در حال اجراست.", "The lesson is invalid or another test is running."));
+                    return;
+                }
+                if (Application.Current.MainWindow is { } steamMain) steamMain.WindowState = WindowState.Minimized;
+            }
+            catch (Exception ex) { Mo.Say(_teachNote, ex.Message); }
+            return;
+        }
         try
         {
             LauncherDetector.Open(launcher.ExePath);

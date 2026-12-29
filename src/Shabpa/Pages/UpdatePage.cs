@@ -21,19 +21,26 @@ public sealed class UpdatePage : PageBase
     private readonly Button _check = new() { Style = St("Btn"), Padding = new Thickness(18, 9, 18, 9) };
     private readonly Button _install = new() { Style = St("BtnPrimary"), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _installText = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly ProgressBar _progress = new() { Style = St("Bar"), Margin = new Thickness(0, 18, 0, 0), Maximum = 1, Visibility = Visibility.Collapsed };
+    private readonly TextBlock _progressText = new() { Style = St("Body"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly ProgressBar _progress = new() { Style = St("UpdateBar"), Margin = new Thickness(0, 6, 0, 0), Maximum = 1, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed };
     private readonly GlassCard _notesCard = new() { Padding = new Thickness(24, 20, 24, 20), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _notesTitle = new() { Style = St("H2") };
     private readonly TextBlock _notesText = new() { Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly Switch _auto = new();
     private readonly GlassCard _offlineCard = new() { Padding = new Thickness(24, 20, 24, 20), Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _offlineHint = new() { Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly TextBox _mirrorBox = new() { Style = St("Input"), Width = 320, FlowDirection = FlowDirection.LeftToRight, FontFamily = new System.Windows.Media.FontFamily("Consolas") };
     private UpdateState? _lastState;
     private bool _installShown, _notesShown;
 
     public UpdatePage()
     {
+        if (PrivateQa.Enabled)
+        {
+            var panel = new StackPanel();
+            DiagnosticUi.Section(panel, "Shabpa 3.20.21 · Private QA", PrivateQa.UpdateDisabled);
+            Content = panel;
+            return;
+        }
         GroupC.EnsureIcons();
         var root = new StackPanel();
 
@@ -73,6 +80,7 @@ public sealed class UpdatePage : PageBase
         Grid.SetColumn(actions, 2);
         grid.Children.Add(actions);
         inner.Children.Add(grid);
+        inner.Children.Add(_progressText);
         inner.Children.Add(_progress);
         status.Child = inner;
         root.Children.Add(SectionArtwork.Apply(status, "update"));
@@ -105,9 +113,6 @@ public sealed class UpdatePage : PageBase
         };
         _auto.IsChecked = Hub.Settings.AutoUpdateCheck;
         body.Children.Add(K.SettingRow(L.T("خودش هر چند ساعت بررسی کنه و خبر بده", "Check every few hours and let me know"), _auto, first: true));
-        _mirrorBox.Text = Hub.Settings.ExtraMirrorUrl;
-        _mirrorBox.LostFocus += (_, _) => SaveMirror();
-        body.Children.Add(K.SettingRow(L.T("آینه‌ی اضافه (پیشرفته): آدرس HTTPS پوشه‌ای که latest.json توشه", "Extra mirror (advanced): HTTPS folder that holds latest.json"), _mirrorBox));
         var open = new Button { Style = St("Btn"), Padding = new Thickness(16, 8, 16, 8) };
         var openRow = new StackPanel { Orientation = Orientation.Horizontal };
         openRow.Children.Add(new Icon("ext", 16) { Margin = new Thickness(0, 0, 8, 0) });
@@ -129,16 +134,24 @@ public sealed class UpdatePage : PageBase
         CMo.CascadeOnLoad(this, root);
 
         Loaded += (_, _) => { Updater.Changed -= OnUpdaterChanged; Updater.Changed += OnUpdaterChanged; Refresh(); };
-        Unloaded += (_, _) => Updater.Changed -= OnUpdaterChanged;
+        Unloaded += (_, _) =>
+        {
+            Updater.Changed -= OnUpdaterChanged;
+            _progress.IsIndeterminate = false; // stop the pulse while the page is off screen
+        };
         Refresh();
     }
 
     private static string Version(Version v) => Fa.Digits(v.Build == 0 ? $"{v.Major}.{v.Minor}" : v.ToString(3)).Replace('.', L.En ? '.' : '٫');
 
-    private void OnUpdaterChanged() => Dispatcher.BeginInvoke(Refresh);
+    private void OnUpdaterChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (IsLoaded) Refresh();
+    });
 
     public override void Refresh()
     {
+        if (PrivateQa.Enabled) return;
         var u = Updater;
         _title.Text = L.T($"شب‌پا {Version(Updater.Current)} نصبه", $"Shabpa {Version(Updater.Current)} is installed");
         var available = u.Available;
@@ -150,7 +163,7 @@ public sealed class UpdatePage : PageBase
             UpdateState.Checking => (L.T("در حال بررسی…", "Checking…"), "HueA", "refresh", L.T("در حال بررسی", "Checking")),
             UpdateState.UpToDate => (L.T("آخرین نسخه نصبه.", "You have the latest version.") + checkedAt, "HueB", "chk", L.T("به‌روز", "Up to date")),
             UpdateState.Available when available is not null => (L.T($"نسخه‌ی {Version(available.Version)} آماده‌ست ({Fa.Date(available.Published)}).", $"Version {Version(available.Version)} is ready ({Fa.Date(available.Published)})."), "HueC", "dl", L.T("نسخه‌ی جدید", "Update ready")),
-            UpdateState.Downloading => (L.T($"در حال دانلود… {Fa.N(u.Progress * 100, 0)}٪", $"Downloading… {u.Progress * 100:0}%"), "HueA", "dl", L.T("در حال دانلود", "Downloading")),
+            UpdateState.Downloading => (L.T("در حال دانلود…", "Downloading…"), "HueA", "dl", L.T("در حال دانلود", "Downloading")),
             UpdateState.Installing => (L.T("نصب شروع شد؛ شب‌پا یه لحظه بسته و دوباره باز می‌شه.", "Installing; Shabpa will close and reopen in a moment."), "HueB", "bolt", L.T("در حال نصب", "Installing")),
             UpdateState.Error => (u.Error, "HueE", "warn", L.T("خطا", "Error")),
             _ => (L.T("هنوز بررسی نشده.", "Not checked yet."), "HueA", "clk", L.T("بررسی نشده", "Not checked")),
@@ -174,10 +187,19 @@ public sealed class UpdatePage : PageBase
         _installShown = showInstall;
         if (available is not null) _installText.Text = L.T($"نصب نسخه‌ی {Version(available.Version)}", $"Install {Version(available.Version)}");
         var downloading = u.State == UpdateState.Downloading;
-        var beforeProgress = _progress.Visibility == Visibility.Visible ? _progress.Value : 0;
-        _progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
-        _progress.Value = u.Progress;
-        if (downloading && IsLoaded) CMo.Fill(_progress, beforeProgress, 450);
+        var transfer = u.TransferProgress;
+        _progressText.Visibility = _progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
+        _progress.IsIndeterminate = downloading && transfer.Fraction is null;
+        _progress.Value = transfer.Fraction ?? 0;
+        if (downloading)
+        {
+            var done = Fa.Bytes(transfer.DownloadedBytes);
+            // Keep byte counts LTR (as elsewhere in Shabpa), and state unknown totals explicitly.
+            _progressText.Text = transfer is { TotalBytes: { } total, Percent: { } percent }
+                ? L.T($"{Fa.N(percent, 0)}٪  •  \u2066{done} / {Fa.Bytes(total)}\u2069", $"{percent}%  •  {done} / {Fa.Bytes(total)}")
+                : L.T($"\u2066{done}\u2069 دانلود شده  •  حجم کل نامشخص", $"{done} downloaded  •  Total size unknown");
+        }
+        else _progressText.Text = "";
 
         var failed = u.AllSourcesFailed && u.State == UpdateState.Error;
         if (failed) _offlineHint.Foreground = Res("Red"); else _offlineHint.ClearValue(TextBlock.ForegroundProperty);
@@ -218,20 +240,6 @@ public sealed class UpdatePage : PageBase
     {
         if (bad) _offlineHint.Foreground = Res("Red"); else _offlineHint.ClearValue(TextBlock.ForegroundProperty);
         _offlineHint.Text = text;
-    }
-
-    private void SaveMirror()
-    {
-        var text = _mirrorBox.Text.Trim();
-        if (text.Length > 0 && UpdateSources.NormalizeMirror(text) is null)
-        {
-            Say(L.T("آدرس آینه باید با https:// شروع بشه.", "The mirror address must start with https://."), true);
-            _mirrorBox.Text = Hub.Settings.ExtraMirrorUrl;
-            return;
-        }
-        if (text == Hub.Settings.ExtraMirrorUrl) return;
-        Hub.Settings.ExtraMirrorUrl = text;
-        Hub.Store.Save();
     }
 
     private void OnOpenDownloadPage(object sender, RoutedEventArgs e)

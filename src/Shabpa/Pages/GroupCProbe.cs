@@ -1,4 +1,4 @@
-#if DEBUG || SHABPA_TESTHOOKS
+﻿#if DEBUG || SHABPA_TESTHOOKS
 ﻿using System.IO;
 using System.Text;
 using System.Windows;
@@ -82,19 +82,23 @@ internal static class GroupCProbe
         void Raise() => ((Action?)typeof(Updater).GetField("Changed", flags)!.GetValue(updater))?.Invoke();
         window.Navigate("update");
         await Task.Delay(1800);
-        Set("Available", new UpdateInfo(new Version(3, 5, 0), "• New Glass Depth look\n• Faster page changes\n• Small fixes", "https://example.invalid/setup.exe", null, 1000, DateTime.Now));
+        Set("Available", new UpdateInfo(new Version(3, 5, 0), "• New Glass Depth look\n• Faster page changes\n• Small fixes", "https://example.invalid/setup.exe", null, 100L << 20, DateTime.Now));
         Set("State", UpdateState.Available);
         Raise();
         await Task.Delay(300);
         save(window.CaptureRoot, Path.Combine(folder, "motion-c-update-ready.png"));
         await Task.Delay(1200);
         Set("State", UpdateState.Downloading);
-        Set("Progress", 0.42);
+        Set("TransferProgress", new UpdateDownloadProgress(42L << 20, 100L << 20));
         Raise();
         await Task.Delay(700);
         save(window.CaptureRoot, Path.Combine(folder, "motion-c-update-downloading.png"));
         log.AppendLine("update (ready, downloading): " + Settled(window.CaptureRoot));
-        Set("Progress", 0.0);
+        Set("TransferProgress", new UpdateDownloadProgress(8L << 20, null));
+        Raise();
+        await Task.Delay(700);
+        save(window.CaptureRoot, Path.Combine(folder, "motion-c-update-unknown-total.png"));
+        Set("TransferProgress", default(UpdateDownloadProgress));
         Set("Available", null);
         Set("State", UpdateState.UpToDate);
         Raise();

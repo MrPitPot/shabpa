@@ -24,9 +24,125 @@ public class RgbLookTests
     public void A_rainbow_shows_two_or_three_neighbouring_colours_on_every_light_and_every_length()
     {
         var look = new RgbLook(RgbEffects.Find("rainbow"), new Rgb(255, 45, 85), 1, 1);
-        foreach (var leds in new[] { 8, 12, 36, 120 })
-            Assert.InRange(HueSpan(RgbEngine.Frame(look, leds, 3.0)), 0.25, 0.45);
-        Assert.InRange(HueSpan(RgbEngine.Frame(look with { Effect = RgbEffects.Find("rainbowwide") }, 60, 3.0)), 0.9, 1.0);
+        foreach (var leds in new[] { 2, 3, 5, 8, 12, 36, 120, 1024 })
+        foreach (var t in new[] { 0.0, 0.5, 1.75, 3.0, 7.0, 42.3 })
+        {
+            var narrow = RgbEngine.Frame(look, leds, t);
+            var wide = RgbEngine.Frame(look with { Effect = RgbEffects.Find("rainbowwide") }, leds, t);
+            Assert.InRange(HueSpan(narrow), 0.31, 0.33);
+            Assert.InRange(HueSpan(wide), 0.41, 0.43);
+            Assert.All(narrow.Concat(wide), c => Assert.Equal(1, c.Saturation));
+        }
+        // Even a custom/legacy excessive spread never lays the whole spectrum out at once.
+        Assert.InRange(HueSpan(RgbEngine.Frame(look with { Spread = 99 }, 60, 3)), 0.41, 0.43);
+        Assert.Equal(RgbEngine.Frame(look, 1, 3)[0], RgbEngine.Frame(look, 3, 3)[1]);
+    }
+
+    [Fact]
+    public void Wide_rainbow_has_three_large_colour_bands_with_moving_soft_boundaries()
+    {
+        var look = new RgbLook(RgbEffects.Find("rainbowwide"), Rgb.Black, 1, 1);
+        var frame = RgbEngine.Frame(look, 120, 0);
+        var later = RgbEngine.Frame(look, 120, 1.8);
+        var anchors = RgbEngine.Frame(look, 3, 0);
+        var laterAnchors = RgbEngine.Frame(look, 3, 1.8);
+        Assert.Equal(3, anchors.Distinct().Count());
+        Assert.All(anchors, anchor => Assert.True(frame.Count(c => c == anchor) >= 19));
+        Assert.All(laterAnchors, anchor => Assert.True(later.Count(c => c == anchor) >= 19));
+        Assert.NotEqual(frame.Count(c => c == anchors[0]), later.Count(c => c == laterAnchors[0]));
+        Assert.Equal(anchors[1], RgbEngine.Frame(look, 1, 0)[0]);
+        var soon = RgbEngine.Frame(look, 120, 0.02);
+        Assert.All(frame.Zip(soon), pair => Assert.InRange(HueDistance(pair.First, pair.Second), 0, 0.025));
+        foreach (var t in new[] { 0.0, 0.25, 1.4, 3.0, 9.0 })
+        {
+            var physical = RgbEngine.Frame(look with { Brightness = 0.5 }, 3, t).Select(c => c.ForLight()).ToArray();
+            Assert.All(physical, c => { Assert.InRange(c.Value, .49, .51); Assert.True(c.Saturation > .99); });
+            Assert.InRange(HueDistance(physical[0], physical[1]), .11, .31);
+            Assert.InRange(HueDistance(physical[1], physical[2]), .11, .31);
+        }
+    }
+
+    private static double HueDistance(Rgb a, Rgb b)
+    {
+        var delta = Math.Abs(a.Hue - b.Hue);
+        return Math.Min(delta, 1 - delta);
+    }
+
+    [Fact]
+    public void Physical_groups_get_their_own_bands_and_single_colour_zones_are_honest()
+    {
+        var look = new RgbLook(RgbEffects.Find("rainbowwide"), Rgb.Black, 1, 1);
+        var device = new RgbDevice(0, "Mixed hub", "test", 3, 20, "fans")
+        {
+            Zones = [new(0, "ring", 1, 12, 12, 12), new(1, "ram", 1, 5, 5, 5), new(2, "single", 0, 3, 3, 3)]
+        };
+        var colors = RgbEngine.DeviceFrame(look, device, false, 3);
+        Assert.Equal(RgbEngine.Frame(look, 12, 3), colors[..12]);
+        Assert.Equal(RgbEngine.Frame(look, 5, 3), colors[12..17]);
+        Assert.Single(colors[17..].Distinct());
+        Assert.Single(RgbEngine.DeviceFrame(look, device, true, 3));
+        var single = device with { Leds = 3, Zones = [new(0, "single", 0, 3, 3, 3)] };
+        Assert.All(RgbEngine.DeviceFrame(look, single, false, 3), c => Assert.Equal(RgbEngine.Frame(look, 1, 3)[0], c));
+        var unknown = device with { Leds = 22 };
+        Assert.Equal(RgbEngine.Frame(look, 22, 3), RgbEngine.DeviceFrame(look, unknown, false, 3));
+    }
+
+    [Fact]
+    public void Every_builtin_palette_has_visible_chromatic_stops_not_near_white_or_black()
+    {
+        foreach (var effect in RgbEffects.All)
+        foreach (var c in effect.Colors)
+        {
+            Assert.True(c.Saturation >= .55, $"{effect.Key}: {c.Hex} lacks colour");
+            Assert.True(c.Value >= .58, $"{effect.Key}: {c.Hex} is too dark");
+        }
+    }
+
+    [Fact]
+    public void Preset_animations_remain_chromatic_except_for_intentional_darkness()
+    {
+        foreach (var effect in RgbEffects.Special)
+        {
+            var look = new RgbLook(effect, Rgb.Black, 1, 1);
+            foreach (var t in Enumerable.Range(0, 20).Select(i => i * .37))
+            {
+                var frame = RgbEngine.Frame(look, 36, t);
+                Assert.All(frame.Where(c => c.Value >= .15), c =>
+                    Assert.True(c.Saturation >= .5, $"{effect.Key}: {c.Hex} is washed out"));
+                Assert.All(RgbEngine.Frame(look with { Brightness = .25 }, 36, t), c =>
+                    Assert.InRange(c.Value, 0, .251));
+                Assert.All(RgbEngine.Frame(look with { Brightness = 0 }, 36, t), c => Assert.Equal(Rgb.Black, c));
+            }
+        }
+    }
+
+    [Fact]
+    public void User_white_black_and_custom_colours_are_still_valid_and_transition_obeys_brightness()
+    {
+        var white = new Rgb(255, 255, 255);
+        var look = new RgbLook(RgbEffects.Find("static"), white, 1, 1);
+        Assert.All(RgbEngine.Frame(look, 5, 1), c => Assert.Equal(white, c));
+        Assert.All(RgbEngine.Frame(look with { Color = Rgb.Black }, 5, 1), c => Assert.Equal(Rgb.Black, c));
+        Assert.All(RgbEngine.Frame(look with { CustomPalette = [new Rgb(1, 2, 3)] }, 5, 1), c => Assert.Equal(new Rgb(1, 2, 3), c));
+        var dim = new Rgb(0, 0, 64);
+        foreach (var fraction in Enumerable.Range(0, 10).Select(i => i * .1))
+        {
+            var transition = RgbTransitions.Apply([dim, dim, dim], "blaze", fraction);
+            Assert.All(transition, c => { Assert.InRange(c.Value, 0, dim.Value); if (c.Value > .1) Assert.True(c.Saturation > .95); });
+            Assert.All(RgbTransitions.Apply([Rgb.Black], "blaze", fraction), c => Assert.Equal(Rgb.Black, c));
+        }
+    }
+
+    [Fact]
+    public void Revised_wave_looks_keep_colour_and_brightness_after_LED_correction()
+    {
+        foreach (var key in new[] { "deepsea", "forest", "ocean", "emerald", "carpet" })
+        {
+            var look = new RgbLook(RgbEffects.Find(key), Rgb.Black, 0.6, 1);
+            var frame = RgbEngine.Frame(look, 72, 1).Select(c => c.ForLight()).ToArray();
+            Assert.True(frame.Max(c => c.Value) >= .48);
+            Assert.All(frame, c => Assert.True(c.Saturation >= .45, key));
+        }
     }
 
     [Fact]
@@ -59,6 +175,9 @@ public class RgbLookTests
         var pink = new Rgb(255, 158, 207).ForLight();
         Assert.True(pink.Saturation > new Rgb(255, 158, 207).Saturation + 0.2);
         Assert.Equal(255, pink.R);
+        var dim = new Rgb(76, 47, 62);
+        Assert.Equal(76, dim.ForLight().R);   // correction must retain brightness, not turn 30% into ~7%
+        Assert.Equal(0.5, new Rgb(255, 255, 255).Scale(0.5).ForLight().Value, 2);
     }
 
     [Fact]

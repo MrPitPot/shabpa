@@ -37,6 +37,40 @@ public class TabsTests
         }
     }
 
+    private sealed class NestedTabs : TabsPage
+    {
+        public readonly Tabs Inner = new();
+        public override string PageTitle => "Outer";
+        public NestedTabs()
+        {
+            Add("first", "First", new Dummy("First").Init());
+            Add("diagnostics", "Diagnostics", Inner);
+            Aliases["legacy"] = "diagnostics";
+        }
+    }
+
+    [Fact]
+    public void Nested_routes_and_legacy_aliases_select_and_preserve_the_intended_tab()
+    {
+        OnSta(() =>
+        {
+            EnsureApp();
+            var tabs = new NestedTabs();
+            Assert.Equal("first", tabs.SelectedKey);
+            tabs.SelectPath(["legacy", "b"]);
+            Assert.Equal("diagnostics", tabs.SelectedKey);
+            Assert.Equal("b", tabs.Inner.SelectedKey);
+            tabs.Select("first");
+            tabs.Select("diagnostics");
+            Assert.Equal("b", tabs.Inner.SelectedKey);
+            tabs.SelectPath(["diagnostics", "missing"]);
+            Assert.Equal("b", tabs.Inner.SelectedKey);
+            tabs.SelectPath(["missing", "a"]);
+            Assert.Equal("diagnostics", tabs.SelectedKey);
+            Assert.Equal("b", tabs.Inner.SelectedKey);
+        });
+    }
+
     private static void OnSta(Action test)
     {
         Exception? error = null;

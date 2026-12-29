@@ -33,7 +33,8 @@ public static class OverlaySlots
         "frame" => "##.#",
         "hz" or "ping" => "###",
         "gpuclock" or "memclock" or "cpufreq" => "####",
-        "gpupower" or "cpuwatts" or "gpuvolt" => "###",
+        "gpupower" or "gpuvolt" => "####",
+        "cpuwatts" => "###",
         "gpu" or "cpu" or "ram" or "gpufan" or "cpufan" => "###",
         "gputemp" or "hotspot" or "memtemp" or "cputemp" or "systemp" or "sockettemp" or "vrmtemp" or "pchtemp" => "###",
         "gpufanrpm" or "cpufanrpm" or "pumprpm" or "sysfanrpm" => "####",
@@ -46,7 +47,7 @@ public static class OverlaySlots
     };
 
     /// <summary>The widest unit that can follow the number (the VRAM reading carries its total: "/ 16 GB").</summary>
-    public static string UnitPattern(string key, string unit) => key == "vram" ? "/ ## GB" : key is "down" or "up" ? SpeedUnit.WidestUnit : unit;
+    public static string UnitPattern(string key, string unit) => key == "vram" ? "/ ## GB" : key == "gpupower" ? "W driver" : key is "down" or "up" ? SpeedUnit.WidestUnit : unit;
 
     /// <summary>How many characters the slot of a reading holds; a longer text is clipped to the slot, never allowed to widen it.</summary>
     public static int Capacity(string key) => NumberPattern(key).Length;

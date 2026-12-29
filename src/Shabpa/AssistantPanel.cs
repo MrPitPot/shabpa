@@ -14,6 +14,8 @@ public sealed class AssistantPanel : StackPanel
     private readonly TextBox _input;
     private readonly StackPanel _result = new() { Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _hint = new() { TextWrapping = TextWrapping.Wrap };
+    private PasswordBox? _ownerPassword;
+    private CancellationTokenSource? _ownerAttempt;
 
     /// <summary>Bidar should look like this now.</summary>
     public event Action<BidarMood>? Mood;
@@ -22,7 +24,7 @@ public sealed class AssistantPanel : StackPanel
     /// <summary>The person typed something or pressed a button (Bidar is not asleep).</summary>
     public event Action? Activity;
 
-    public AssistantPanel()
+    public AssistantPanel(bool showSend = false)
     {
         FlowDirection = Ui.Flow;
         _hint.Style = (Style)Application.Current.Resources["Tip"];
@@ -33,14 +35,28 @@ public sealed class AssistantPanel : StackPanel
             e.Handled = true;
             Understand();
         };
-        _input.TextChanged += (_, _) => Activity?.Invoke();
+        InputMethod.SetIsInputMethodEnabled(_input, true);
+        _input.TextChanged += (_, _) =>
+        {
+            if (BidarJokes.IsEnglish(_input.Text) is bool english)
+                _input.FlowDirection = english ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            else if (string.IsNullOrWhiteSpace(_input.Text)) _input.FlowDirection = Ui.Flow;
+            Activity?.Invoke();
+        };
         Children.Add(_hint);
         Children.Add(_input);
+        if (showSend) Children.Add(Btn(L.T("ارسال", "Send"), "BtnPrimary", Understand));
         Children.Add(_result);
+        Unloaded += (_, _) => CancelOwnerPrompt();
         Idle();
     }
 
-    public void FocusInput() => _input.Focus();
+    public void FocusInput()
+    {
+        FocusManager.SetFocusedElement(FocusManager.GetFocusScope(_input), _input);
+        _input.Focus();
+        Keyboard.Focus(_input);
+    }
 
     /// <summary>Test aid: types <paramref name="text"/> and presses Enter.</summary>
     internal void Submit(string text)
@@ -58,6 +74,7 @@ public sealed class AssistantPanel : StackPanel
 
     private void Idle()
     {
+        CancelOwnerPrompt();
         Mood?.Invoke(BidarMood.Idle);
         _hint.Text = L.T("مثلاً «ساعت ۲ شب خاموش کن»، «وقتی دانلود تموم شد بخوابون»، «نیم ساعت دیگه یادم بنداز چای رو بردارم». Enter برای فهمیدن.",
             "For example “shut down at 2am”, “sleep when the download is done”, “remind me in 30 min to check the tea”. Enter to read it.");
@@ -69,6 +86,7 @@ public sealed class AssistantPanel : StackPanel
         var t = new TextBlock
         {
             Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, FontWeight = weight ?? FontWeights.Normal,
+            FlowDirection = L.En ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
             LineHeight = 24, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(0, 4, 0, 4),
         };
         t.SetResourceReference(TextBlock.ForegroundProperty, brush); // follows a theme change while the box is open
@@ -86,7 +104,18 @@ public sealed class AssistantPanel : StackPanel
     {
         var text = _input.Text;
         if (string.IsNullOrWhiteSpace(text)) return;
-        using var chat = L.Scope(BidarJokes.IsEnglish(text)); // the card and the answer are in the language the person writes in
+        CancelOwnerPrompt();
+        var english = BidarJokes.IsEnglish(text);
+        using var chat = L.Scope(english); // the card and the answer are in the language the person writes in
+        if (SupportOwnerCommand.Matches(text))
+        {
+            // Never feed a support password typed by mistake into parsing, chat history, logs or undo.
+            _input.Clear();
+            _input.IsUndoEnabled = false;
+            _input.IsUndoEnabled = true;
+            ShowOwnerPrompt(english);
+            return;
+        }
         var result = CommandParser.Parse(text, DateTime.Now);
         Log.Write($"assistant parse: {result.Status} {result.Command?.Intent} conf={result.Confidence:0.00}"); // never the text itself: it can be personal
         _result.Children.Clear();
@@ -116,6 +145,110 @@ public sealed class AssistantPanel : StackPanel
                 Spoke?.Invoke();
                 break;
         }
+    }
+
+    private void CancelOwnerPrompt()
+    {
+        _ownerPassword?.Clear();
+        _ownerPassword = null;
+        var attempt = _ownerAttempt;
+        _ownerAttempt = null;
+        attempt?.Cancel();
+        // The async handler owns disposal after the request has observed cancellation.
+    }
+
+    private void ShowOwnerPrompt(bool? english)
+    {
+        _ownerPassword?.Clear();
+        _ownerPassword = null;
+        _result.Children.Clear();
+        var hub = Hub.I;
+        if (hub.Demo || hub.DryRun)
+        {
+            _result.Children.Add(Line(L.T("ورود مدیر در پیش‌نمایش انجام نمی‌شود.", "Owner sign-in is unavailable in preview.")));
+            return;
+        }
+        if (hub.Support.IsAdmin)
+        {
+            _result.Children.Add(Line(L.T("ورود مدیر پشتیبانی قبلاً توسط سرور تأیید شده.", "The support server has verified your owner sign-in."), "Accent"));
+            _result.Children.Add(Btn(L.T("باز کردن تیکت‌ها", "Open support tickets"), "BtnPrimary", OpenOwnerTickets));
+            _result.Children.Add(Btn(L.T("خروج مدیر", "Sign out"), "Btn", () => { hub.Support.SignOut(); ShowOwnerPrompt(english); }));
+            return;
+        }
+        if (!hub.Support.Available)
+        {
+            _result.Children.Add(Line(L.T("آدرس سرور در پشتیبانی تنظیم نشده.", "The support server address is not configured."), "Red"));
+            return;
+        }
+        _result.Children.Add(Line(L.T("کلید مدیر سرور پشتیبانی را فقط در کادر رمز وارد کن. کلید در چت نمی‌ماند و فقط پس از تأیید سرور رمزگذاری‌شده روی این ویندوز ذخیره می‌شود.",
+            "Enter the support server owner key only in the masked field. It is not part of the chat and is saved encrypted for this Windows user only after server verification.")));
+        var endpoint = hub.Support.Endpoint;
+        _result.Children.Add(Line(endpoint, "Muted", 12.5));
+        var password = new PasswordBox
+        {
+            Style = (Style)Application.Current.Resources["InputPass"], MaxLength = 256,
+            FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 8, 0, 0),
+        };
+        _ownerPassword = password;
+        _result.Children.Add(password);
+        var sign = new Button { Content = L.T("تأیید کلید و ورود", "Verify key and sign in"), Style = (Style)Application.Current.Resources["BtnPrimary"], Margin = new Thickness(0, 8, 0, 0) };
+        var note = Line("", "Muted", 13);
+        _result.Children.Add(sign);
+        _result.Children.Add(note);
+        _result.Children.Add(Btn(L.T("لغو", "Cancel"), "Btn", Idle));
+        sign.Click += async (_, _) =>
+        {
+            using var chat = L.Scope(english);
+            if (_ownerAttempt is not null) return;
+            var key = password.Password;
+            password.Clear();
+            if (!SupportClient.ValidOwnerKey(key))
+            {
+                note.Text = L.T("کلید معتبر مدیر وارد نشده.", "Enter a valid owner key.");
+                return;
+            }
+            if (endpoint != hub.Support.Endpoint)
+            {
+                note.Text = L.T("آدرس سرور تغییر کرد؛ دوباره ورود را باز کن.", "The server address changed; reopen sign-in.");
+                return;
+            }
+            var attempt = new CancellationTokenSource();
+            _ownerAttempt = attempt;
+            sign.IsEnabled = password.IsEnabled = false;
+            note.Text = L.T("در حال بررسی با سرور…", "Verifying with the server…");
+            try
+            {
+                var (tickets, error) = await hub.Support.SignInAsync(endpoint, key, attempt.Token);
+                if (!ReferenceEquals(_ownerAttempt, attempt)) return;
+                _ownerAttempt = null;
+                if (tickets is null || !hub.Support.IsAdmin)
+                {
+                    Mood?.Invoke(BidarMood.Worried);
+                    note.Text = error ?? L.T("ورود تأیید نشد.", "Owner sign-in was not verified.");
+                    sign.IsEnabled = password.IsEnabled = true;
+                    password.Focus();
+                    Spoke?.Invoke();
+                    return;
+                }
+                Mood?.Invoke(BidarMood.Happy);
+                Spoke?.Invoke();
+                ShowOwnerPrompt(english);
+            }
+            finally { if (ReferenceEquals(_ownerAttempt, attempt)) _ownerAttempt = null; attempt.Dispose(); }
+        };
+        password.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            if (sign.IsEnabled) sign.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        password.Focus();
+    }
+
+    private static void OpenOwnerTickets()
+    {
+        Hub.I.RequestPage("support");
+        (Application.Current as App)?.ShowWindow();
     }
 
     /// <summary>A feather code goes to the bot, so the answer comes a moment later.</summary>

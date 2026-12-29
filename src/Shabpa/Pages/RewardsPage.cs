@@ -89,13 +89,12 @@ public sealed class RewardsPage : PageBase
         themeCard.Visibility = Visibility.Collapsed;
         _root.Children.Add(themeCard);
 
-        // the optional cloud account; hidden until the server address is set
-        var (cloudCard, cloudBody) = K.Card(L.T("ذخیره‌ی ابری (اختیاری)", "Cloud save (optional)"),
-            L.T("اگه می‌خوای با نصب دوباره‌ی ویندوز پیشرفتت نپره، با تلگرام وارد شو. بدون اون هم همه‌چیز کامل کار می‌کنه.",
-                "To keep your progress through a Windows reinstall, log in with Telegram. Everything works fine without it."));
+        // Explain the difference between the Telegram remote-control link and the optional account.
+        var (cloudCard, cloudBody) = K.Card(L.T("وضعیت ذخیرهٔ پیشرفت", "Progress backup status"),
+            L.T("اتصال ربات تلگرام و ذخیرهٔ ابری پیشرفت دو قابلیت جدا هستند.", "Telegram remote control and cloud progress backup are separate features."));
         cloudCard.Margin = new Thickness(0, 16, 0, 0);
         cloudBody.Children.Add(_cloud);
-        cloudCard.Visibility = Hub.Account.Available ? Visibility.Visible : Visibility.Collapsed;
+        cloudCard.Visibility = Visibility.Visible;
         _root.Children.Insert(_root.Children.IndexOf(qCard), cloudCard);
         _cloudCard = cloudCard;
         Hub.Account.Changed += () => Dispatcher.BeginInvoke(() => { if (IsVisible) BuildCloud(); });
@@ -231,11 +230,19 @@ public sealed class RewardsPage : PageBase
     private void BuildCloud()
     {
         var account = Hub.Account;
-        _cloudCard.Visibility = account.Available ? Visibility.Visible : Visibility.Collapsed;
+        _cloudCard.Visibility = Visibility.Visible;
         _cloud.Children.Clear();
-        if (!account.Available) return;
         _cloud.Margin = new Thickness(0, 10, 0, 0);
         void Line(string text, Brush? brush = null) => _cloud.Children.Add(new TextBlock { Text = text, Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Foreground = brush ?? Res("Muted") });
+        if (!account.Available)
+        {
+            Line(L.T("ذخیرهٔ ابری هنوز روی سرور فعال نیست. اتصال تلگرام به‌تنهایی پشتیبانِ پَرها، خرید‌ها، سطح یا تاریخچه نیست.",
+                "Cloud progress backup is not enabled on the server. Linking Telegram alone does not back up feathers, purchases, levels or history."), Res("Gold"));
+            Line(L.T("برای حفظ اطلاعات و خریدها از پشتیبان محلی استفاده کن.", "Use a local backup to keep your information and purchases."));
+            return;
+        }
+        Line(L.T("همگام‌سازی فقط برای سطح، مدال و نشان‌های مأموریت است؛ موجودی پَر و لباس/تمِ خریداری‌شده هنوز فقط محلی‌اند.",
+            "Sync covers levels, medals and quest markers only. The feather balance and purchased wardrobe/themes are still local."), Res("Gold"));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
         Button Btn(string text, Action click, bool primary = false)
         {
@@ -247,10 +254,10 @@ public sealed class RewardsPage : PageBase
         if (account.SignedIn)
         {
             Line(account.LastSync is { } at
-                ? L.T($"پیشرفتت ذخیره شده. آخرین همگام‌سازی: {Fa.Clock(at)}", $"Your progress is saved. Last sync: {at:HH:mm}")
+                ? L.T($"سطح و مدال‌ها ذخیره شدند. آخرین همگام‌سازی: {Fa.Clock(at)}", $"Level and medals backed up. Last sync: {at:HH:mm}")
                 : L.T("وارد شدی؛ همگام‌سازی در راهه…", "Logged in; syncing…"), Res("Green"));
             if (account.Problem.Length > 0) Line(account.Problem, Res("Gold"));
-            Line(L.T("فقط پَر، مدال و شمارنده‌ها ذخیره می‌شن؛ نه اسم، نه مسیر فایل، نه چیزی از کارهایی که می‌کنی.", "Only feathers, medals and counters are saved; no name, no file paths, nothing about what you do."));
+            Line(L.T("نام، تاریخ تولد، مسیر فایل‌ها، نام بازی‌ها، تاریخچهٔ مصرف و زمان بازی ارسال نمی‌شوند.", "Names, birthdays, file paths, game names, usage history and play-time records are not sent."));
             Btn(L.T("همگام‌سازی الان", "Sync now"), () => _ = account.SyncAsync(), primary: true);
             Btn(L.T("خروج", "Log out"), () => _ = account.SignOut());
             Btn(L.T("حذف حساب و داده‌های سرور", "Delete account and server data"), () =>
@@ -286,7 +293,8 @@ public sealed class RewardsPage : PageBase
         BuildCloud();
         var ok = await account.FinishLogin(begin.Value.Code, cts.Token);
         if (ReferenceEquals(_loginCts, cts)) _loginCts = null;
-        if (ok) Hub.Notify(L.T("ذخیره‌ی ابری روشن شد", "Cloud save is on"), L.T("از حالا پیشرفتت خودکار ذخیره می‌شه.", "Your progress is now saved automatically."), "rewards");
+        if (ok) Hub.Notify(L.T("ذخیرهٔ سطح و مدال‌ها فعال شد", "Level and medal backup is on"),
+            L.T("موجودی پَر و خریدها هنوز فقط در این کامپیوتر نگه داشته می‌شن.", "Feathers and purchases remain local to this PC."), "rewards");
         BuildCloud();
     }
 

@@ -42,6 +42,25 @@ public class GameLogTests
     }
 
     [Fact]
+    public void Missing_sensor_samples_do_not_lower_the_average_or_create_zero_stats()
+    {
+        var rec = new GameSessionRecorder();
+        for (var second = 0; second <= 600; second++)
+        {
+            var input = In(second);
+            // Capture CPU load only in the second half, with GPU and RAM unavailable throughout.
+            rec.Feed(input with { CpuLoad = second < 300 ? null : 50, GpuLoad = null, Ram = null, DownMbps = null, UpMbps = null });
+        }
+        var done = rec.Feed(In(601, ""));
+        Assert.NotNull(done);
+        Assert.Equal(50d, done!.Record.Stat(GameMetric.CpuLoad)!.Avg);
+        Assert.Null(done.Record.Stat(GameMetric.GpuLoad));
+        Assert.Null(done.Record.Stat(GameMetric.Ram));
+        Assert.Null(done.Record.Stat(GameMetric.Down));
+        Assert.Null(done.Record.Stat(GameMetric.Up));
+    }
+
+    [Fact]
     public void Sessions_under_a_minute_are_dropped()
     {
         var rec = new GameSessionRecorder();

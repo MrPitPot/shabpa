@@ -105,24 +105,39 @@ public sealed class AngerMeter
         return true;
     }
 
-    public static string Line(int n, bool en, Random rng)
+    private static string Pick(bool en, Random rng, string[] fa, string[] english)
     {
-        string[] pick = n switch
-        {
-            <= 1 => en ? ["Whoa!", "Weeee!", "Ouch… hey!"] : ["وای!", "ووووی!", "آخ! هی!"],
-            2 => en ? ["Easy! I'm not a ball.", "Ow! Gently please 😵"] : ["یواش‌تر! من توپ نیستم", "آخ! آروم‌تر لطفاً 😵"],
-            3 => en ? ["Stop it! I'm getting angry 😠", "That's enough throwing!"] : ["بسه دیگه! دارم عصبانی می‌شم 😠", "همین‌قدر پرت کردن بسه!"],
-            4 => en ? ["I said STOP. One more and I'm done with you!", "Do that again and I'm not talking to you."] : ["گفتم بس کن! یه بار دیگه و قهرم", "یه بار دیگه پرتم کنی باهات حرف نمی‌زنم"],
-            _ => en ? ["That's it. I'm sulking. 😤", "Hmph. Not talking to you."] : ["تمام! قهر کردم 😤", "هیچی نمی‌گم. برو اون‌ور."],
-        };
-        return pick[rng.Next(pick.Length)];
+        var choices = en ? english : fa;
+        return choices[rng.Next(choices.Length)];
     }
 
-    public static string Grumble(bool en, Random rng)
-    {
-        string[] pick = en ? ["…", "Not talking to you.", "Hmph.", "Go away."] : ["…", "باهات حرف نمی‌زنم.", "هوف.", "برو اون‌ور."];
-        return pick[rng.Next(pick.Length)];
-    }
+    public static string PlayLine(bool en, Random rng) => Pick(en, rng,
+        ["سلام هم‌پرواز!", "اوه، چه جای خوبی برام پیدا کردی!", "پرهام مرتب‌ان؟", "سلام! یه گپ کوچولو بزنیم؟", "حالا از اینجا منظره رو ببین!", "چقدر مهربون منو گذاشتی زمین!", "بال‌هام آمادهٔ پروازن!", "خب، رفیق شب‌زنده‌دار، چه خبر؟", "از اینجا همه‌چیز رو می‌بینم!", "پرواز کوتاه و یه استراحت خوب!"],
+        ["Hey, wingmate!", "Ooh, you found me a lovely spot!", "Are my feathers tidy?", "Hello! Fancy a little chat?", "Look at the view from here!", "Thanks for setting me down gently!", "My wings are ready for a flight!", "Well, night owl, what's new?", "I can see everything from up here!", "A little flight and a nice rest!"]);
 
-    public static string Forgive(bool en) => en ? "Okay, I forgive you. But be nice! 🦉" : "باشه، بخشیدمت. ولی مهربون باش! 🦉";
+    public static string HardLine(bool en, Random rng) => Pick(en, rng,
+        ["قرار نبود این‌قدر جدی پرتم کنی!", "ای وای، لباسام چروک شد!", "بال‌هام هنوز دارن می‌لرزن!", "من جغدم، توپ پینگ‌پنگ نیستم!", "دفعهٔ بعد یه فرود نرم‌تر لطفاً!", "اگه دستت درد نمی‌کنه، منو آروم‌تر بگیر!"],
+        ["Okay, that was a little personal.", "Oh dear, my outfit is all wrinkled!", "My wings are still shaking!", "I'm an owl, not a ping-pong ball!", "A smoother landing next time, please!", "Gently does it, please!"]);
+
+    public static string Line(int n, bool en, Random rng) => n switch
+    {
+        <= 1 => Pick(en, rng, ["وای!", "ووووی!", "آخ! هی!", "اول بگو آماده بشم!", "چقدر تند رفتیم!", "فرود اجباری!", "پرواز غیرمنتظره بود!", "آخ، پرهام!"],
+            ["Whoa!", "Weeee!", "Ouch… hey!", "Warn me before takeoff!", "That was fast!", "Emergency landing!", "Unexpected flight!", "Ouch, my feathers!"]),
+        2 => Pick(en, rng, ["یواش‌تر! من توپ نیستم", "آخ! آروم‌تر لطفاً 😵", "منو دست‌به‌دست نکن دیگه!", "پرهای منم مهمن!", "نه نه، ترجیح می‌دم رو پام وایسم!", "خیلی خوش نمی‌گذره وقتی این‌طوری پرتم می‌کنی!"],
+            ["Easy! I'm not a ball.", "Ow! Gently please 😵", "Don't toss me around!", "My feathers matter too!", "No, no, I would rather stand on my feet!", "This isn't much fun anymore!"]),
+        3 => Pick(en, rng, ["بسه دیگه! دارم عصبانی می‌شم 😠", "همین‌قدر پرت کردن بسه!", "دیگه شورش رو درآوردی!", "بال‌هام نیاز به استراحت دارن!"],
+            ["Stop it! I'm getting angry 😠", "That's enough throwing!", "You've gone too far!", "My wings need a break!"]),
+        4 => Pick(en, rng, ["گفتم بس کن! یه بار دیگه و قهرم", "یه بار دیگه پرتم کنی باهات حرف نمی‌زنم", "دارم واقعاً ناراحت می‌شم", "آخرین هشدار، من پرواز خودمو بلدم!"],
+            ["I said STOP. One more and I'm done with you!", "Do that again and I'm not talking to you.", "Now I'm really upset.", "Last warning; I can fly by myself!"]),
+        _ => Pick(en, rng, ["تمام! قهر کردم 😤", "هیچی نمی‌گم. برو اون‌ور.", "حالا پشت می‌کنم تا آروم بشم.", "دیگه فعلاً حرف نمی‌زنم!", "یه کم تنهام بذار.", "تا یکم دیگه قهرم، باشه؟"],
+            ["That's it. I'm sulking. 😤", "Hmph. Not talking to you.", "I'm turning away until I calm down.", "No more chat for now!", "Give me a little space.", "I'm sulking for a bit, okay?"]),
+    };
+
+    public static string Grumble(bool en, Random rng) => Pick(en, rng,
+        ["…", "باهات حرف نمی‌زنم.", "هوف.", "برو اون‌ور.", "هنوز قهرم.", "صبر کن یکم آروم بشم.", "الان نه، لطفاً.", "پرهامو بذار مرتب کنم!"],
+        ["…", "Not talking to you.", "Hmph.", "Go away.", "I'm still sulking.", "Let me calm down first.", "Not now, please.", "Let me tidy my feathers!"]);
+
+    public static string Forgive(bool en, Random? rng = null) => Pick(en, rng ?? Random.Shared,
+        ["باشه، بخشیدمت. ولی مهربون باش! 🦉", "قهرمون تموم شد! دیگه آروم‌تر، باشه؟", "خب، بازم هم‌پروازیم!", "پرهام رو مرتب کردم. بیا آشتی کنیم!"],
+        ["Okay, I forgive you. But be nice! 🦉", "We're good again. Gentler next time, okay?", "Well, we're wingmates again!", "My feathers are tidy. Let's make peace!"]);
 }

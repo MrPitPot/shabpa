@@ -57,8 +57,10 @@ public sealed class HotkeyBox : Button
     private void OnKey(object sender, KeyEventArgs e)
     {
         if (!_listening) return;
-        e.Handled = true;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        // A bare Print Screen belongs to Windows even while this particular control is listening.
+        if ((key is Key.Snapshot or Key.PrintScreen) && Keyboard.Modifiers == ModifierKeys.None) return;
+        e.Handled = true;
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
         var mods = Keyboard.Modifiers;
         if (key == Key.Escape && mods == ModifierKeys.None)

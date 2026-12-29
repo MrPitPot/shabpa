@@ -44,7 +44,13 @@ public static class RunMarker
     private static Mark _mark = new();
     private static Func<string> _page = () => "";
     private static Timer? _timer;
+    // This gate protects only in-memory breadcrumbs. DiskGate is never acquired by
+    // ordinary navigation/heartbeat requests or by the watchdog's LastStep reader.
     private static readonly object Gate = new();
+    private static readonly object DiskGate = new();
+    private static long _generation, _revision;
+    private static bool _writing;
+    internal static Action? BeforeDiskWrite; // deterministic blocked-storage regression test
 
     /// <summary>The log line for a flag left behind by an earlier run, or null when that run is still alive (a second copy was
     /// started) or the flag cannot be read.</summary>
@@ -74,46 +80,58 @@ public static class RunMarker
     public static string? Begin(string folder, string version, Func<string> page, bool startTimer = true)
     {
         string? report = null;
-        lock (Gate)
+        var path = Path.Combine(folder, FileName);
+        lock (DiskGate)
         {
-            _path = Path.Combine(folder, FileName);
-            _page = page;
             try
             {
-                if (File.Exists(_path) && JsonSerializer.Deserialize<Mark>(File.ReadAllText(_path)) is { } old)
+                if (File.Exists(path) && JsonSerializer.Deserialize<Mark>(File.ReadAllText(path)) is { } old)
                     report = Describe(old, Alive);
             }
             catch { /* a flag that cannot be read says nothing */ }
-            if (report is not null) Log.Write(report);
-            _mark = new Mark { Version = version, Pid = Environment.ProcessId, Started = DateTime.Now, Heartbeat = DateTime.Now };
-            Write();
-            _timer?.Dispose();
-            if (startTimer) _timer = new Timer(_ => Beat(), null, HeartbeatEvery, HeartbeatEvery);
+            if (report is not null) Log.Critical(report);
+            lock (Gate)
+            {
+                _timer?.Dispose(); _timer = null;
+                _pending?.Dispose(); _pending = null;
+                _generation++; _revision = 0; _writing = false;
+                _path = path; _page = page;
+                _mark = new Mark { Version = version, Pid = Environment.ProcessId, Started = DateTime.Now, Heartbeat = DateTime.Now };
+                _lastWrite = Environment.TickCount64;
+                if (startTimer)
+                {
+                    var generation = _generation;
+                    _timer = new Timer(_ => BeatCore(generation, synchronous: false), null, HeartbeatEvery, HeartbeatEvery);
+                }
+            }
+            WriteLatest();
         }
         return report;
     }
 
-    /// <summary>Refreshes the flag with the open page and the time.</summary>
-    public static void Beat()
+    /// <summary>Refreshes the flag explicitly. Production timer only enqueues a write.</summary>
+    public static void Beat() => BeatCore(null, synchronous: true);
+
+    private static void BeatCore(long? generation, bool synchronous)
     {
         lock (Gate)
         {
-            if (_path is null) return;
-            try { _mark.Page = _page() ?? ""; } catch { /* the page name is optional */ }
+            if (_path is null || generation.HasValue && generation != _generation) return;
+            try { _mark.Page = _page() ?? ""; } catch { }
             _mark.Heartbeat = DateTime.Now;
-            // still beating well after a "Windows is ending the session" note: another program vetoed it and the run goes on
             if (_mark.Exit.Length > 0 && DateTime.Now - _exitAt > VetoGrace) _mark.Exit = "";
-            Write();
+            _revision++;
+            if (!synchronous) QueueWriteLocked();
         }
+        if (synchronous) WriteLatest();
     }
 
-    /// <summary>Minimum time between two writes caused by navigation notes; a note inside the window is written when it ends.</summary>
     public static readonly TimeSpan NoteEvery = TimeSpan.FromMilliseconds(250);
     private static long _lastWrite;
     private static Timer? _pending;
 
-    /// <summary>Remembers the last navigation step (called on every page or tab switch, so it must stay cheap: a few fields and, at most
-    /// four times a second, one small file write). If the process dies right after, the next start's log says what was being done.</summary>
+    /// <summary>Navigation updates memory immediately. One coalesced worker writes the latest breadcrumb;
+    /// a blocked disk cannot hold Gate or pile up worker tasks.</summary>
     public static void Note(string action)
     {
         lock (Gate)
@@ -122,10 +140,39 @@ public static class RunMarker
             _mark.Action = action;
             _mark.ActionAt = DateTime.Now;
             _mark.Switches++;
-            var since = Environment.TickCount64 - _lastWrite;
-            if (since >= NoteEvery.TotalMilliseconds) { _lastWrite = Environment.TickCount64; Write(); return; }
-            _pending ??= new Timer(_ => { lock (Gate) { if (_path is null) return; _lastWrite = Environment.TickCount64; Write(); } });
-            _pending.Change(NoteEvery - TimeSpan.FromMilliseconds(since), Timeout.InfiniteTimeSpan);
+            _revision++;
+            QueueWriteLocked();
+        }
+    }
+
+    private static void QueueWriteLocked()
+    {
+        if (_writing || _path is null) return;
+        _writing = true;
+        var generation = _generation;
+        var delay = Math.Max(0, (long)NoteEvery.TotalMilliseconds - (Environment.TickCount64 - _lastWrite));
+        _pending?.Dispose();
+        _pending = new Timer(_ => Drain(generation), null, TimeSpan.FromMilliseconds(delay), Timeout.InfiniteTimeSpan);
+    }
+
+    private static void Drain(long generation)
+    {
+        long revision = -1;
+        lock (DiskGate)
+        {
+            lock (Gate)
+            {
+                if (generation != _generation || _path is null) return;
+                revision = _revision;
+            }
+            WriteLatest();
+        }
+        lock (Gate)
+        {
+            if (generation != _generation || _path is null) return;
+            _lastWrite = Environment.TickCount64;
+            _writing = false;
+            if (_revision != revision) QueueWriteLocked();
         }
     }
 
@@ -147,6 +194,8 @@ public static class RunMarker
             if (_path is null) return;
             _mark.TreeDepth = depth;
             _mark.Visuals = visuals;
+            _revision++;
+            QueueWriteLocked();
         }
     }
 
@@ -159,41 +208,61 @@ public static class RunMarker
             if (_path is null) return;
             _mark.Exit = reason;
             _exitAt = DateTime.Now;
-            Write();
+            _revision++;
         }
+        // Terminal marker is intentionally synchronous; no normal UI refresh calls this.
+        WriteLatest();
     }
 
-    /// <summary>The clean exit: the flag goes away. It is only removed when it is still this run's own: a restart hands over to a new copy
-    /// that may already have written its flag while this one finishes closing.</summary>
+    /// <summary>Remove this run's own marker only, after all in-flight writes. Delayed timers
+    /// from this generation cannot recreate the marker after End.</summary>
     public static void End()
     {
-        lock (Gate)
+        lock (DiskGate)
         {
-            _timer?.Dispose();
-            _timer = null;
-            _pending?.Dispose();
-            _pending = null;
-            if (_path is null) return;
+            string? path;
+            lock (Gate)
+            {
+                _timer?.Dispose(); _timer = null;
+                _pending?.Dispose(); _pending = null;
+                path = _path; _path = null; _generation++; _writing = false;
+            }
+            if (path is null) return;
             try
             {
                 var mine = true;
                 try
                 {
-                    if (File.Exists(_path) && JsonSerializer.Deserialize<Mark>(File.ReadAllText(_path)) is { } onDisk && onDisk.Pid != 0)
+                    if (File.Exists(path) && JsonSerializer.Deserialize<Mark>(File.ReadAllText(path)) is { } onDisk && onDisk.Pid != 0)
                         mine = onDisk.Pid == Environment.ProcessId;
                 }
-                catch { /* unreadable: it is ours to remove */ }
-                if (mine) File.Delete(_path);
+                catch { }
+                if (mine) File.Delete(path);
             }
-            catch { /* best effort */ }
-            _path = null;
+            catch { }
         }
     }
 
-    private static void Write()
+    private static void WriteLatest()
     {
-        try { File.WriteAllText(_path!, JsonSerializer.Serialize(_mark)); }
-        catch { /* the breadcrumb must never disturb the app */ }
+        lock (DiskGate)
+        {
+            string? path, text;
+            lock (Gate)
+            {
+                path = _path;
+                if (path is null) return;
+                text = JsonSerializer.Serialize(_mark);
+            }
+            try
+            {
+                BeforeDiskWrite?.Invoke();
+                var temp = path + "." + Environment.ProcessId + ".tmp";
+                File.WriteAllText(temp, text);
+                File.Move(temp, path, overwrite: true);
+            }
+            catch { /* the breadcrumb must never disturb the app */ }
+        }
     }
 
     private static bool Alive(int pid)
@@ -220,7 +289,7 @@ public static class CrashLog
         _hooked = true;
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
-            Log.Write($"unhandled (process {(e.IsTerminating ? "is ending" : "continues")}): {Describe(e.ExceptionObject)}");
+            Log.Critical($"unhandled (process {(e.IsTerminating ? "is ending" : "continues")}): {Describe(e.ExceptionObject)}");
         };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {

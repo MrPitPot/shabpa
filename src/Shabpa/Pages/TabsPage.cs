@@ -132,9 +132,28 @@ public abstract class TabsPage : PageBase
 
     public void Select(string key)
     {
-        if (Aliases.TryGetValue(key, out var now)) key = now;
-        if (_entries.TryGetValue(key, out var entry)) entry.tab.IsChecked = true;
+        SelectPath([key]);
     }
+
+    /// <summary>Preserves the original single-tab aliases and supports nested diagnostic links.
+    /// An invalid suffix never switches to an unrelated page.</summary>
+    internal void SelectPath(IEnumerable<string> path)
+    {
+        using var keys = path.GetEnumerator();
+        if (!keys.MoveNext()) return;
+        var key = keys.Current;
+        if (Aliases.TryGetValue(key, out var now)) key = now;
+        if (!_entries.TryGetValue(key, out var entry)) return;
+        entry.tab.IsChecked = true;
+        if (entry.page is TabsPage nested)
+        {
+            var rest = new List<string>();
+            while (keys.MoveNext()) rest.Add(keys.Current);
+            nested.SelectPath(rest);
+        }
+    }
+
+    internal string? SelectedKey => _entries.FirstOrDefault(e => e.Value.tab.IsChecked == true).Key;
 
     /// <summary>Test aid (<see cref="TabsProbe"/>): where the thumb is drawn and where the chosen tab sits, both in the strip's left-to-right space.</summary>
     internal (double thumbX, double thumbW, double tabX, double tabW, bool animatingX, bool animatingW) ProbeThumb()
@@ -193,13 +212,14 @@ public abstract class TabsPage : PageBase
 /// <summary>«پایداری پینگ»: live traffic and limits, plus the usage history.</summary>
 public sealed class NetworkPage : TabsPage
 {
-    public static readonly string[] TabKeys = ["live", "usage"];
+    public static readonly string[] TabKeys = ["live", "diagnostics", "usage"];
 
-    public override string PageTitle => L.T("پایداری پینگ", "Ping stability");
+    public override string PageTitle => L.T("شبکه و پینگ", "Network & ping");
 
     public NetworkPage()
     {
         Add("live", L.T("وضعیت زنده", "Live"), new PingPage(), "system-ping");
+        Add("diagnostics", L.T("عیب‌یابی اتصال", "Connection diagnostics"), new ConnectionDiagnosticsPage(), "system-connection-check");
         Add("usage", L.T("تاریخچه‌ی مصرف", "Usage history"), new UsagePage(), "system-usage");
     }
 }

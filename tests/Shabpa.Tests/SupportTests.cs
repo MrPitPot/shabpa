@@ -16,6 +16,9 @@ public class SupportTests
 
     [Theory]
     [InlineData("https://shabpa-support.example.workers.dev", true)]
+    [InlineData("https://someone:password@x.test", false)]
+    [InlineData("https://x.test?key=secret", false)]
+    [InlineData("https://x.test#fragment", false)]
     [InlineData("http://shabpa-support.example.workers.dev", false)]
     [InlineData("ftp://x.test", false)]
     [InlineData("nonsense", false)]
@@ -60,8 +63,8 @@ public class SupportTests
         settings.Endpoint = "https://x.example.workers.dev/";
         Assert.True(client.Available);
         Assert.Equal("https://x.example.workers.dev", client.Endpoint);
-        settings.AdminKeyProtected = Secret.Protect("secret");
-        Assert.True(client.IsAdmin);
-        Assert.Equal("secret", client.AdminKey);
+        settings.AdminKeyProtected = "not-a-verified-credential";
+        Assert.False(client.IsAdmin);
+        Assert.False(client.HasSavedAdminKey); // an unbound legacy key may never be sent to the new host
     }
 }

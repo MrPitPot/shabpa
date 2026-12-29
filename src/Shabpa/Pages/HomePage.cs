@@ -567,48 +567,73 @@ public sealed partial class HomePage : PageBase
     private void ShowLive(bool sample)
     {
         var s = Hub.Demo ? OverlayMetrics.Demo(DateTime.Now) : Hub.Telemetry.Latest;
+        var fresh = s.IsFresh(Environment.TickCount64);
         var g = s.Gpu;
+        var unavailable = L.T("خوانش در دسترس نیست", "Reading unavailable");
 
-        // processor
-        var temperature = s.CpuTempC;
-        if (sample) Push("cpu", s.CpuLoad);
-        _cpu.Set(Fa.N(temperature ?? s.CpuLoad, 0), temperature is not null ? "°C" : L.T("٪", "%"), _history["cpu"]);
-        _cpu.Value.Foreground = temperature is { } ct ? Tint(ct, 75, 90) : Tint(s.CpuLoad, 75, 92);
+        // Processor: keep the label, but never show 0% simply because the counter has failed.
+        var temperature = fresh ? TelemetryValidity.Range(s.CpuTempC, 1, 150) : null;
+        var load = fresh && s.CpuLoadAvailable ? TelemetryValidity.Range(s.CpuLoad, 0, 100) : null;
+        if (sample && load is double cpuLoad) Push("cpu", cpuLoad);
+        var cpuValue = temperature ?? load;
+        _cpu.Set(cpuValue is double v ? Fa.N(v, 0) : "—", cpuValue is null ? "" : temperature is not null ? "°C" : L.T("٪", "%"), _history["cpu"]);
+        _cpu.Value.Foreground = temperature is double ct ? Tint(ct, 75, 90) : load is double realLoad ? Tint(realLoad, 75, 92) : Res("Text");
         _cpu.Label.Text = HardwareLabel.Title(L.T("پردازنده", "Processor"), HardwareLabel.Cpu(Telemetry.CpuName()));
-        _cpu.ToolTip = Telemetry.CpuName() + (s.CpuMHz is { } mhz ? $" · {mhz / 1000:0.0} GHz" : "") + (temperature is not null ? L.T($" · بار {Fa.N(s.CpuLoad, 0)}٪", $" · load {s.CpuLoad:0}%") : "");
+        _cpu.ToolTip = Telemetry.CpuName() + (fresh && s.CpuMHz is { } mhz ? $" · {mhz / 1000:0.0} GHz" : "") +
+            (temperature is not null && load is double l ? L.T($" · بار {Fa.N(l, 0)}٪", $" · load {l:0}%") : cpuValue is null ? " · " + unavailable : "");
 
-        // memory
-        var memory = Hub.Demo ? new MemoryInfo(32L << 30, 14L << 30, 0) : Hub.Memory;
-        if (memory.Total > 0)
+        // Memory comes from the same fresh, internally consistent physical-memory reading.
+        if (fresh && s.RamTotalGb > 0 && double.IsFinite(s.RamTotalGb) &&
+            TelemetryValidity.Range(s.RamUsedGb, 0, s.RamTotalGb) is double memoryUsed &&
+            TelemetryValidity.Range(s.RamPercent, 0, 100) is double memPct)
         {
-            if (sample) Push("ram", memory.UsedPercent);
-            _ram.Set(Fa.N(memory.Used / 1073741824.0, 1), L.T($"گیگ از {Fa.N(memory.Total / 1073741824.0, 0)}", $"GB of {memory.Total / 1073741824.0:0}"), _history["ram"]);
-            _ram.Value.Foreground = Tint(memory.UsedPercent, 75, 92);
-            _ram.ToolTip = L.T($"{Fa.N(memory.UsedPercent, 0)}٪ استفاده شده", $"{memory.UsedPercent:0}% used");
-        }
-
-        // graphics card
-        if (g.Name.Length == 0 && !Hub.Demo)
-        {
-            _gpu.Set("—", "", _history["gpu"]);
-            _gpu.ToolTip = L.T("کارت گرافیک خونده نشد", "Graphics card not read");
+            if (sample) Push("ram", memPct);
+            _ram.Set(Fa.N(memoryUsed, 1), L.T($"گیگ از {Fa.N(s.RamTotalGb, 0)}", $"GB of {s.RamTotalGb:0}"), _history["ram"]);
+            _ram.Value.Foreground = Tint(memPct, 75, 92);
+            _ram.ToolTip = L.T($"{Fa.N(memPct, 0)}٪ استفاده شده", $"{memPct:0}% used");
         }
         else
         {
-            var value = g.TempC ?? g.LoadPercent ?? 0;
-            if (sample) Push("gpu", value);
-            _gpu.Set(Fa.N(value, 0), g.TempC is not null ? "°C" : L.T("٪", "%"), _history["gpu"]);
-            _gpu.Value.Foreground = g.TempC is { } temp ? Tint(temp, 75, 88) : Res("Text");
-            _gpu.Label.Text = HardwareLabel.Title(L.T("کارت گرافیک", "Graphics card"), HardwareLabel.Gpu(g.Name));
-            _gpu.ToolTip = CleanGpuName(g.Name) + (g.VramTotalMb is { } vram ? $" · {vram / 1024:0} GB" : "") + (g.TempC is not null && g.LoadPercent is { } l ? L.T($" · بار {Fa.N(l, 0)}٪", $" · load {l:0}%") : "");
+            _ram.Set("—", "", _history["ram"]);
+            _ram.Value.Foreground = Res("Text");
+            _ram.ToolTip = unavailable;
         }
 
-        // network
-        if (sample) Push("net", s.DownMbps);
-        var (down, downUnit) = SpeedUnit.Of(s.DownMbps);
-        var (up, upUnit) = SpeedUnit.Of(s.UpMbps);
-        _net.Set(Fa.N(down, down >= 10 ? 0 : 1), downUnit + " ↓", _history["net"]);
-        _net.ToolTip = L.T($"آپلود {Fa.N(up, up >= 10 ? 0 : 1)} {upUnit}", $"Up {up:0.0} {upUnit}");
+        // Graphics: do not show zero for a recognised card whose sensors are currently absent.
+        var gpuTemp = fresh ? TelemetryValidity.Range(g.TempC, 1, 150) : null;
+        var gpuLoad = fresh ? TelemetryValidity.Range(g.LoadPercent, 0, 100) : null;
+        var gpuValue = gpuTemp ?? gpuLoad;
+        if (g.Name.Length > 0 || Hub.Demo)
+            _gpu.Label.Text = HardwareLabel.Title(L.T("کارت گرافیک", "Graphics card"), HardwareLabel.Gpu(g.Name));
+        if (gpuValue is double graphics)
+        {
+            if (sample) Push("gpu", graphics);
+            _gpu.Set(Fa.N(graphics, 0), gpuTemp is not null ? "°C" : L.T("٪", "%"), _history["gpu"]);
+            _gpu.Value.Foreground = gpuTemp is double temp ? Tint(temp, 75, 88) : Res("Text");
+            _gpu.ToolTip = CleanGpuName(g.Name) + (g.VramTotalMb is { } vram ? $" · {vram / 1024:0} GB" : "") +
+                (gpuTemp is not null && gpuLoad is double gl ? L.T($" · بار {Fa.N(gl, 0)}٪", $" · load {gl:0}%") : "");
+        }
+        else
+        {
+            _gpu.Set("—", "", _history["gpu"]);
+            _gpu.Value.Foreground = Res("Text");
+            _gpu.ToolTip = unavailable;
+        }
+
+        // Network
+        if (fresh && s.NetworkRatesAvailable && double.IsFinite(s.DownMbps) && double.IsFinite(s.UpMbps) && s.DownMbps >= 0 && s.UpMbps >= 0)
+        {
+            if (sample) Push("net", s.DownMbps);
+            var (down, downUnit) = SpeedUnit.Of(s.DownMbps);
+            var (up, upUnit) = SpeedUnit.Of(s.UpMbps);
+            _net.Set(Fa.N(down, down >= 10 ? 0 : 1), downUnit + " ↓", _history["net"]);
+            _net.ToolTip = L.T($"آپلود {Fa.N(up, up >= 10 ? 0 : 1)} {upUnit}", $"Up {up:0.0} {upUnit}");
+        }
+        else
+        {
+            _net.Set("—", "", _history["net"]);
+            _net.ToolTip = unavailable;
+        }
     }
 
     private void OnVisible()

@@ -7,12 +7,19 @@ internal enum DeskPose { Standing, Hop, Flying, Landing, Perched, Held, Thrown, 
 // Simulation uses the visible box. Only the final HWND position includes padding.
 internal readonly record struct DeskFootprint(int Left, int Top, int Width, int Height)
 {
-    internal const double HostWidth = 108, HostHeight = 104, ArtWidth = 76, ArtHeight = 90;
+    internal const double VisualPad = 80, HostWidth = 108 + 2 * VisualPad, HostHeight = 104 + 2 * VisualPad, ArtWidth = 76, ArtHeight = 90;
+    internal static bool Hit(double x, double y, double dpi)
+    {
+        // Keep only the original owl interaction rectangle, excluding artwork overflow.
+        x /= dpi; y /= dpi;
+        return x >= (HostWidth - ArtWidth) / 2 && x < (HostWidth + ArtWidth) / 2 &&
+            y >= HostHeight - VisualPad - ArtHeight && y < HostHeight - VisualPad;
+    }
     internal static DeskFootprint At(double dpi)
     {
         double unit = Math.Min(ArtWidth / 100, ArtHeight / 120);
         int X(double x) => (int)Math.Round((HostWidth / 2 + (x - 50) * unit) * dpi);
-        double Y(double y) => (HostHeight - (120 - y) * unit) * dpi;
+        double Y(double y) => (HostHeight - VisualPad - (120 - y) * unit) * dpi;
         int top = (int)Math.Round(Y(18));
         int foot = (int)Math.Round(Y(107 + 6)); // lower tangent of the feet, excluding the shadow
         return new(X(4), top, X(96) - X(4), foot - top);

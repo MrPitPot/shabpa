@@ -9,6 +9,8 @@ namespace Shabpa;
 public partial class App
 {
     private DesktopBoofi? _desktopBoofi;
+    internal bool DesktopBoofiVisible => _desktopBoofi?.IsVisible == true;
+    internal void OpenDesktopBoofiChat() => _desktopBoofi?.OpenChat();
 
     internal void SetDesktopBoofi(bool on)
     {
@@ -16,14 +18,22 @@ public partial class App
         _window?.DismissBoofi();
         if (on && _desktopBoofi == null)
         {
-            _desktopBoofi = new DesktopBoofi(OpenBoofiPage, () => SetDesktopBoofi(false));
-            _desktopBoofi.Start();
+            var pet = new DesktopBoofi(OpenBoofiPage, () => SetDesktopBoofi(false));
+            _desktopBoofi = pet;
+            pet.IsVisibleChanged += (_, _) => _window?.RefreshAssistantDock();
+            pet.Closed += (_, _) =>
+            {
+                if (_desktopBoofi == pet) _desktopBoofi = null;
+                _window?.RefreshAssistantDock();
+            };
+            pet.Start();
         }
         else if (!on)
         {
             _desktopBoofi?.Close();
             _desktopBoofi = null;
         }
+        _window?.RefreshAssistantDock();
         Hub.I.Settings.DesktopBoofiEnabled = on;
         Hub.I.Settings.DesktopBoofiOffered = true;
         Hub.I.Store.Save();

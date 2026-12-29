@@ -72,16 +72,16 @@ public class BoofiStoreTests
     }
 
     [Fact]
-    public void A_merged_wardrobe_keeps_both_PCs_purchases_and_pays_the_other_copys_from_the_base()
+    public void Cloud_progress_never_imports_unverified_wardrobe_or_debits_wallet()
     {
         var a = new RewardsState { TotalFeathers = 500, Feathers = 300 };
         a.Owned.Add("hat-cap"); a.Worn["hat"] = "hat-cap";
         var b = new RewardsState { TotalFeathers = 400, Feathers = 100 };
         b.Owned.Add("gl-round"); b.Worn["glasses"] = "gl-round";
         var m = RewardsMerge.Merge(a, b);
-        Assert.Contains("hat-cap", m.Owned); Assert.Contains("gl-round", m.Owned);
-        Assert.Equal("hat-cap", m.Worn["hat"]); Assert.Equal("gl-round", m.Worn["glasses"]);
-        Assert.Equal(300 - BoofiCatalog.Find("gl-round")!.Price, m.Feathers);
+        Assert.Contains("hat-cap", m.Owned); Assert.DoesNotContain("gl-round", m.Owned);
+        Assert.Equal("hat-cap", m.Worn["hat"]); Assert.False(m.Worn.ContainsKey("glasses"));
+        Assert.Equal(300, m.Feathers);
     }
 
     [Fact]

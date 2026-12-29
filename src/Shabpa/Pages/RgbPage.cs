@@ -71,7 +71,7 @@ public sealed class RgbPage : PageBase
         titleRow.Children.Add(new TextBlock { Text = L.T("نورپردازی", "Lighting"), Style = St("H2"), VerticalAlignment = VerticalAlignment.Center });
         _master.Margin = new Thickness(12, 0, 0, 0);
         _master.ToolTip = L.T("وقتی روشنه، شب‌پا نور قطعه‌ها رو کنترل می‌کنه (تا وقتی که اجراست).", "While on, Shabpa drives the lights (as long as it is running).");
-        _master.Click += (_, _) => { Cfg.Enabled = _master.IsChecked == true; Changed(blackOutIfOff: true); };
+        _master.Click += (_, _) => { Cfg.Enabled = _master.IsChecked == true; Cfg.RestoreSavedState = true; Hub.Store.Save(); Changed(blackOutIfOff: true); };
         titleRow.Children.Add(_master);
         head.Children.Add(titleRow);
         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -122,6 +122,12 @@ public sealed class RgbPage : PageBase
         controls.Children.Add(_tabs);
         controls.Children.Add(Ui2.Label(L.T("افکت", "Effect"), 6, 6));
         controls.Children.Add(_basic);
+        controls.Children.Add(new TextBlock
+        {
+            Text = L.T("رنگین‌کمان: سه نوار رنگی در هر بخش آدرس‌پذیر. قطعات تک‌رنگ یا دورنگ فقط به‌اندازهٔ تعداد رنگ‌های قابل‌کنترلشان نمایش می‌دهند. پیش‌نمایش شماتیک است.",
+                "Rainbow: three bands per addressable zone. One- or two-colour hardware can only show its available colours. The preview is schematic."),
+            Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+        });
         controls.Children.Add(Ui2.Label(L.T("افکت‌های ویژه", "Special looks"), 14, 6));
         controls.Children.Add(_groupChips);
         controls.Children.Add(_special);
@@ -159,8 +165,8 @@ public sealed class RgbPage : PageBase
 
         // ---- how it works ---------------------------------------------------------------------------------
         var (help, helpBody) = Ui2.Card(L.T("چطور کار می‌کنه؟", "How does it work?"),
-            L.T("شب‌پا افکت‌ها رو حساب می‌کنه و به یه سرور نور محلی می‌ده که با سخت‌افزارهای بیشتر از ۱۰۰۰ مدل حرف می‌زنه. اون سرور برنامه‌ی رایگان و متن‌باز OpenRGBه که دکمه‌ی «فعال‌سازی» یک بار از سایت رسمی‌ش دانلودش می‌کنه (فقط همون یک فایل، با اثر انگشت ثابت چک می‌شه) و بی‌صدا و فقط روی همین کامپیوتر اجراش می‌کنه؛ هر وقت نورها رو خاموش کنی اونم بسته می‌شه. لازم نیست خودت چیزی نصب یا باز کنی. چیزی به جایی فرستاده نمی‌شه. اگه برنامه‌ی دیگه‌ای (مثل MSI Center یا iCUE) هم نور رو کنترل کنه، با هم کشمکش می‌کنن؛ بالای صفحه بهت می‌گم و می‌تونی همون‌جا ببندیش.",
-                "Shabpa works the effects out and hands them to a local lighting server that speaks to over a thousand kinds of hardware. That server is the free, open-source OpenRGB: the “Enable” button fetches it once from its official site (just that one file, checked against a fixed fingerprint) and runs it silently, on this PC only; when you turn the lights off it stops too. You never install or open anything yourself. Nothing is sent anywhere. If another program (such as MSI Center or iCUE) also drives the lights, the two fight; the top of this page says so and lets you close it right there."));
+            L.T("شب‌پا افکت‌ها رو حساب می‌کنه و به یه سرور نور محلی می‌ده که با سخت‌افزارهای بیشتر از ۱۰۰۰ مدل حرف می‌زنه. اون سرور برنامه‌ی رایگان و متن‌باز OpenRGBه که دکمه‌ی «فعال‌سازی» یک بار از سایت رسمی‌ش دانلودش می‌کنه (فقط همون یک فایل، با اثر انگشت ثابت چک می‌شه) و بی‌صدا و فقط روی همین کامپیوتر اجراش می‌کنه؛ بعد از فعال‌سازی، حالت خاموش ذخیره‌شده را هم هنگام روشن‌شدن ویندوز یا اتصال دوباره اعمال می‌کنه. لازم نیست خودت چیزی نصب یا باز کنی. چیزی به جایی فرستاده نمی‌شه. اگه برنامه‌ی دیگه‌ای (مثل MSI Center یا iCUE) هم نور رو کنترل کنه، با هم کشمکش می‌کنن؛ بالای صفحه بهت می‌گم و می‌تونی همون‌جا ببندیش.",
+                "Shabpa works the effects out and hands them to a local lighting server that speaks to over a thousand kinds of hardware. That server is the free, open-source OpenRGB: the “Enable” button fetches it once from its official site (just that one file, checked against a fixed fingerprint) and runs it silently, on this PC only; after you have enabled lighting, it also restores the saved OFF state on boot and reconnect. You never install or open anything yourself. Nothing is sent anywhere. If another program (such as MSI Center or iCUE) also drives the lights, the two fight; the top of this page says so and lets you close it right there."));
         helpBody.Children.Add(Ui2.Label("", 0, 0));
         root.Children.Add(help);
         Content = root;

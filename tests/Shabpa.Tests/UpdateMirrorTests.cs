@@ -53,7 +53,7 @@ internal sealed class FakeNet : HttpMessageHandler
 }
 
 /// <summary>Answers some bytes, then never again (a mirror that stalls mid-download).</summary>
-internal sealed class StallStream(byte[] first) : Stream
+internal sealed class StallStream(byte[] first, bool stallAfterBytes = true, int maxRead = int.MaxValue) : Stream
 {
     private int _pos;
     public override bool CanRead => true;
@@ -68,8 +68,12 @@ internal sealed class StallStream(byte[] first) : Stream
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
     {
-        if (_pos >= first.Length) { await Task.Delay(Timeout.Infinite, ct); return 0; }
-        var n = Math.Min(buffer.Length, first.Length - _pos);
+        if (_pos >= first.Length)
+        {
+            if (stallAfterBytes) await Task.Delay(Timeout.Infinite, ct);
+            return 0;
+        }
+        var n = Math.Min(maxRead, Math.Min(buffer.Length, first.Length - _pos));
         first.AsMemory(_pos, n).CopyTo(buffer);
         _pos += n;
         return n;
@@ -500,6 +504,108 @@ public sealed class UpdateMirrorTests : IDisposable
         Assert.Equal(Installer, File.ReadAllBytes(file));
         Assert.Equal(1500, net.Requests.Last().Headers.Range!.Ranges.Single().From);
         Assert.Equal(1.0, progress.Last());
+    }
+
+    [Fact]
+    public async Task Signed_total_and_actual_bytes_are_reported_for_a_chunked_download()
+    {
+        var url = "https://a.example/chunked.exe";
+        var net = new FakeNet();
+        net.Routes[url] = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallStream(Installer, stallAfterBytes: false, maxRead: 1000)),
+        });
+        var snapshots = new List<UpdateDownloadProgress>();
+        var file = await Loader(net).DownloadWithProgressAsync(ManifestFor(Installer, url), [url], _dir, snapshots.Add, default);
+        Assert.Equal(Installer, File.ReadAllBytes(file));
+        Assert.All(snapshots, p => Assert.Equal(Installer.Length, p.TotalBytes));
+        Assert.Equal(new long[] { 0, 1000, 2000, 3000, 4000, 5000 }, snapshots.Select(p => p.DownloadedBytes).Distinct());
+        Assert.Equal(100, snapshots.Last().Percent);
+    }
+
+    [Fact]
+    public async Task A_manifest_without_size_uses_the_full_response_length_when_available()
+    {
+        var url = "https://a.example/setup.exe";
+        var net = new FakeNet().Serve(url, Installer);
+        var snapshots = new List<UpdateDownloadProgress>();
+        await Loader(net).DownloadWithProgressAsync(ManifestFor(Installer, url) with { Size = 0 }, [url], _dir, snapshots.Add, default);
+        Assert.Null(snapshots.First().TotalBytes);
+        Assert.Equal(Installer.Length, snapshots.Last().TotalBytes);
+        Assert.Equal(100, snapshots.Last().Percent);
+    }
+
+    [Fact]
+    public async Task Unknown_total_reports_new_bytes_but_never_an_invented_fraction()
+    {
+        var url = "https://a.example/chunked.exe";
+        var net = new FakeNet();
+        net.Routes[url] = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallStream(Installer, stallAfterBytes: false, maxRead: 1000)),
+        });
+        var snapshots = new List<UpdateDownloadProgress>();
+        var file = await Loader(net).DownloadWithProgressAsync(ManifestFor(Installer, url) with { Size = 0 }, [url], _dir, snapshots.Add, default);
+        Assert.Equal(Installer, File.ReadAllBytes(file));
+        Assert.All(snapshots, p => { Assert.Null(p.TotalBytes); Assert.Null(p.Fraction); Assert.Null(p.Percent); });
+        Assert.Equal(new long[] { 0, 1000, 2000, 3000, 4000, 5000 }, snapshots.Select(p => p.DownloadedBytes).Distinct());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_resumed_chunked_transfer_uses_the_full_range_length_only_when_known(bool totalKnown)
+    {
+        var url = "https://a.example/setup.exe";
+        var net = new FakeNet();
+        const int have = 2000;
+        File.WriteAllBytes(Path.Combine(_dir, "ShabpaSetup-3.11.0.exe.part"), Installer[..have]);
+        net.Routes[url] = (_, _) =>
+        {
+            var content = new StreamContent(new StallStream(Installer[have..], stallAfterBytes: false, maxRead: 1000));
+            content.Headers.ContentRange = totalKnown
+                ? new System.Net.Http.Headers.ContentRangeHeaderValue(have, Installer.Length - 1, Installer.Length)
+                : new System.Net.Http.Headers.ContentRangeHeaderValue(have, Installer.Length - 1);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content });
+        };
+        var snapshots = new List<UpdateDownloadProgress>();
+        var file = await Loader(net).DownloadWithProgressAsync(ManifestFor(Installer, url) with { Size = 0 }, [url], _dir, snapshots.Add, default);
+        Assert.Equal(Installer, File.ReadAllBytes(file));
+        Assert.Equal(have, snapshots.First().DownloadedBytes);
+        Assert.Equal(new long[] { have, 3000, 4000, 5000 }, snapshots.Select(p => p.DownloadedBytes).Distinct());
+        if (totalKnown)
+        {
+            Assert.Contains(snapshots, p => p.DownloadedBytes == have && p.TotalBytes == Installer.Length);
+            Assert.Equal(100, snapshots.Last().Percent);
+        }
+        else
+        {
+            Assert.All(snapshots, p => { Assert.Null(p.TotalBytes); Assert.Null(p.Percent); });
+        }
+    }
+
+    [Fact]
+    public async Task Restart_and_checksum_failure_reset_the_reported_byte_count()
+    {
+        var first = "https://a.example/setup.exe";
+        var second = "https://b.example/setup.exe";
+        File.WriteAllBytes(Path.Combine(_dir, "ShabpaSetup-3.11.0.exe.part"), Installer[..2000]);
+        var net = new FakeNet().Serve(first, Installer.Reverse().ToArray(), honorRange: false).Serve(second, Installer);
+        var snapshots = new List<UpdateDownloadProgress>();
+        var file = await Loader(net).DownloadWithProgressAsync(ManifestFor(Installer, first, second), [first, second], _dir, snapshots.Add, default);
+        Assert.Equal(Installer, File.ReadAllBytes(file));
+        Assert.Equal(new long[] { 2000, 0, 5000, 0, 5000 }, snapshots.Select(p => p.DownloadedBytes).Where((p, i) => i == 0 || p != snapshots[i - 1].DownloadedBytes));
+        Assert.All(snapshots, p => Assert.Equal(Installer.Length, p.TotalBytes));
+        Assert.Equal(100, snapshots.Last().Percent);
+    }
+
+    [Fact]
+    public void Progress_never_rounds_up_to_completion_and_unknown_is_not_zero()
+    {
+        Assert.Equal(99, new UpdateDownloadProgress(999, 1000).Percent);
+        Assert.Equal(100, new UpdateDownloadProgress(1000, 1000).Percent);
+        Assert.Equal(0, new UpdateDownloadProgress(0, 1000).Percent);
+        Assert.Null(new UpdateDownloadProgress(1000, null).Percent);
     }
 
     [Fact]
