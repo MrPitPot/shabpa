@@ -90,17 +90,17 @@ public class TourTests
         Assert.Equal("welcome", steps[0].Id);
         Assert.Equal(TourTargets.None, steps[0].Target);   // the greeting is centred
         Assert.Equal("sidebar", steps[1].Id);              // the menu is shown before anything inside a page
-        Assert.Equal("support", steps[^1].Id);
+        Assert.Equal("replay", steps[^1].Id);
     }
 
     [Fact]
     public void Every_page_the_brief_names_is_covered_in_order_of_the_menu()
     {
         var pages = TourSteps.PagesUsed.ToList();
-        foreach (var key in new[] { "home", "system", "comfort", "gaming", "playtime", "dns", "health", "mic", "weather", "settings", "support" })
+        foreach (var key in new[] { "home", "system:power", "comfort", "gaming", "playtime", "dns", "health:overview", "mic", "weather", "settings", "support", "ping:diagnostics", "files:activity", "tasks:focus", "update", "rgb", "rewards", "profiles:profiles" })
             Assert.Contains(key, pages);
         var order = TourSteps.All.Select(s => s.Page).Where(p => p.Length > 0).Distinct().ToList();
-        Assert.True(order.IndexOf("system") < order.IndexOf("gaming") && order.IndexOf("gaming") < order.IndexOf("settings") && order.IndexOf("settings") < order.IndexOf("support"));
+        Assert.True(order.IndexOf("gaming") < order.IndexOf("system:power") && order.IndexOf("system:power") < order.IndexOf("support") && order.IndexOf("support") < order.IndexOf("settings"));
     }
 
     [Fact]
@@ -151,7 +151,42 @@ public class TourTests
             Assert.True(i + 1 < steps.Count);
             Assert.Equal(steps[i].ClickPage, steps[i + 1].Page);
         }
-        Assert.Equal(3, steps.Count(s => s.NeedsClick)); // system, game overlay, settings
+        Assert.Single(steps.Where(s => s.NeedsClick)); // one guided click, remaining sections open automatically
+    }
+
+    [Fact]
+    public void All_named_tab_targets_exist_in_the_current_page()
+    {
+        foreach (var step in TourSteps.All.Where(s => s.Target.StartsWith(TourTargets.TabPrefix)))
+        {
+            var part = step.Page.Split(':');
+            Assert.True(part.Length >= 2, step.Id);
+            Assert.Equal(part[1], step.Target[TourTargets.TabPrefix.Length..]);
+            var tabs = part[0] switch
+            {
+                "system" => Shabpa.Pages.SystemPage.TabKeys,
+                "ping" => Shabpa.Pages.NetworkPage.TabKeys,
+                "health" => Shabpa.Pages.HealthPage.TabKeys,
+                "files" => Shabpa.Pages.FilesPage.TabKeys,
+                "tasks" => Shabpa.Pages.TasksPage.TabKeys,
+                "profiles" => Shabpa.Pages.ProfilesPage.TabKeys,
+                _ => throw new InvalidOperationException(step.Page)
+            };
+            Assert.Contains(part[1], tabs);
+            if (part.Length == 3) Assert.Contains(part[2], Shabpa.Pages.DiagnosticsPage.TabKeys);
+        }
+    }
+
+    [Fact]
+    public void Disabled_pages_and_clicks_are_skipped_without_changing_preferences()
+    {
+        var disabled = new HashSet<string> { "gaming", "ping", "files", "rgb", "support" };
+        var plan = TourSteps.Available(key => !disabled.Contains(key));
+        Assert.Equal("welcome", plan[0].Id);
+        Assert.Equal("replay", plan[^1].Id);
+        Assert.DoesNotContain(plan, s => disabled.Contains(s.Page.Split(':')[0]) || disabled.Contains(s.ClickPage));
+        Assert.DoesNotContain(plan, s => s.NeedsClick);
+        Assert.Equal(TourSteps.All.Count, TourSteps.Available(_ => true).Count);
     }
 
     [Fact]

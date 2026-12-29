@@ -24,12 +24,14 @@ public static class TourTargets
     public const string Language = "lang";        // the language chip under the menu
     public const string NavPrefix = "nav:";       // nav:system = the menu item that opens the page "system"
     public const string PagePrefix = "page:";     // page:1 = the second block of the open page
+    public const string TabPrefix = "tab:";     // tab key, resolved from the actual tab controls
     public const string IdPrefix = "id:";         // id:tour.replay = the element of the open page with that AutomationId
 
     public static bool IsValidShape(string target) =>
         target is None or Sidebar or Theme or Language
         || target.StartsWith(NavPrefix, StringComparison.Ordinal) && target.Length > NavPrefix.Length
         || target.StartsWith(PagePrefix, StringComparison.Ordinal) && int.TryParse(target.AsSpan(PagePrefix.Length), out var n) && n >= 0
+        || target.StartsWith(TabPrefix, StringComparison.Ordinal) && target.Length > TabPrefix.Length
         || target.StartsWith(IdPrefix, StringComparison.Ordinal) && target.Length > IdPrefix.Length;
 }
 
@@ -42,106 +44,57 @@ public static class TourSteps
 
     public static readonly IReadOnlyList<TourStep> All =
     [
-        new("welcome", TourTargets.None, "home",
-            "خوش اومدی به شب‌پا", "Welcome to Shabpa",
-            "یه تور کوتاه (حدود یک دقیقه) می‌گیریم تا ببینی هر چیزی کجاست. هر لحظه با Esc می‌تونی ردش کنی؛ بعداً هم از «تنظیمات» دوباره پیداش می‌کنی.",
-            "A short tour (about a minute) to show you where everything is. Press Esc any time to skip it; you can find it again in Settings."),
+        new("welcome", "", "home", "به شب‌پا خوش اومدی!", "Welcome to Shabpa", "با چند قدم کوتاه، جای ابزارهای اصلی رو یاد بگیر. هر وقت خواستی با Esc خارج شو یا از تنظیمات دوباره شروع کن.", "Take a short tour of the main tools. Press Esc to leave at any time, or replay it in Settings."),
 
-        new("sidebar", TourTargets.Sidebar, "home",
-            "منوی کناری، همه‌ی بخش‌ها", "The side menu, every section",
-            "همه‌چیز از همین‌جا باز می‌شه. بخش‌ها گروه‌بندی شدن: سیستم و برق، بازی و شبکه، نگهداری و روزمره. با Ctrl و یه عدد هم می‌تونی سریع بپری.",
-            "Everything opens from here. Sections are grouped: system and power, gaming and network, maintenance and everyday. Ctrl plus a number jumps there fast."),
+        new("sidebar", "sidebar", "home", "منوی اصلی", "The main menu", "ابزارهای بازی، اینترنت، سیستم و کارهای روزمره به ترتیب موضوع دسته‌بندی شدن.", "Gaming, networking, system and everyday tools are grouped by purpose."),
 
-        new("home", TourTargets.PagePrefix + "0", "home",
-            "خانه، یک نگاه به همه‌چیز", "Home, everything at a glance",
-            "کارت اصلی خونه: کار زمان‌بندی‌شده‌ی بعدی و شمارش معکوسش. پایین‌تر مصرف زنده‌ی سخت‌افزار و اقدام‌های سریع رو می‌بینی. جغد شب‌پا، «بوفی»، هم گوشه‌ی پنجره‌ست: بهش بنویس «برو تنظیمات»، «تم هالووین»، «اورلی فقط موقع بازی»، «چه کارایی بلدی؟» و کلی چیز دیگه.",
-            "The main card of Home: the next scheduled task and its countdown. Below it: live hardware load and quick actions. Boofi the owl sits in the corner: type “open settings”, “theme halloween”, “overlay only in game”, “what can you do?” and much more."),
+        new("home", "page:0", "home", "خانه و بوفی", "Home and Boofi", "اینجا وضعیت سیستم، زمان‌بندی‌ها و دسترسی سریع به ابزارها رو می‌بینی. بوفی هم می‌تونه راهنماییت کنه.", "See system status, schedules and quick actions here. Boofi can help you find tools."),
 
-        new("system", TourTargets.NavPrefix + "system", "home",
-            "کنترل سیستم، خاموشی زمان‌بندی‌شده", "System control, scheduled shutdown",
-            "مهم‌ترین بخش شب‌پا اینه: بذاری سیستم خودش خاموش بشه، بخوابه یا ری‌استارت بشه.",
-            "The heart of Shabpa: let the PC shut down, sleep or restart by itself.",
-            ClickPage: "system", ClickFa: "روی «کنترل سیستم» کلیک کن", ClickEn: "Click “System control”"),
+        new("gaming", "nav:gaming", "home", "اورلی بازی", "Game overlay", "FPS، دما، مصرف سخت‌افزار و سنسورهای موجود رو موقع بازی ببین.", "See FPS, temperatures, hardware load and supported sensors while gaming.", ClickPage: "gaming", ClickFa: "روی نمایش بازی کلیک کن", ClickEn: "Click Game overlay"),
 
-        new("system-tabs", TourTargets.PagePrefix + "0", "system",
-            "تب‌های کنترل سیستم", "The System control tabs",
-            "دستور برق (همین حالا یا هر شب)، خاموشی شرطی (مثلاً وقتی دانلود تموم شد)، مصرف برق، خواب و بیداری، بیدارباش، حافظه، بهینه‌سازی بازی و تلگرام. هر کدوم یه ابزار جداست.",
-            "Power command (now or every night), conditional shutdown (say, when a download ends), energy, sleep and wake, wake alarms, memory, game tuning and Telegram. Each is its own tool."),
+        new("gaming-page", "page:0", "gaming", "تنظیمات اورلی", "Overlay settings", "انتخاب کن چه اطلاعاتی، با چه اندازه، رنگ و موقعیتی روی بازی دیده بشه.", "Choose the information, size, colour and placement of your overlay."),
 
-        new("system-power", TourTargets.PagePrefix + "1", "system",
-            "همین حالا یا هر شب سر ساعت", "Right now, or every night",
-            "اول کار رو انتخاب کن: خاموشی، خواب، قفل یا ری‌استارت. بعد زمانش: همین حالا، چند دقیقه‌ی دیگه یا هر شب سر ساعت. قبل از اجرا همیشه مهلت لغو داری.",
-            "Pick the job first: shutdown, sleep, lock or restart. Then when: right now, in a few minutes or every night. You always get a moment to cancel."),
+        new("playtime", "nav:playtime", "playtime", "زمان بازی", "Playtime", "زمان و خلاصه وضعیت هر جلسه بازی رو ببین؛ خروج موقت از بازی با Alt+Tab نباید جلسه جدید بسازه.", "Review playtime and each session’s summary. Alt+Tab does not end a running game session."),
 
-        new("system-tune", TourTargets.PagePrefix + "1", "system:tune",
-            "بهینه‌سازی بازی", "Game tuning",
-            "چند تنظیم شناخته‌شده‌ی ویندوز که به بازی کمک می‌کنن، توی سه تب. کنار هر کدوم یه «i» هست؛ ماوس رو ببر روش تا بفهمی چی کار می‌کنه. هر کدوم رو خودت روشن می‌کنی، مقدار قبلی‌ات ذخیره می‌شه و با خاموش‌کردن دقیقاً برمی‌گرده. «برگردوندن همه» همه رو یک‌جا برمی‌گردونه.",
-            "A few well-known Windows settings that help games, in three tabs. Each has an “i”: hover it to learn what it does. You switch each on yourself, your old value is kept and comes back exactly when you switch it off. “Put everything back” undoes all of them."),
-        new("comfort", TourTargets.PagePrefix + "0", "comfort",
-            "نور شب و استراحت", "Night light & rest",
-            "نور صفحه رو شب‌ها گرم و کم‌نور کن (رنگ گرم مثل نور شب خود ویندوزه)، هر چند وقت یه بار برای استراحت یادآوری بگیر و حالت شب‌خواب رو روشن کن. چشمات ممنونت می‌شن.",
-            "Make the screen warm (like Windows' own Night Light) and dim at night, get break reminders and switch on sleep mode. Your eyes will thank you."),
+        new("mic", "nav:mic", "mic", "میکروفون", "Microphone", "صدای اضافی محیط رو کمتر کن و سطح ورودی میکروفون رو بررسی کن.", "Reduce background noise and check your microphone level."),
 
-        new("gaming", TourTargets.NavPrefix + "gaming", "comfort",
-            "اورلی بازی", "Game overlay",
-            "اطلاعات زنده‌ی سیستم (فریم، دما، مصرف) روی خود بازی؛ هر طور که دوست داری.",
-            "Live system info (FPS, temperatures, load) drawn over your game, the way you like it.",
-            ClickPage: "gaming", ClickFa: "روی «اورلی بازی» کلیک کن", ClickEn: "Click “Game overlay”"),
+        new("rewards", "nav:rewards", "rewards", "مدال و مأموریت", "Medals & quests", "با استفاده از ابزارها مأموریت انجام بده و پاداش و مدال بگیر.", "Complete quests using Shabpa’s tools and earn rewards and medals."),
 
-        new("gaming-page", TourTargets.PagePrefix + "0", "gaming",
-            "ظاهر و جای اورلی", "Look and place of the overlay",
-            "این‌جا انتخاب می‌کنی چی نشون داده بشه، کجای صفحه بشینه و چه رنگی داشته باشه. اندازه (۲۵ تا ۲۰۰٪) و تیرگی پس‌زمینه (روی ۰٪ پس‌زمینه کلاً حذف می‌شه) یک‌درصد یک‌درصد جابه‌جا می‌شن. یه کلید میان‌بر هم برای روشن و خاموش کردنش داری.",
-            "Choose what it shows, where it sits and its colour. Size (25-200 %) and background opacity (at 0 % the plate disappears completely) move one percent at a time. There is also a hotkey to switch it on and off."),
+        new("ping-live", "tab:live", "ping:live", "وضعیت اینترنت", "Network status", "پینگ و مصرف لحظه‌ای اینترنت رو بررسی کن؛ تاریخچه مصرف هم در همین بخشه.", "See live ping and traffic, or switch to Usage history."),
 
-        new("playtime", TourTargets.PagePrefix + "1", "playtime",
-            "زمان بازی", "Playtime",
-            "هر نوبت بازی با مدت، دما و مصرفش ثبت می‌شه؛ این کارت‌ها جمع زمان، تعداد، پربازی‌ترین و اینترنت مصرفی رو نشون می‌دن. بالاشون هم امروز، هفته یا ماه رو انتخاب می‌کنی. همه‌چیز فقط روی همین کامپیوتر می‌مونه.",
-            "Every session is logged with its length, temperatures and load; these cards show total time, number of games, the most played and the internet used. Above them you pick today, week or month. It all stays on this PC."),
+        new("ping-diagnostics", "tab:diagnostics", "ping:diagnostics", "عیب‌یابی اتصال", "Connection diagnostics", "پایداری اتصال، نوسان پینگ و خطاهای شبکه رو بررسی کن.", "Investigate connection stability, ping fluctuations and network errors."),
 
-        new("dns", TourTargets.PagePrefix + "0", "dns",
-            "دی‌ان‌اس", "DNS",
-            "یه دی‌ان‌اس مناسب از لیست انتخاب کن، پینگش رو ببین و با یه کلیک روی کارت شبکه‌ت ثبتش کن. اگه فیلترشکن یا پروکسی همه‌ی درخواست‌های DNS رو خودش جواب بده، عددها با «~» و کم‌رنگ میان و هشدار می‌گیری که پینگ واقعی نیستن.",
-            "Pick a DNS from the list, check its ping and set it on your network card in one click. If a VPN or proxy answers every DNS question itself, the numbers show dimmed with "),
+        new("dns", "nav:dns", "dns", "دی‌ان‌اس", "DNS", "سرورهای DNS رو مقایسه کن و در صورت نیاز یکی رو انتخاب کن.", "Compare DNS servers and choose one if needed."),
 
-        new("download", TourTargets.PagePrefix + "0", "download",
-            "دانلود زمان‌بندی‌شده", "Scheduled downloads",
-            "یه لانچر (استیم، اپیک، رایوت...) رو سر ساعت باز می‌کنه و وقتی دانلودش تموم شد سیستم رو خاموش می‌کنه. لانچر یا برنامه‌ات توی فهرست نیست؟ «افزودن لانچر یا برنامه» رو بزن و فایل .exe رو نشون بده؛ هر برنامه‌ای می‌شه و می‌تونی بهش یاد بدی کجا کلیک کنه.",
-            "Opens a launcher (Steam, Epic, Riot...) at a set time and shuts the PC down when its download ends. Your launcher or program is not listed? Press “Add a launcher or program” and point at its .exe; any program works and you can teach it where to click."),
-        new("health", TourTargets.PagePrefix + "0", "health",
-            "سلامت و امنیت", "Health & security",
-            "سلامت سیستم، امنیت و استارتاپ، به‌روزرسانی برنامه‌ها، درایورها و گزارش برای پشتیبانی؛ همه به زبان ساده. روی هر خطا بزنی می‌بینی ویندوز دقیقاً چی نوشته؛ خطاهایی که بعد از ری‌استارت تکرار نشدن کنار گذاشته می‌شن. چیزی رو بی‌خبر تغییر نمی‌ده.",
-            "System health, security and startup, app updates, drivers and a report for support, in plain words. Click any error to see exactly what Windows wrote; errors that did not come back after a restart are set aside. It never changes anything behind your back."),
+        new("download", "nav:download", "download", "دانلود زمان‌بندی‌شده", "Scheduled download", "زمان اجرای لانچرها مثل استیم رو تعیین کن و مراحل دانلود رو آموزش بده یا امتحان کن.", "Schedule launchers such as Steam, teach download actions or test the learned routine."),
 
-        new("mic", TourTargets.PagePrefix + "0", "mic",
-            "میکروفون", "Microphone",
-            "نویزگیر زنده: صدای میکروفون رو همین الان تمیز می‌کنه (خش‌خش، فن، کیبورد) و چیزی ذخیره نمی‌شه. کنارش سطح صدا، قطع و وصل و تست نویز هست.",
-            "The live noise suppressor cleans your microphone right now (hiss, fans, keyboard) and nothing is stored. Next to it: level, mute and a noise test."),
+        new("system-power", "tab:power", "system:power", "خاموشی و زمان‌بندی", "Shutdown and schedules", "خاموشی، خواب یا راه‌اندازی مجدد رو زمان‌بندی کن؛ یا شرطی مثل پایان دانلود بذار.", "Schedule shutdown, sleep or restart, or use a condition such as the end of a download."),
 
-        new("weather", TourTargets.PagePrefix + "0", "weather",
-            "آب و هوا", "Weather",
-            "اسم شهرت رو بنویس و هوای الان و روزهای آینده رو با یه صحنه‌ی زنده ببین.",
-            "Type your city and see the weather now and for the coming days, with a live scene."),
+        new("system-optimize", "tab:optimize", "system:optimize", "بهینه‌سازی سیستم", "System optimisation", "مدیریت حافظه و تنظیمات بازی اینجاست. تنظیمات مربوط به خواب، مصرف برق و تلگرام هم در کنترل سیستم هستن.", "Memory and game tuning live here. Sleep, energy and Telegram have their own system tabs."),
 
-        new("theme", TourTargets.Theme, "weather",
-            "تیره یا روشن", "Dark or light",
-            "با این دکمه ظاهر برنامه همین الان عوض می‌شه، بدون ری‌استارت. زبان رو هم از دکمه‌ی پایین منو می‌تونی عوض کنی.",
-            "This button switches the look right now, no restart. The language button under the menu changes the language."),
+        new("profiles", "tab:profiles", "profiles:profiles", "پروفایل و خودکارسازی", "Profiles & automation", "پروفایل تنظیمات بساز؛ کارهای خودکار و سابقه اجرا هم در همین بخش قرار دارن.", "Create profiles, automate tasks and inspect run history in this section."),
 
-        new("settings", TourTargets.NavPrefix + "settings", "weather",
-            "تنظیمات", "Settings",
-            "زبان، تم، انیمیشن‌ها، شروع با ویندوز و خیلی چیزهای دیگه. این تور هم همین‌جا دوباره در دسترسه.",
-            "Language, theme, animations, starting with Windows and much more. This tour is here too, whenever you want it again.",
-            ClickPage: "settings", ClickFa: "روی «تنظیمات» کلیک کن", ClickEn: "Click “Settings”"),
+        new("health", "tab:overview", "health:overview", "سلامت سیستم", "System health", "وضعیت سیستم، امنیت، برنامه‌ها، درایورها و گزارش‌ها رو بررسی کن.", "Review system health, security, apps, drivers and reports."),
 
-        new("replay", TourTargets.IdPrefix + ReplayId, "settings",
-            "دیدن دوباره‌ی تور", "See the tour again",
-            "اگه یه جایی رو فراموش کردی، این دکمه تور رو از اول نشونت می‌ده.",
-            "If you forget something, this button plays the tour again from the start."),
+        new("health-diagnostics", "tab:diagnostics", "health:diagnostics:game", "عیب‌یاب و حالت امن", "Diagnostics & safe recovery", "برای مشکل بازی یا برنامه از عیب‌یاب استفاده کن؛ حالت امن در همین زیرمجموعه است.", "Investigate game and app issues. Safe recovery is in the same diagnostics section."),
 
-        new("support", TourTargets.PagePrefix + "0", "support",
-            "پشتیبانی، و تمام!", "Support, and that is it!",
-            "مشکل یا پیشنهادی داشتی همین‌جا بنویس و جوابش رو ببین. تورمون تموم شد؛ برو سراغ اولین زمان‌بندیت. شب‌ات به‌خیر.",
-            "Got a problem or an idea? Write it here and read the reply. That was the tour: go set up your first schedule. Good night."),
+        new("files-activity", "tab:activity", "files:activity", "پایش دیسک", "Disk activity", "خواندن و نوشتن لحظه‌ای و اطلاعات سلامت دیسک‌های پشتیبانی‌شده رو ببین.", "See live disk reads and writes and available health information for supported drives."),
+
+        new("files-backup", "tab:backup", "files:backup", "پشتیبان‌گیری", "Backup", "از فایل‌ها نسخه پشتیبان فشرده بگیر. فضای دیسک، پاک‌سازی و فایل‌های تکراری هم در همین بخش هستن.", "Create compressed backups. Disk space, clean-up and duplicate files are nearby."),
+
+        new("comfort", "nav:comfort", "comfort", "نور شب و استراحت", "Night light & rest", "نور صفحه رو در شب تنظیم کن و یادآوری استراحت داشته باش.", "Adjust the screen for nighttime use and set break reminders."),
+
+        new("rgb", "nav:rgb", "rgb", "نورپردازی", "Lighting", "رنگ و جلوه تجهیزات RGB پشتیبانی‌شده رو انتخاب کن.", "Choose colours and effects for supported RGB devices."),
+
+        new("tasks", "tab:focus", "tasks:focus", "کار و تمرکز", "Tasks & focus", "برای تمرکز زمان بگیر و یادآورها و فعالیت هفتگی رو از تب‌های کناری ببین.", "Use focus sessions, reminders and weekly activity from the neighbouring tabs."),
+
+        new("weather", "nav:weather", "weather", "آب‌وهوا", "Weather", "شهرت رو انتخاب کن تا وضعیت و پیش‌بینی روزهای آینده رو ببینی.", "Choose your city to see current weather and upcoming forecasts."),
+
+        new("support", "nav:support", "support", "پشتیبانی", "Support", "اگر مشکلی یا پیشنهادی داری از اینجا با پشتیبانی در ارتباط باش.", "Contact support if you have a problem or an idea."),
+
+        new("update", "nav:update", "update", "به‌روزرسانی‌ها", "Updates", "نسخه جدید رو بررسی کن و پیشرفت دانلود رو ببین.", "Check for new versions and see download progress."),
+
+        new("replay", "id:tour.replay", "settings", "تنظیمات و پایان تور", "Settings and replay", "زبان، تم و قابلیت‌ها رو از تنظیمات تغییر بده. هر وقت خواستی با همین دکمه دوباره تور رو ببین.", "Change the language, theme and features in Settings. Replay this tour from this button whenever you like."),
     ];
 
     /// <summary>The step wants a page that is not the open one. A step may name a tab too («system:tune»); the window's active key is the page
@@ -152,6 +105,13 @@ public static class TourSteps
 
     /// <summary>The step points at a tab inside a page.</summary>
     public static bool WantsTab(TourStep step) => step.Page.Contains(':');
+
+    /// <summary>Never navigate to or spotlight a feature the user disabled (or its click step).</summary>
+    public static IReadOnlyList<TourStep> Available(Func<string, bool> isAvailable) =>
+        All.Where(s => (s.Page.Length == 0 || isAvailable(s.Page.Split(':')[0]))
+            && (!s.NeedsClick || isAvailable(s.ClickPage))
+            && (!s.Target.StartsWith(TourTargets.NavPrefix, StringComparison.Ordinal)
+                || isAvailable(s.Target[TourTargets.NavPrefix.Length..]))).ToArray();
 
     /// <summary>The page keys of MainWindow the steps may open or ask to be clicked.</summary>
     public static IEnumerable<string> PagesUsed => All.SelectMany(s => new[] { s.Page, s.ClickPage }).Where(p => p.Length > 0).Distinct();

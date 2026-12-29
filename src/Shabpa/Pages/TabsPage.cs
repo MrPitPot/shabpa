@@ -153,6 +153,10 @@ public abstract class TabsPage : PageBase
         }
     }
 
+    /// <summary>The actual named tab button, independent of its position in the strip.</summary>
+    internal FrameworkElement? TourTab(string key) =>
+        _entries.TryGetValue(key, out var entry) ? entry.tab : null;
+
     internal string? SelectedKey => _entries.FirstOrDefault(e => e.Value.tab.IsChecked == true).Key;
 
     /// <summary>Test aid (<see cref="TabsProbe"/>): where the thumb is drawn and where the chosen tab sits, both in the strip's left-to-right space.</summary>

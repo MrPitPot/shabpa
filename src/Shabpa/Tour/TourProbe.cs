@@ -26,6 +26,7 @@ internal static class TourProbe
             var tag = L.En ? "en" : "fa";
             sb.AppendLine($"lang={tag} theme={Ui.Theme.Key} window={window.ActualWidth:0}x{window.ActualHeight:0}");
 
+            window.HideTourOfferNow();
             window.StartTour();
             await Task.Delay(700);
             var tour = window.ActiveTour ?? throw new InvalidOperationException("the tour did not start");
@@ -43,7 +44,8 @@ internal static class TourProbe
                 var inside = area.Contains(bubble);
                 var overlap = hole is { } h && h.Width > 2 && Rect.Intersect(h, bubble) is { IsEmpty: false } o ? o.Width * o.Height : 0;
                 var shown = step.Target.Length == 0 || hole is { Width: > 2 };
-                if (!inside || !shown) problems++;
+                var correctPage = step.Page.Length == 0 || window.ActiveTourPage == step.Page.Split(':')[0];
+                if (!inside || !shown || !correctPage) problems++;
                 sb.AppendLine($"{i + 1:00} {step.Id,-12} target={step.Target,-16} page={window.ActiveTourPage,-9} hole={Fmt(hole)} bubble={Fmt(bubble)} insideWindow={inside} overlapPx2={overlap:0}{(shown ? "" : " TARGET-NOT-LIT")}");
                 save(window.CaptureRoot, Path.Combine(folder, $"tour-{tag}-{i + 1:00}-{step.Id}.png"));
                 if (step.NeedsClick)
@@ -53,10 +55,11 @@ internal static class TourProbe
                     sb.AppendLine($"   click on {step.ClickPage}: moved on by itself = {session.Current.Id != step.Id}");
                     if (session.Current.Id == step.Id) { problems++; session.Next(); }
                 }
-                else if (i < session.Steps.Count - 1) session.Next();
+                else session.Next();
             }
 
             // keys: Back, Next and Esc through the window's key tunnel
+            if (!session.Ended || session.Outcome != TourEnd.Done) problems++;
             var s2 = session;
             if (!s2.Ended)
             {
@@ -105,7 +108,7 @@ internal static class TourProbe
             window.StartTour();
             await Task.Delay(1200);
             var racer = window.ActiveTour!.Session;
-            while (racer.Current.Id != "dns") { racer.Next(); await Task.Delay(30); }
+            while (!racer.Ended && !racer.IsLast && racer.Current.Id != "dns") { racer.Next(); await Task.Delay(30); }
             Press(window, Key.Escape);                 // the page "dns" is only just opening
             await Task.Delay(2500);
             sb.AppendLine($"skip while dns is opening: page={window.ActiveTourPage} (home expected) showing home={window.HomeIsShowing}");

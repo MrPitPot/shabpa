@@ -458,8 +458,9 @@ public sealed class TourOverlay : Grid
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
         var target = TargetRect(out var missing);
-        if (missing && !force) return; // keep where we are until the target shows up
-        if (missing && _lastHole is null) target = null;
+        // The preceding spotlight must not remain over an unrelated control.
+        // Follow() keeps searching and moves the centered card once the new target is ready.
+        if (missing) target = null;
         var area = new Rect(0, 0, ActualWidth, ActualHeight);
 
         // hole

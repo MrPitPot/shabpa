@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Shabpa.Core;
 using Shabpa.Kit;
+using Shabpa.Pages;
 using Shabpa.Tour;
 
 namespace Shabpa;
@@ -76,9 +77,10 @@ public partial class MainWindow : ITourHost
         if (_tour is not null) return;
         HideTourOffer();
         _tourScrolled.Clear();
+        _lastTourTarget = null;
         _idCache = null;
         if (!Shown) { Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
-        var session = new TourSession(TourSteps.All);
+        var session = new TourSession(TourSteps.Available(key => _pages.ContainsKey(key) && !Hub.I.TabOff(key)));
         _tour = new TourOverlay(this, session, how =>
         {
             _tour = null;
@@ -165,6 +167,8 @@ public partial class MainWindow : ITourHost
 
     FrameworkElement? ITourHost.Resolve(string target)
     {
+        // Back navigation must scroll to the step again, including a tab already visited.
+        if (_lastTourTarget != target) { _tourScrolled.Clear(); _lastTourTarget = target; }
         if (target == TourTargets.Theme) return ThemeButton;
         if (target == TourTargets.Language) return LangChip;
         if (target == TourTargets.Sidebar)
@@ -179,6 +183,14 @@ public partial class MainWindow : ITourHost
             if (!_pages.TryGetValue(target[TourTargets.NavPrefix.Length..], out var entry)) return null;
             if (entry.nav.IsLoaded && _tourScrolled.Add(target)) entry.nav.BringIntoView(); // once per tour: not on every look
             return entry.nav;
+        }
+        // A preceding asynchronous page transition may still have the old page in the host.
+        if (!ReferenceEquals(Host.Content, _current)) return null;
+        if (target.StartsWith(TourTargets.TabPrefix, StringComparison.Ordinal))
+        {
+            var tab = (Host.Content as TabsPage)?.TourTab(target[TourTargets.TabPrefix.Length..]);
+            if (tab is { IsLoaded: true } && _tourScrolled.Add(target)) tab.BringIntoView();
+            return tab;
         }
         if (target.StartsWith(TourTargets.PagePrefix, StringComparison.Ordinal) && int.TryParse(target.AsSpan(TourTargets.PagePrefix.Length), out var n))
             return Host.Content is not null ? PageBlocks().ElementAtOrDefault(n) : null;
@@ -196,6 +208,7 @@ public partial class MainWindow : ITourHost
         return null;
     }
 
+    private string? _lastTourTarget;
     private readonly HashSet<string> _tourScrolled = [];
     private (string id, DependencyObject page, FrameworkElement element)? _idCache;
 
