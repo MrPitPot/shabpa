@@ -1,10 +1,16 @@
 {
   "schema": 1,
-  "version": "3.20.29",
+  "version": "3.20.42",
   "minAppVersion": "0.0.0",
-  "published": "2026-12-29T08:43:28Z",
-  "sha256": "eeac29aa021ecfdc0f6ef2d859ecc6b3811fd9d86628af4e92979a099c5d7ccf",
-  "size": 40599552,
-  "urls": ["https://github.com/MrPitPot/shabpa/releases/download/v3.20.29/ShabpaSetup.exe"],
-  "notes": { "fa": "## \u062a\u063a\u06cc\u06cc\u0631\u0627\u062a \u0627\u06cc\u0646 \u0646\u0633\u062e\u0647\n\n- \u0628\u0627\u0632\u0637\u0631\u0627\u062d\u06cc \u062a\u0648\u0631 \u0622\u0645\u0648\u0632\u0634\u06cc \u0628\u0627 \u062a\u0631\u062a\u06cc\u0628 \u062c\u062f\u06cc\u062f \u0645\u0646\u0648\u0647\u0627 \u0648 \u0633\u0631\u0628\u0631\u06af\u200c\u0647\u0627\n- \u0627\u0641\u0632\u0648\u062f\u0646 \u0631\u0627\u0647\u0646\u0645\u0627\u06cc \u0639\u06cc\u0628\u200c\u06cc\u0627\u0628\u06cc \u0627\u062a\u0635\u0627\u0644\u060c \u067e\u0627\u06cc\u0634 \u062f\u06cc\u0633\u06a9\u060c \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u200c\u06af\u06cc\u0631\u06cc \u0648 \u0642\u0627\u0628\u0644\u06cc\u062a\u200c\u0647\u0627\u06cc \u062c\u062f\u06cc\u062f \u0628\u0647 \u062a\u0648\u0631\n- \u0631\u0641\u0639 \u0645\u0634\u06a9\u0644 \u0646\u0645\u0627\u06cc\u0634 \u0645\u0631\u0627\u062d\u0644 \u0645\u0631\u0628\u0648\u0637 \u0628\u0647 \u0642\u0627\u0628\u0644\u06cc\u062a\u200c\u0647\u0627\u06cc \u063a\u06cc\u0631\u0641\u0639\u0627\u0644 \u0648 \u0646\u0634\u0627\u0646\u0647\u200c\u06af\u0630\u0627\u0631\u06cc \u06a9\u0646\u062a\u0631\u0644\u200c\u0647\u0627\u06cc \u062c\u0627\u0628\u0647\u200c\u062c\u0627\u0634\u062f\u0647\n- \u0628\u0647\u0628\u0648\u062f \u0639\u0645\u0644\u06a9\u0631\u062f \u062f\u06a9\u0645\u0647\u200c\u0647\u0627\u06cc \u0639\u0642\u0628 \u0648 \u062c\u0644\u0648 \u0648 \u0646\u0645\u0627\u06cc\u0634 \u062a\u0648\u0631 \u0647\u0646\u06af\u0627\u0645 \u062c\u0627\u0628\u0647\u200c\u062c\u0627\u06cc\u06cc \u0628\u06cc\u0646 \u0635\u0641\u062d\u0627\u062a", "en": "## Changes in this version\n\n- Redesigned the guided tour to follow the new menu and tab layout\n- Added guidance for connection diagnostics, disk activity, backups and newer tools\n- Fixed tour steps for disabled features and moved controls\n- Improved spotlight placement and back/next navigation during page transitions" }
+  "published": "1405-10-08T19:03:33Z",
+  "sha256": "3266eb42b4f30b5c1a570cb87a08838fc14b7b4c8a58fdc95a35f4b646d914d8",
+  "size": 38258176,
+  "urls": [
+    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.42/ShabpaSetup.exe",
+    "https://shabpa-dl.s3.ir-central1.arvanstorage.ir/update/ShabpaSetup-3.20.42.exe"
+  ],
+  "notes": {
+    "fa": "## تغییرات این نسخه\n\n- افزودن دانلود جداگانه تم‌های متحرک با نمایش حجم و درصد پیشرفت\n- افزودن پشتیبانی از به‌روزرسانی دلتا با بررسی صحت فایل‌ها و بازگشت به نصاب کامل\n- افزودن تم طوفان گرمسیری و بازطراحی تم‌های متحرک منتخب\n- افزودن پاپ‌آپ پوتیو وی‌پی‌ان هنگام استفاده از شب‌پا\n- بهبود پیش‌نمایش متحرک و گزینه نمایش ثابت تم‌ها\n- بهبود افکت رنگین‌کمانی نورپردازی و شناسایی اطلاعات فن‌ها\n- بهبود چیدمان نور شب و بازخورد فشردن دکمه‌ها\n- بهبود نمایش پیشرفت واقعی نصب\n- ارتقای عملکرد و کاهش حجم فایل نصبی\n- رفع مشکل باقی ماندن تم میدان نبرد در گالری تم‌های خریداری‌شده",
+    "en": "## What's changed\n\n- Added on-demand animated theme downloads with size and progress.\n- Added differential-update support with integrity verification and full-installer fallback.\n- Added the Tropical Storm theme and redesigned selected animated themes.\n- Added the Potio VPN promotion during active use of Shabpa.\n- Improved live theme previews and the still-image option.\n- Improved rainbow lighting and fan-header detection.\n- Improved Night Light layout and button press feedback.\n- Improved measured installer progress.\n- Reduced installer size and improved performance.\n- Removed Warzone from all available and owned-theme galleries."
+  }
 }
