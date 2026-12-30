@@ -227,6 +227,7 @@ public sealed partial class ThemeScene
                 SetLeft(holder, ox + px * s - ew * s / 2);
                 SetTop(holder, oy + py * s - eh * s / 2);
                 Children.Add(holder);
+                _spriteVisuals.Add(holder);
                 var anim = _animateArt;
 
                 if (move.ValueKind == JsonValueKind.Object)

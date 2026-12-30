@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,29 +14,42 @@ namespace Shabpa.Pages;
 /// Every picture is flattened once into one frozen bitmap and kept, so a screen with many tiles is one cheap image per tile.</summary>
 internal static class BoofiArt
 {
-    private static readonly ConcurrentDictionary<(string, int), BitmapImage> Layer = new();
-    private static readonly ConcurrentDictionary<string, ImageSource> Flat = new();
+    private static readonly object ArtGate = new();
+    private static readonly ResourceBudget<(string, int), BitmapImage> Layer = new();
+    private static readonly ResourceBudget<(string Key, double Dpi), BitmapSource> Flat = new();
 
     /// <summary>Lets go of the decoded pictures of the shop and the wardrobe (tens of megabytes) when the person leaves those pages; whatever is still on screen keeps its own copy.</summary>
     internal static void Trim()
     {
-        Layer.Clear();
-        Flat.Clear();
+        lock (ArtGate)
+        {
+            Layer.Trim(0);
+            Flat.Trim(0);
+        }
     }
 
     internal static BitmapImage? Load(string file, int width)
     {
-        if (Layer.TryGetValue((file, width), out var hit)) return hit;
+        var low = Hub.I?.Settings.LowMemory == true;
+        width = ArtworkBudget.BoofiDecode(width, low);
+        var limit = ArtworkBudget.BoofiLayerCache(low);
+        lock (ArtGate)
+        {
+            Layer.Trim(limit);
+            if (Layer.TryGet((file, width), out var hit)) return hit;
+        }
         try
         {
             var img = new BitmapImage();
             img.BeginInit();
-            img.UriSource = new Uri($"pack://application:,,,/Assets/boofi/{file}", UriKind.Absolute);
+            using var stream = Application.GetResourceStream(new Uri($"pack://application:,,,/Assets/boofi/{file}", UriKind.Absolute))!.Stream;
+            img.StreamSource = stream;
             img.DecodePixelWidth = width;
             img.CacheOption = BitmapCacheOption.OnLoad;
             img.EndInit();
             img.Freeze();
-            return Layer[(file, width)] = img;
+            lock (ArtGate) Layer.Put((file, width), img, ArtworkBudget.DecodedBytes(img.PixelWidth, img.PixelHeight, img.Format.BitsPerPixel), limit);
+            return img;
         }
         catch { return null; } // no application resources (tests, design time): the picture is simply left out
     }
@@ -60,11 +72,16 @@ internal static class BoofiArt
         var image = new Image { Width = w, Height = h, Stretch = Stretch.Fill, FlowDirection = FlowDirection.LeftToRight, IsHitTestVisible = false, SnapsToDevicePixels = true };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         var layers = BoofiCatalog.Layers(worn);
-        var key = $"{string.Join(',', layers)}|{focus.X}|{focus.Y}|{focus.W}|{w}|{h}";
-        if (!Flat.TryGetValue(key, out var source))
+        var low = Hub.I?.Settings.LowMemory == true;
+        var dpi = ArtworkBudget.BoofiDpi(Dpi(), low);
+        var key = ($"{string.Join(',', layers)}|{focus.X}|{focus.Y}|{focus.W}|{w}|{h}|{low}", dpi);
+        BitmapSource? source;
+        lock (ArtGate) { Flat.Trim(ArtworkBudget.BoofiCompositeCache(low)); Flat.TryGet(key, out source); }
+        if (source is null)
         {
-            source = Render(layers, focus, w, h);
-            if (source is not null) Flat[key] = source;
+            source = Render(layers, focus, w, h, dpi);
+            if (source is not null)
+                lock (ArtGate) Flat.Put(key, source, ArtworkBudget.DecodedBytes(source.PixelWidth, source.PixelHeight, source.Format.BitsPerPixel), ArtworkBudget.BoofiCompositeCache(low));
         }
         image.Source = source;
         return image;
@@ -72,13 +89,12 @@ internal static class BoofiArt
 
     public static Image Make(IReadOnlyDictionary<string, string> worn, (double X, double Y, double W) focus, double size) => Make(worn, focus, size, size);
 
-    private static ImageSource? Render(List<string> layers, (double X, double Y, double W) focus, double w, double h)
+    private static BitmapSource? Render(List<string> layers, (double X, double Y, double W) focus, double w, double h, double dpi)
     {
         try
         {
             var s = w / focus.W;                  // device-independent pixels per frame unit
             var side = 240 * s;
-            var dpi = Dpi();
             var want = side * dpi;
             var decode = Bucket(want);
             var visual = new DrawingVisual();
@@ -213,7 +229,26 @@ internal static class BoofiArt
         return t;
     }
 
-    public static void Cache(UIElement e) => e.CacheMode = new BitmapCache(Dpi());
+    public static void Cache(FrameworkElement e)
+    {
+        // Keep the same DPI and cache while the tile can be drawn. A cached visual in an
+        // inactive gallery must not retain an extra native rendering surface.
+        BitmapCache? owned = null;
+        void Drop()
+        {
+            if (owned is not null && ReferenceEquals(e.CacheMode, owned)) e.CacheMode = null;
+            owned = null;
+        }
+        void Update()
+        {
+            if (!e.IsLoaded || !e.IsVisible) { Drop(); return; }
+            if (e.CacheMode is null) e.CacheMode = owned = new BitmapCache(Dpi());
+        }
+        e.Loaded += (_, _) => Update();
+        e.IsVisibleChanged += (_, _) => Update();
+        e.Unloaded += (_, _) => Drop();
+        Update();
+    }
 
     public static string DefaultLabel(string slot) => slot switch
     {
@@ -235,14 +270,16 @@ internal sealed class BoofiStoreView : StackPanel
     private readonly Popup _popup = new() { StaysOpen = false, AllowsTransparency = true, Placement = PlacementMode.Bottom, PopupAnimation = PopupAnimation.Fade };
     private readonly StackPanel _popupBody = new();
     private Border? _filterButton;
+    private DropdownBox? _sortDropdown;
     private string _sig = "";
 
     /// <summary>Raised when a tile's «preview» is pressed; the page switches to My Boofi with that part tried on.</summary>
     public event Action<BoofiPart>? PreviewRequested;
 
-    public BoofiStoreView(Hub hub)
+    public BoofiStoreView(Hub hub, BoofiShopState? state = null)
     {
         _hub = hub;
+        if (state is not null) { _slot = state.Slot; _rarity = state.Rarity; _status = state.Status; _sort = state.Sort; }
         _popup.Child = new Border
         {
             Child = _popupBody, Width = 360, Padding = new Thickness(16), Margin = new Thickness(8), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1.5),
@@ -252,6 +289,12 @@ internal sealed class BoofiStoreView : StackPanel
         Children.Add(_body);
         Refresh(true);
     }
+
+    internal BoofiShopState Snapshot() => new(_slot, _rarity, _status, _sort);
+    private readonly VisualOperationGate _operation = new();
+    internal bool PopupOpen => _popup.IsOpen;
+    internal bool Busy => PopupOpen || _sortDropdown?.PopupOpen == true || _operation.Busy;
+    internal void CloseVisuals() { _popup.IsOpen = false; _popup.PlacementTarget = null; _popup.Child = null; }
 
     private IEnumerable<BoofiPart> Filtered(RewardsEngine e, string slot, string rarity, string status) =>
         BoofiCatalog.All.Where(p => (slot == "" || p.Slot == slot) && (rarity == "" || p.Rarity == rarity)).Where(p => status switch
@@ -308,7 +351,7 @@ internal sealed class BoofiStoreView : StackPanel
         _bar.Children.Add(counter);
 
         var sortOptions = new[] { ("rarity", L.T("دسته‌بندی کمیابی", "By rarity")), ("cheap", L.T("ارزان‌ترین", "Cheapest first")), ("pricey", L.T("گران‌ترین", "Priciest first")) };
-        var sort = new DropdownBox(sortOptions, _sort, 170) { Height = 32, Margin = new Thickness(0, 0, 8, 6) };
+        var sort = _sortDropdown = new DropdownBox(sortOptions, _sort, 170) { Height = 32, Margin = new Thickness(0, 0, 8, 6) };
         sort.Picked += v => Set(() => _sort = v);
         _bar.Children.Add(sort);
 
@@ -558,6 +601,7 @@ internal sealed class BoofiStoreView : StackPanel
 
     private void Buy(BoofiPart p, RewardsEngine engine)
     {
+        using var action = _operation.Enter();
         if (p.Price >= 300 && !ConfirmWindow.Ask(L.T($"«{p.Name}» رو بخری؟", $"Buy “{p.Name}”?"),
                 L.T($"{Fa.N(p.Price)} پَر از موجودیت کم می‌شه. سطحت پایین نمی‌آد.", $"{p.Price} feathers will be taken from your balance. Your level does not go down."), L.T("بخر", "Buy"), null, false, null)) return;
         switch (engine.Buy(p.Id))
@@ -588,9 +632,14 @@ internal sealed class BoofiWardrobeView : Grid
     private Dictionary<string, string> _shown = [];
     private bool _firstDraw = true;
 
-    public BoofiWardrobeView(Hub hub)
+    public BoofiWardrobeView(Hub hub, BoofiWardrobeState? state = null)
     {
         _hub = hub;
+        if (state is not null)
+        {
+            _slot = state.Slot;
+            _try = state.PreviewId is { } id ? BoofiCatalog.Find(id) : null;
+        }
         _stage.SetResourceReference(Border.BorderBrushProperty, "Line");
         _stage.SetResourceReference(Border.BackgroundProperty, "Panel2");
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -605,6 +654,8 @@ internal sealed class BoofiWardrobeView : Grid
         SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width >= NarrowBelow);
         Refresh(true);
     }
+
+    internal BoofiWardrobeState Snapshot() => new(_slot, _try?.Id);
 
     /// <summary>Below this width (a window that is not full screen) Boofi sits above the parts instead of beside them.</summary>
     private const double NarrowBelow = 780;

@@ -40,3 +40,7 @@ Shabpa's own code is under the MIT license (see `LICENSE`). It ships with these 
 | [MT_Media, Overgrown jungle house with fireflies](https://pixabay.com/videos/tropical-forest-jungle-house-251615/) | Adapted fictional in-app Fireflies motion backdrop | [Pixabay Content License](https://pixabay.com/service/license-summary/), not standalone stock distribution |
 
 WinDivert is loaded dynamically and is not modified; you may replace `WinDivert.dll` / `WinDivert64.sys` with your own build of the same version.
+
+## 7-Zip LZMA SDK
+
+The optional lossless installer compression and decoder use parts of Igor Pavlov's 7-Zip LZMA SDK 26.06, distributed in the public domain. Source: https://www.7-zip.org/sdk.html. Local integration is in `src/Setup/LzmaSdk`.

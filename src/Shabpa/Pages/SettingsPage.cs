@@ -129,6 +129,21 @@ public sealed class SettingsPage : PageBase
         });
         SectionArtwork.Card(look, lookBody, "settings", "HueB");
         Put(look, 0, 0);
+        if (PrivateQa.Enabled && !Hub.Demo && !Hub.Store.ReadOnly)
+        {
+            var (portable, portableBody) = Card(L.T("پشتیبان ابری آزمایشی", "Private cloud backup QA"));
+            var button = new Button { Content = L.T("باز کردن پشتیبان ابری بوفی", "Open Boofi cloud backup"), Padding = new Thickness(8) };
+            button.Click += (_, _) =>
+            {
+                var background = Hub.PortableBackground;
+                if (background is not null && !background.TryPause())
+                { MessageBox.Show(L.T("پشتیبان در حال اجراست؛ چند لحظه دیگر امتحان کن.", "Backup is running; try again shortly.")); return; }
+                try { new PortableAccountWindow(Hub) { Owner = Window.GetWindow(this) }.ShowDialog(); }
+                finally { background?.Resume(); }
+            };
+            portableBody.Children.Add(button);
+            Put(portable, 0, 1);
+        }
 
         // ---- behaviour --------------------------------------------------------------------------------
         var (behaviour, behaviourBody) = Card(L.T("رفتار برنامه", "Behaviour"));
@@ -236,22 +251,15 @@ public sealed class SettingsPage : PageBase
         backupBody.Children.Add(BackupHint);
         Put(backup, 1, 3);
 
-        // ---- tabs on and off --------------------------------------------------------------------------
-        var (tabsCard, tabsBody) = Card(L.T("بخش‌های برنامه", "Parts of the app"),
-            L.T("هر بخشی رو که نمی‌خوای خاموش کن: از لیست کنار می‌ره و کارهایی که پشت صحنه می‌کرد (مثل نورپردازی، اورلی، محدودیت سرعت، یادآورها) متوقف می‌شه. هر وقت خواستی دوباره روشنش کن؛ چیزی پاک نمی‌شه.",
-                "Switch off any part you do not want: it leaves the list and what it did in the background (lighting, the overlay, speed limits, reminders) stops. Switch it on whenever you like; nothing is deleted."));
-        var tabRows = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var firstTab = true;
-        foreach (var (key, fa, en) in OptionalTabs.All)
-        {
-            var tabKey = key;
-            var toggle = new Switch { IsChecked = !Hub.TabOff(key) };
-            toggle.Click += (_, _) => Hub.SetTab(tabKey, toggle.IsChecked == true);
-            tabRows.Children.Add(SwitchRow(toggle, L.T(fa, en), null, firstTab));
-            firstTab = false;
-        }
-        tabsBody.Children.Add(tabRows);
-        Put(tabsCard, 1, 4);
+        // Feature catalog: no unrelated flat switch dump; discovery uses the same descriptors as navigation.
+        var (tabsCard,tabsBody)=Card(L.T("امکانات بیشتر","More features"),
+            L.T("انتخاب کن کدام بخش‌ها نمایش داده شوند. همه همراه برنامه نصب شده‌اند و داده‌ای پاک نمی‌شود؛ جزئیات رفتار پس‌زمینه و زمان‌بندی‌ها در مدیریت امکانات آمده است.",
+                "Choose which sections appear. All modules are bundled and data is preserved; see Manage features for background and schedule behavior."));
+        var catalogButton=new Button{Style=St("Btn"),Content=L.T("مدیریت امکانات","Manage features"),Margin=new Thickness(0,12,0,0),HorizontalAlignment=HorizontalAlignment.Left};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(catalogButton,"features.manage");
+        catalogButton.Click+=(_,_) => (Window.GetWindow(this) as MainWindow)?.OpenFeatureGuide(modules:true);
+        tabsBody.Children.Add(catalogButton);
+        Put(tabsCard,1,4);
 
         // ---- problem report ---------------------------------------------------------------------------
         var (report, reportBody) = Card(L.T("گزارش برای رفع مشکل", "Report for fixing a problem"),
@@ -265,6 +273,7 @@ public sealed class SettingsPage : PageBase
 
         // ---- rating -----------------------------------------------------------------------------------
         Put(new RatingCard(), 1, 5);
+        if (Hub.Metrics.Allowed) Put(new InstallMetricsCard(Hub.Metrics), 1, 5);
 
         // ---- recent notices ---------------------------------------------------------------------------
         var (notices, noticesBody) = Card(L.T("اعلان‌های اخیر", "Recent notices"), L.T("فقط توی حافظه نگه داشته می‌شن و با بستن برنامه پاک می‌شن.", "Kept in memory only and gone when the app closes."));
@@ -273,8 +282,8 @@ public sealed class SettingsPage : PageBase
 
         // ---- about ------------------------------------------------------------------------------------
         var (about, aboutBody) = Card(L.T("شب‌پا", "Shabpa"),
-            L.T("ساخته‌ی Mr.PitPot. داده‌هات روی همین سیستم می‌مونن. فقط چیزهایی که خودت روشن می‌کنی به اینترنت وصل می‌شن: بررسی به‌روزرسانی، آب‌وهوا، ربات تلگرام و ارسال تیکت پشتیبانی. صدای میکروفون (نویزگیر) فقط لحظه‌ای توی حافظه پردازش می‌شه و ذخیره نمی‌شه؛ «یادگیری دستی» هم فقط جای کلیک‌های ماوس روی پنجره‌ی لانچر رو نگه می‌داره، نه کلید یا متن.",
-                "Made by Mr.PitPot. Your data stays on this PC. Only what you switch on uses the internet: the update check, weather, the Telegram bot and support tickets. Microphone sound (noise suppression) is only processed for a moment in memory and never stored; “Teach by hand” keeps only where you clicked in a launcher window, never keys or text."));
+            L.T("ساخته‌ی Mr.PitPot. داده‌هات روی همین سیستم می‌مونن. فقط چیزهایی که خودت روشن می‌کنی به اینترنت وصل می‌شن: بررسی به‌روزرسانی، آب‌وهوا، ربات تلگرام، ارسال تیکت پشتیبانی. صدای میکروفون (نویزگیر) فقط لحظه‌ای توی حافظه پردازش می‌شه و ذخیره نمی‌شه؛ «یادگیری دستی» هم فقط جای کلیک‌های ماوس روی پنجره‌ی لانچر رو نگه می‌داره، نه کلید یا متن.",
+                "Made by Mr.PitPot. Your data stays on this PC. Only what you switch on uses the internet: the update check, weather, the Telegram bot, and support tickets. Microphone sound (noise suppression) is only processed for a moment in memory and never stored; “Teach by hand” keeps only where you clicked in a launcher window, never keys or text."));
         var folder = new Button { Style = St("Btn"), Content = L.T("پوشه‌ی داده‌ها", "Data folder"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
         folder.Click += OnOpenFolder;
         var tour = new Button { Style = St("Btn"), Content = L.T("دیدن دوباره‌ی تور آموزشی", "See the guided tour again"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
@@ -371,8 +380,23 @@ public sealed class SettingsPage : PageBase
 
     private void OnOwnedThemesChanged()
     {
-        if (Dispatcher.CheckAccess()) RefreshOwnedThemes();
-        else Dispatcher.BeginInvoke(RefreshOwnedThemes);
+        if (!Hub.WindowShown) return;
+        void RefreshVisible()
+        {
+            if (IsLoaded && IsVisible && Hub.WindowShown) RefreshOwnedThemes();
+        }
+        if (Dispatcher.CheckAccess()) RefreshVisible();
+        else Dispatcher.BeginInvoke(RefreshVisible);
+    }
+
+    internal override int DerivedVisualSets => _ownedThemes.MaterializedTiles > 0 ? 1 : 0;
+    internal override bool ReleaseHiddenVisuals() => _ownedThemes.ReleaseInactiveVisuals(hiddenWindow: true);
+
+    internal override bool ReleaseDetachedVisuals()
+    {
+        // Keep every settings control and draft. Only the derived owned-theme gallery tiles
+        // go idle; the owned items and expanded state are retained by the gallery itself.
+        return !IsLoaded && !IsVisible && _ownedThemes.ReleaseInactiveVisuals();
     }
 
     private void RefreshOwnedThemes() =>

@@ -15,9 +15,9 @@ public sealed record PayloadFile(string Path, byte[] Data);
 /// .NET Framework 4.8 (built into Windows) and that is what it can read.</summary>
 public static class Payload
 {
-    private const string Magic = "SHPK3";
+    private const string Magic = "SHPK3", LzmaMagic = "SHPK4";
 
-    public static byte[] Pack(string version, IEnumerable<PayloadFile> files)
+    public static byte[] Pack(string version, IEnumerable<PayloadFile> files, bool maximumCompression = false)
     {
         var raw = new MemoryStream();
         using (var writer = new BinaryWriter(raw, Encoding.UTF8, leaveOpen: true))
@@ -48,7 +48,20 @@ public static class Payload
 #endif
         using (var deflate = new DeflateStream(output, level, leaveOpen: true))
             deflate.Write(plain, 0, plain.Length);
-        return output.ToArray();
+        var best = output.ToArray();
+#if NET6_0_OR_GREATER
+        if (maximumCompression)
+        {
+            using var candidate = new MemoryStream();
+            using (var writer = new BinaryWriter(candidate, Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write(LzmaMagic); writer.Write(plain.Length); writer.Write(Hash(plain));
+            }
+            LzmaPack.Encode(candidate, plain);
+            if (candidate.Length < best.Length) best = candidate.ToArray();
+        }
+#endif
+        return best;
     }
 
     public static (string version, List<PayloadFile> files) Unpack(byte[] payload, Action<InstallStage, double>? progress = null)
@@ -67,14 +80,16 @@ public static class Payload
     {
         var input = new MemoryStream(payload);
         var reader = new BinaryReader(input, Encoding.UTF8);
-        if (reader.ReadString() != Magic) throw new InvalidDataException("not a Shabpa payload");
+        var magic=reader.ReadString();
+        if (magic != Magic && magic != LzmaMagic) throw new InvalidDataException("not a Shabpa payload");
         var length = reader.ReadInt32();
         if (length < 0 || length > 1 << 30) throw new InvalidDataException("the installer is damaged");
         var hash = reader.ReadBytes(32);
 
         progress?.Invoke(InstallStage.Extract, 0);
         var plain = new byte[length];
-        using (var deflate = new DeflateStream(input, CompressionMode.Decompress))
+        if (magic==LzmaMagic) LzmaPack.Decode(input,plain,p=>progress?.Invoke(InstallStage.Extract,p));
+        else using (var deflate = new DeflateStream(input, CompressionMode.Decompress))
         {
             var read = 0;
             while (read < length)

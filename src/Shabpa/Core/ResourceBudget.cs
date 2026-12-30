@@ -47,6 +47,17 @@ internal static class ArtworkBudget
 {
     public const long StandardBytes = 32L * 1024 * 1024;
     public const long LowBytes = 6L * 1024 * 1024;
+    internal const long DashboardBytes = 24L * 1024 * 1024;
+    internal const long BoofiLayerBytes = 24L * 1024 * 1024;
+    internal const long BoofiCompositeBytes = 12L * 1024 * 1024;
+    internal const long ShadowBytes = 12L * 1024 * 1024;
+
+    internal static int DashboardWidth(bool low) => low ? 640 : 0;
+    internal static long DashboardCache(bool low) => low ? 4L * 1024 * 1024 : DashboardBytes;
+    internal static long BoofiLayerCache(bool low) => low ? 6L * 1024 * 1024 : BoofiLayerBytes;
+    internal static long BoofiCompositeCache(bool low) => low ? 3L * 1024 * 1024 : BoofiCompositeBytes;
+    internal static int BoofiDecode(int normal, bool low) => low ? Math.Min(normal, 448) : normal;
+    internal static double BoofiDpi(double normal, bool low) => low ? Math.Min(normal, 1.0) : normal;
 
     // A 960-pixel wide 16:9 RGBA plate needs about 2 MiB, vs 16+ MiB for a full-resolution 4K texture.
     internal static int PlateWidth(double pixels, bool lowMemory)

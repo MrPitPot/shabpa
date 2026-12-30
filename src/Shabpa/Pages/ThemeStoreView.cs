@@ -18,11 +18,28 @@ internal sealed class ThemeStoreView : StackPanel
     private string _sig = "";
     private readonly StackPanel _stage = new(), _grid = new();
     private ThemeScene? _live;
+    private readonly VisualOperationGate _operation = new();
+    internal bool Busy => _operation.Busy;
+    internal bool HasVisuals => _stage.Children.Count != 0 || _grid.Children.Count != 0;
 
-    public ThemeStoreView(Hub hub)
+    internal bool ReleaseInactiveVisuals()
+    {
+        // The selected theme key stays in this view. The modal confirmations, downloads and
+        // preview must finish first; no operation state or file is discarded.
+        if (IsVisible || Busy || !HasVisuals) return false;
+        _stage.Children.Clear();
+        _grid.Children.Clear();
+        _live = null;
+        _sig = "";
+        return true;
+    }
+
+    internal string SelectedKey => _selected;
+    public ThemeStoreView(Hub hub, string? selected = null)
     {
         _hub = hub;
-        if (Ui.BaseTheme.Key == "rainglass") _selected = Ui.BaseTheme.Key;
+        if (selected is not null && PremiumTheme.Find(selected) is not null) _selected = selected;
+        else if (Ui.BaseTheme.Key == "rainglass") _selected = Ui.BaseTheme.Key;
         Children.Add(_stage);
         Children.Add(_grid);
         Refresh(true);
@@ -35,9 +52,9 @@ internal sealed class ThemeStoreView : StackPanel
     {
         var e = _hub.Rewards;
         var sig = $"{e.State.Feathers}|{string.Join(',', e.State.Owned.Where(o => o.StartsWith(PremiumTheme.Prefix)))}|{Ui.BaseTheme.Key}|{_selected}";
-        if (!force && sig == _sig) return;
-        _sig = sig;
+        if (!force && HasVisuals && sig == _sig) return;
         Draw(e);
+        _sig = sig;
     }
 
     /// <summary>A small picture of a window in the theme's colours: sidebar, two cards, an accent button and a few lines of text.</summary>
@@ -115,7 +132,11 @@ internal sealed class ThemeStoreView : StackPanel
             text.Children.Add(BoofiArt.Text(L.T($"حجم ویدیو: {ThemeMediaDownloadWindow.Size(asset)} · دانلود با اینترنت", $"Video size: {ThemeMediaDownloadWindow.Size(asset)} · Internet needed"), 11.5, "Muted"));
         info.Children.Add(text);
         _stage.Children.Add(info);
-        var preview = BoofiArt.Button(L.T("پیش‌نمایش تم", "Preview theme"), BoofiArt.Kind.Primary, () => OwnedThemeGallery.ShowPreview(_hub, sel, this), 34);
+        var preview = BoofiArt.Button(L.T("پیش‌نمایش تم", "Preview theme"), BoofiArt.Kind.Primary, () =>
+        {
+            using var scope = _operation.Enter();
+            OwnedThemeGallery.ShowPreview(_hub, sel, this);
+        }, 34);
         preview.HorizontalAlignment = HorizontalAlignment.Center;
         preview.Margin = new Thickness(0,0,0,12);
         _stage.Children.Add(preview);
@@ -145,6 +166,7 @@ internal sealed class ThemeStoreView : StackPanel
 
     private void Buy(PremiumTheme t, RewardsEngine e)
     {
+        using var action = _operation.Enter();
         if (!ConfirmWindow.Ask(L.T($"تم «{t.Name}» رو بخری؟", $"Buy the “{t.Name}” theme?"),
                 L.T($"{Fa.N(t.Price)} پَر از موجودیت کم می‌شه. سطحت پایین نمی‌آد.", $"{t.Price} feathers will be taken from your balance. Your level does not go down."), L.T("بخر", "Buy"), null, false, null)) return;
         if (Window.GetWindow(this) is MainWindow main && !ThemeMediaDownloadWindow.Ensure(_hub, t, main)) return;
@@ -158,6 +180,7 @@ internal sealed class ThemeStoreView : StackPanel
 
     private void Apply(PremiumTheme t)
     {
+        using var action = _operation.Enter();
         if (Application.Current.MainWindow is MainWindow main)
         {
             if (!ThemeMediaDownloadWindow.Ensure(_hub, t, main)) return;

@@ -17,13 +17,13 @@ public sealed class HealthPage : TabsPage
 
     public HealthPage()
     {
-        Add("overview", L.T("سلامت سیستم", "System health"), new HealthOverviewPage(), "tools-health");
-        Add("diagnostics", L.T("عیب‌یاب", "Diagnostics"), new DiagnosticsPage(), "tools-diagnostics");
-        Add("security", L.T("امنیت و استارتاپ", "Security & startup"), new SecurityPage(), "tools-security");
-        Add("updates", L.T("برنامه و درایور", "Apps & drivers"), new StackedPage(PageTitle,
+        Add("overview", L.T("سلامت سیستم", "System health"), () => new HealthOverviewPage(), "tools-health");
+        Add("diagnostics", L.T("عیب‌یاب", "Diagnostics"), () => new DiagnosticsPage(), "tools-diagnostics");
+        Add("security", L.T("امنیت و استارتاپ", "Security & startup"), () => new SecurityPage(), "tools-security");
+        Add("updates", L.T("برنامه و درایور", "Apps & drivers"), () => new StackedPage(PageTitle,
             L.T("برنامه‌ها و درایورهایی که نسخه‌ی جدید دارن.", "Programs and drivers that have a newer version."),
             (L.T("برنامه‌ها", "Programs"), new AppUpdatesPage()), (L.T("درایورها", "Drivers"), new DriversPage())), "tools-apps");
-        Add("report", L.T("گزارش", "Report"), new HealthReportPage(), "tools-report");
+        Add("report", L.T("گزارش", "Report"), () => new HealthReportPage(), "tools-report");
         Aliases["apps"] = "updates";
         Aliases["drivers"] = "updates";
     }

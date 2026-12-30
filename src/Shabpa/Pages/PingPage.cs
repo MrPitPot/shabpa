@@ -85,8 +85,18 @@ public sealed class PingPage : PageBase
 
     private static string Mb(double mbps) => $"{Fa.Mbit(mbps / PerUnit)} {UnitName}";
 
-    public PingPage()
+    internal sealed record ViewState(bool SortByToday);
+    // Keep any typed but unsaved target, or any materialized custom limit editor,
+    // in its original WPF page (including the editor's own undo/focus state).
+    internal ViewState? CaptureViewState() =>
+        _hostBox.Text != Hub.Settings.PingHost || _openKey is not null ||
+        _rows.Values.Any(row => row.Editor.Child is not null) ? null : new(_sortByToday);
+
+    public PingPage() : this(null) { }
+
+    internal PingPage(ViewState? state)
     {
+        _sortByToday = state?.SortByToday ?? false;
         _hostBox.Text = Hub.Settings.PingHost;
         _guardCheck.IsChecked = Hub.Settings.GuardEnabled;
         _guardCheck.Click += OnGuard;
@@ -121,7 +131,7 @@ public sealed class PingPage : PageBase
         foreach (var chip in _sortChips.Children.OfType<FrameworkElement>()) chip.Margin = new Thickness(0);
         // While the list is being scrolled (on a weak PC every redraw of 30 lines is a stutter) the numbers wait for the wheel to stop.
         PreviewMouseWheel += (_, _) => _lastWheel = Environment.TickCount64;
-        While<Action>(h => Hub.NetTick += h, h => Hub.NetTick -= h, () => { if (IsVisible && Environment.TickCount64 - _lastWheel > 450) UpdateApps(false); });
+        While<Action>(h => Hub.NetTick += h, h => Hub.NetTick -= h, () => { if (Hub.WindowShown && IsVisible && Environment.TickCount64 - _lastWheel > 450) UpdateApps(false); });
     }
 
     private void BuildGuardChips()
@@ -195,6 +205,7 @@ public sealed class PingPage : PageBase
         target.Children.Add(_hostBox);
         var save = new Button { Style = St("Btn"), Content = L.T("ذخیره", "Save"), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(10, 0, 10, 0) };
         save.Click += OnSaveHost;
+        TextCommit.Bind(_hostBox, save);
         target.Children.Add(save);
         Grid.SetRow(target, 1);
         right.Children.Add(target);

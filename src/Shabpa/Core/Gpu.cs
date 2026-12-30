@@ -97,6 +97,9 @@ public static class GpuProbe
         return GenericGpu.TryOpen();
     }
 
+    // Windows stores adapter instances in four-digit subkeys; Properties is metadata and can be access-denied.
+    internal static bool IsAdapterRegistryKey(string name) => name.Length == 4 && name.All(c => c >= '0' && c <= '9');
+
     /// <summary>Dedicated video memory in MB for the adapter whose driver description matches, from the registry
     /// (the WMI figure is capped at 4 GB).</summary>
     public static double? VramTotalMb(string adapterName)
@@ -109,6 +112,7 @@ public static class GpuProbe
             var matches = new List<double>();
             foreach (var name in classKey.GetSubKeyNames())
             {
+                if (!IsAdapterRegistryKey(name)) continue;
                 using var key = classKey.OpenSubKey(name);
                 if (key?.GetValue("DriverDesc") is not string desc ||
                     !desc.Trim().Equals(adapterName.Trim(), StringComparison.OrdinalIgnoreCase)) continue;

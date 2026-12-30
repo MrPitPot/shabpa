@@ -17,6 +17,8 @@ public sealed partial class ThemeScene : Canvas
     private readonly DispatcherTimer _rebuild = new(DispatcherPriority.Background);
     private readonly DispatcherTimer _motionWatch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<(IAnimatable Target, DependencyProperty Property, ClockController Controller)> _animations = [];
+    private readonly List<UIElement> _spriteVisuals = [];
+    private readonly SceneSpriteRestore _spriteRestore = new();
     private bool _animateArt;
     private bool _playing;
     private bool _motionAllowed = true;
@@ -80,6 +82,7 @@ public sealed partial class ThemeScene : Canvas
             controller.Remove();
         }
         _animations.Clear();
+        _spriteVisuals.Clear();
         ReleaseRain();
         ReleaseCinematic();
         _playing = false;
@@ -149,10 +152,42 @@ public sealed partial class ThemeScene : Canvas
         }
         Suspend();
         Clear();
+        _spriteRestore.Reset();
         _needsLayout = true;
     }
 
     private void OnHostChanged(object? sender, EventArgs e) => Refresh();
+
+    internal void ReleaseHiddenVideo()
+    {
+        // Losing focus is not hiding. Never touch a preview or a visible main window.
+        if (!Veiled || _host is not MainWindow window || (window.IsVisible && window.WindowState != WindowState.Minimized)) return;
+        if (_scene == Scene.Rain && _rain is not null)
+        {
+            SetPlaying(false);
+            _rainResumeDeferred = true;
+            ReleaseRainPlayer(); // existing same poster remains in the layer
+        }
+        else if (IsCinematicScene) ReleaseCinematicPlayer(); // normally already closed on deactivation
+        else if (_spriteRestore.MarkReleased(_spriteVisuals.Count))
+        {
+            // Keep the original plate and scrim, with no duplicate rendering surface.
+            // Dropping the ornamental sprites removes their decoded resources and clocks,
+            // while the existing first-frame backdrop stays visible at the next Show.
+            Suspend();
+            foreach (var (target, property, controller) in _animations)
+            {
+                target.ApplyAnimationClock(property, null);
+                controller.Remove();
+            }
+            _animations.Clear();
+            foreach (var visual in _spriteVisuals) Children.Remove(visual);
+            _spriteVisuals.Clear();
+            _playing = false;
+            _needsLayout = true;
+            TrayTrace.Signal("scene-sprites-release");
+        }
+    }
 
     internal void RefreshRenderingMode()
     {
@@ -202,7 +237,7 @@ public sealed partial class ThemeScene : Canvas
     {
         if (!CanDraw) return;
         _rebuild.Stop();
-        _rebuild.Interval = TimeSpan.FromMilliseconds(delayMs);
+        _rebuild.Interval = TimeSpan.FromMilliseconds(_spriteRestore.BuildDelay(delayMs));
         _rebuild.Start();
     }
 
@@ -232,6 +267,7 @@ public sealed partial class ThemeScene : Canvas
             return;
         }
         var appearing = Children.Count == 0;
+        var rebuildingIdleSprites = _spriteRestore.TakeBuild();
         Clear();
         _needsLayout = false;
         _animateArt = WantsAnimatedArt;
@@ -240,6 +276,7 @@ public sealed partial class ThemeScene : Canvas
         _playing = _rain != null || _animations.Count > 0;
         SetPlaying(ShouldAnimate);
         var took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (rebuildingIdleSprites) TrayTrace.Signal("scene-sprites-rebuilt");
         PageTiming.Record("scene:" + _scene, took);          // decoding the painting and laying out its sprites runs on the window thread: a slow one is written to the log
         if (Environment.GetEnvironmentVariable("SHABPA_SCENE_LOG") is { Length: > 0 } sceneLog) System.IO.File.AppendAllText(sceneLog, $"{_scene} {took:F0} ms, {Children.Count} elements{Environment.NewLine}");   // test aid
         if (!built) return;   // every scene is a painting now (Assets/themes); a missing one just leaves the plain window background

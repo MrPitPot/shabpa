@@ -507,6 +507,60 @@ public sealed class GameLogStore
         Changed?.Invoke();
     }
 
+
+    /// <summary>Explicit private account restore: merge validated summary records, never overwrite or evict
+    /// existing history, never fabricate series or counters. Persist atomically before publishing the in-memory state.</summary>
+    internal int ImportPortableSummaries(IReadOnlyList<PortableHistory> summaries)
+    {
+        if (ReadOnly || summaries.Count > TotalCap || summaries.Any(s => !s.Valid) ||
+            summaries.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() != summaries.Count)
+            throw new InvalidDataException("Invalid portable history");
+        int added = 0;
+        lock (_gate)
+        {
+            var next = JsonSerializer.Deserialize<GameLogData>(JsonSerializer.Serialize(_data, Json), Json)
+                ?? throw new InvalidDataException("Local history unavailable");
+            var known = next.Games.SelectMany(g => g.Sessions.Select(s => (id:PortableHistory.IdFor(g.Name,s.Id,PortableHistory.Utc(s.Start)), game:g.Name, start:PortableHistory.Utc(s.Start), seconds:s.Seconds)))
+                .GroupBy(x=>x.id).ToDictionary(x=>x.Key,x=>x.First(),StringComparer.Ordinal);
+            foreach (var summary in summaries)
+            {
+                if (known.TryGetValue(summary.Id,out var existing))
+                {
+                    if (existing.game!=summary.Game || existing.start!=summary.StartUtc || existing.seconds!=summary.Seconds)
+                        throw new InvalidDataException("Conflicting portable history ID");
+                    continue;
+                }
+                var matching = next.Games.Where(g=>g.Name==summary.Game).ToArray();
+                var key = "portable-history-" + PortableHistory.Hash(summary.Game);
+                var game = matching.Length==1 ? matching[0] : next.Games.FirstOrDefault(g=>g.Key==key);
+                if (game is null) next.Games.Add(game=new GameEntry {Key=key,Name=summary.Game});
+                if (game.Name != summary.Game) throw new InvalidDataException("Conflicting history name");
+                game.Sessions.Add(new GameSessionRecord {Id="portable-"+summary.Id,Start=summary.Start,Seconds=summary.Seconds});
+                added++;
+            }
+            if (added==0) return 0;
+            if (next.Games.Sum(g=>g.Sessions.Count)>TotalCap || next.Games.Any(g=>g.Sessions.Count>PerGameCap))
+                throw new InvalidDataException("History capacity exceeded; no record was removed");
+            foreach (var game in next.Games) game.Sessions.Sort((a,b)=>a.Start.CompareTo(b.Start));
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            var before = JsonSerializer.SerializeToUtf8Bytes(_data,Json);
+            var output = JsonSerializer.SerializeToUtf8Bytes(next,Json);
+            // Keep an independent pre-restore backup; never overwrite the current valid history with a corrupt profile.
+            if (System.IO.File.Exists(_file))
+            {
+                var onDisk=System.IO.File.ReadAllBytes(_file);
+                if (JsonSerializer.Deserialize<GameLogData>(onDisk,Json) is not {Games:not null})
+                    throw new InvalidDataException("Review corrupt local history before restoring");
+            }
+            var backup = _file+".portable-preimport-"+Guid.NewGuid().ToString("N")+".bak";
+            Store.AtomicFile(backup,before);
+            Store.AtomicFile(_file,output);
+            _data=next;
+        }
+        Changed?.Invoke();
+        return added;
+    }
+
     private void Trim()
     {
         foreach (var g in _data.Games)

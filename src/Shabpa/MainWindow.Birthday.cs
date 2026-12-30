@@ -37,6 +37,7 @@ public partial class MainWindow
 
     private void UpdateBirthdayDecor()
     {
+        if (_startupVisuals.Pending) return;
         var on = Hub.I.BirthdayLook;
         if (on && _bunting is null)
         {

@@ -23,7 +23,7 @@ public sealed partial class HomePage
     private string? _weatherKey;
     private DateTime _nextWeatherFetch;
     private (WeatherReport Report, DateTime? FirstHour)? _drawnWeather;
-    private int _weatherRequest;
+    private int _weatherRequest, _weatherPending;
 
     private GlassCard BuildWeather()
     {
@@ -59,6 +59,7 @@ public sealed partial class HomePage
         return card;
     }
 
+    private int _weatherGeneration = -1;
     private void UpdateWeather(DateTime now)
     {
         var enabled = !Hub.TabOff("weather");
@@ -66,8 +67,9 @@ public sealed partial class HomePage
         var key = city is null ? null : WeatherCities.Key(city);
         _weatherCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRowSpan(_planCard, _wide == true && !enabled ? 2 : 1);
-        if (key != _weatherKey)
+        if (key != _weatherKey || _weatherGeneration != Hub.WeatherModule.Generation)
         {
+            _weatherGeneration = Hub.WeatherModule.Generation;
             _weatherKey = key;
             _homeForecast = null;
             _drawnWeather = null;
@@ -90,7 +92,7 @@ public sealed partial class HomePage
         }
 
         if (_homeForecast is { } report) DrawWeather(report, now);
-        if (!IsVisible || now < _nextWeatherFetch) return;
+        if (!Hub.WindowShown || !IsVisible || now < _nextWeatherFetch) return;
         _nextWeatherFetch = DateTime.MaxValue;
         if (_homeForecast is null) SetWeatherStatus(L.T("در حال دریافت آب‌وهوا…", "Loading weather…"));
         _ = FetchWeather(city, ++_weatherRequest);
@@ -98,10 +100,12 @@ public sealed partial class HomePage
 
     private async Task FetchWeather(WeatherCity city, int request)
     {
+        if (Hub.WeatherModule.Acquire() is not { } client) return;
+        _weatherPending++;
         try
         {
-            var report = Hub.Demo ? WeatherPage.DemoReport(city) : await Hub.Weather.SharedForecastAsync(city);
-            if (request != _weatherRequest) return;
+            var report = Hub.Demo ? WeatherPage.DemoReport(city) : await client.SharedForecastAsync(city);
+            if (request != _weatherRequest || client.Lifetime.IsCancellationRequested || Hub.TabOff("weather")) return;
             _homeForecast = report;
             _nextWeatherFetch = report.Fetched + WeatherClient.ForecastFreshFor;
             DrawWeather(report, DateTime.Now);
@@ -109,13 +113,14 @@ public sealed partial class HomePage
         }
         catch (Exception ex)
         {
-            if (request != _weatherRequest) return;
+            if (request != _weatherRequest || client.Lifetime.IsCancellationRequested || Hub.TabOff("weather")) return;
             _nextWeatherFetch = DateTime.Now.AddMinutes(3);
             Log.Write($"home weather: {ex.Message}");
             SetWeatherStatus(_homeForecast is { } cached
                 ? L.T($"به‌روز نشد · آخرین داده {Fa.Clock(cached.Fetched)}", $"Could not refresh · last updated {Fa.Clock(cached.Fetched)}")
                 : L.T("دریافت آب‌وهوا ممکن نشد. کمی بعد دوباره امتحان می‌شود.", "Weather could not be loaded. It will retry shortly."));
         }
+        finally { _weatherPending--; }
     }
 
     private void SetWeatherStatus(string text)

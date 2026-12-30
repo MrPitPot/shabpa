@@ -8,7 +8,10 @@ namespace Shabpa.Core;
 /// only driverless way to attribute bytes to a process, and Windows only allows it for admins.</summary>
 public sealed class NetMonitor : IDisposable
 {
-    private const string SessionName = "Shabpa-Net";
+    // The private QA build must never replace the live application's trace session.
+    // Kernel logger/provider restrictions can still require closing the public app before an elevated QA capture.
+    internal static string SessionNameFor(bool privateQa) => privateQa ? "Shabpa-Net-DiagnosticsQA2" : "Shabpa-Net";
+    internal static string SessionName => SessionNameFor(PrivateQa.Enabled);
 
     private readonly TraceEventSession _session;
 
@@ -31,14 +34,14 @@ public sealed class NetMonitor : IDisposable
             session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
 
             var kernel = session.Source.Kernel;
-            kernel.TcpIpRecv += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr);
-            kernel.TcpIpSend += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr);
-            kernel.TcpIpRecvIPV6 += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr);
-            kernel.TcpIpSendIPV6 += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr);
-            kernel.UdpIpRecv += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr);
-            kernel.UdpIpSend += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr);
-            kernel.UdpIpRecvIPV6 += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr);
-            kernel.UdpIpSendIPV6 += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr);
+            kernel.TcpIpRecv += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr, d.TimeStamp);
+            kernel.TcpIpSend += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr, d.TimeStamp);
+            kernel.TcpIpRecvIPV6 += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr, d.TimeStamp);
+            kernel.TcpIpSendIPV6 += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr, d.TimeStamp);
+            kernel.UdpIpRecv += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr, d.TimeStamp);
+            kernel.UdpIpSend += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr, d.TimeStamp);
+            kernel.UdpIpRecvIPV6 += d => Add(meter, d.ProcessID, d.size, false, d.saddr, d.daddr, d.TimeStamp);
+            kernel.UdpIpSendIPV6 += d => Add(meter, d.ProcessID, d.size, true, d.saddr, d.daddr, d.TimeStamp);
 
             var monitor = new NetMonitor(session);
             new Thread(() =>
@@ -56,8 +59,8 @@ public sealed class NetMonitor : IDisposable
         }
     }
 
-    private static void Add(TrafficMeter meter, int pid, int size, bool upload, IPAddress source, IPAddress destination) =>
-        meter.Record(pid, size, upload, NeverLeavesThisPc(upload ? destination : source));
+    private static void Add(TrafficMeter meter, int pid, int size, bool upload, IPAddress source, IPAddress destination, DateTime eventTime) =>
+        meter.Record(pid, size, upload, NeverLeavesThisPc(upload ? destination : source), eventTime);
 
     /// <summary>True for the far end of a connection that stays inside this PC: loopback, link-local, and 198.18.0.0/15, the
     /// range VPN/proxy clients (Clash, Mihomo, sing-box tunnels) use. Behind such a client an app talks to the client, and the

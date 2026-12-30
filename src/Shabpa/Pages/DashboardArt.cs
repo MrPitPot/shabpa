@@ -3,30 +3,107 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Shabpa.Kit;
+using Shabpa.Core;
 
 namespace Shabpa.Pages;
 
 internal static class DashboardArt
 {
-    private static readonly Dictionary<(string Folder, string Name), BitmapImage> Pictures = [];
+    private static readonly ResourceBudget<(string Folder, string Name, int Width), BitmapImage> Pictures = new();
+    internal static void Trim() => Pictures.Trim(0);
+
+    private sealed class Decoration(FrameworkElement element, DependencyProperty property)
+    {
+        internal WeakReference<FrameworkElement> Element { get; } = new(element);
+        internal DependencyProperty Property { get; } = property;
+        internal long? HiddenAt = Environment.TickCount64;
+    }
+    private static readonly List<Decoration> Decorations = [];
+
+    internal static void TrimInactive(bool includeHiddenWindow, long? at = null)
+    {
+        var now = at ?? Environment.TickCount64;
+        var released = false;
+        for (var i = Decorations.Count - 1; i >= 0; i--)
+        {
+            var entry = Decorations[i];
+            if (!entry.Element.TryGetTarget(out var element)) { Decorations.RemoveAt(i); continue; }
+            if (!element.Dispatcher.CheckAccess() || entry.HiddenAt is not { } hidden) continue;
+            var shown = Window.GetWindow(element) is { IsVisible: true, WindowState: not WindowState.Minimized };
+            if (!VisualLifetime.CanReleaseArt(element.IsVisible, element.IsLoaded, shown, includeHiddenWindow, now - hidden) ||
+                element.GetValue(entry.Property) is not ImageBrush) continue;
+            element.ClearValue(entry.Property);
+            released = true;
+        }
+        if (released) Pictures.Trim(0);
+    }
 
     public static BitmapImage Load(string folder, string name)
     {
-        var key = (folder, name);
-        if (!Pictures.TryGetValue(key, out var picture))
+        var low = Hub.I?.Settings.LowMemory == true;
+        var width = ArtworkBudget.DashboardWidth(low);
+        var key = (folder, name, width);
+        var limit = ArtworkBudget.DashboardCache(low);
+        Pictures.Trim(limit);
+        if (!Pictures.TryGet(key, out var picture))
         {
-            picture = new BitmapImage(new Uri($"pack://application:,,,/Shabpa;component/Assets/{folder}/{name}.jpg"));
+            // Normal retains source resolution; low mode decodes only decorative dashboard artwork at 640px.
+            using var stream = Application.GetResourceStream(new Uri($"pack://application:,,,/Shabpa;component/Assets/{folder}/{name}.jpg"))!.Stream;
+            picture = new BitmapImage();
+            picture.BeginInit();
+            picture.StreamSource = stream;
+            if (width > 0) picture.DecodePixelWidth = width;
+            picture.CacheOption = BitmapCacheOption.OnLoad;
+            picture.EndInit();
             picture.Freeze();
-            Pictures.Add(key, picture);
+            Pictures.Put(key, picture, ArtworkBudget.DecodedBytes(picture.PixelWidth, picture.PixelHeight, picture.Format.BitsPerPixel), limit);
         }
         return picture;
     }
 
+    // Own the visual reference as well as the bounded static cache. Never decode artwork for a
+    // card created by a collapsed gallery. First visible load is synchronous (same quality);
+    // after an idle release reload on the dispatcher, as in the existing restore path.
+    internal static void ApplyBackground(FrameworkElement element, DependencyProperty property,
+        string folder, string name, double opacity, bool atEnd = false)
+    {
+        var entry = new Decoration(element, property);
+        Decorations.Add(entry);
+        bool loadedOnce = false, pending = false;
+        void ShowArtwork()
+        {
+            if (!element.IsLoaded || !element.IsVisible || element.GetValue(property) is not null) return;
+            try
+            {
+                var brush = new ImageBrush(Load(folder, name)) { Stretch = Stretch.UniformToFill, Opacity = opacity };
+                if (atEnd) brush.RelativeTransform = new ScaleTransform(-1, 1, .5, .5);
+                brush.Freeze();
+                element.SetValue(property, brush);
+                loadedOnce = true;
+            }
+            catch (Exception ex) { Log.Diagnostic("dashboard artwork reload: " + ex.GetType().Name); }
+        }
+        void VisibilityChanged()
+        {
+            if (!element.IsLoaded || !element.IsVisible) { entry.HiddenAt ??= Environment.TickCount64; return; }
+            entry.HiddenAt = null;
+            if (element.GetValue(property) is not null || pending) return;
+            if (!loadedOnce) { ShowArtwork(); return; }
+            pending = true;
+            element.Dispatcher.BeginInvoke(() =>
+            {
+                pending = false;
+                ShowArtwork();
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        element.Loaded += (_, _) => VisibilityChanged();
+        element.Unloaded += (_, _) => entry.HiddenAt ??= Environment.TickCount64;
+        element.IsVisibleChanged += (_, _) => VisibilityChanged();
+        VisibilityChanged();
+    }
+
     public static void Apply(GlassCard card, string folder, string name, double opacity, bool atEnd = false)
     {
-        var artwork = new ImageBrush(Load(folder, name)) { Stretch = Stretch.UniformToFill, Opacity = opacity };
-        if (atEnd) artwork.RelativeTransform = new ScaleTransform(-1, 1, .5, .5);
-        artwork.Freeze();
         var shade = new LinearGradientBrush(Color.FromArgb(105, 0, 0, 0), Colors.Black, new Point(0, 0), new Point(1, .2));
         if (atEnd)
         {
@@ -42,11 +119,13 @@ internal static class DashboardArt
         card.Child = null;
         card.Padding = new Thickness(0);
         var surface = new Grid();
-        surface.Children.Add(new Border
+        var decoration = new Border
         {
-            CornerRadius = card.CornerRadius, Background = artwork, OpacityMask = shade,
+            CornerRadius = card.CornerRadius, OpacityMask = shade,
             IsHitTestVisible = false,
-        });
+        };
+        ApplyBackground(decoration, Border.BackgroundProperty, folder, name, opacity, atEnd);
+        surface.Children.Add(decoration);
         surface.Children.Add(new Border { Padding = padding, Child = content });
         card.Child = surface;
     }

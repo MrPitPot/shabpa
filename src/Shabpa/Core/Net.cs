@@ -88,6 +88,9 @@ public sealed class TrafficMeter
     }
 
     private readonly object _gate = new();
+    // Serialize snapshots, export and clear; never hold this lock on the capture thread.
+    private readonly object _snapshotGate = new();
+    private DateTime _discardThroughUtc;
     private readonly Func<int, ProcInfo?> _resolve;
     private readonly Dictionary<string, Entry> _apps = [];
     private Dictionary<int, (long down, long up, long ldown, long lup)> _pending = [];
@@ -101,11 +104,12 @@ public sealed class TrafficMeter
     /// <param name="local">The bytes never left this PC (loopback, or the fake range of a VPN/proxy tunnel). They still count for the
     /// speed of an app (so limits work behind a local proxy) but not for the totals: the proxy's own connection carries the same
     /// bytes to the internet, so counting both showed every download and upload about twice.</param>
-    public void Record(int pid, int bytes, bool upload, bool local = false)
+    public void Record(int pid, int bytes, bool upload, bool local = false, DateTime? eventTime = null)
     {
         if (bytes <= 0) return;
         lock (_gate)
         {
+            if (_discardThroughUtc != default && eventTime is { } at && at.ToUniversalTime() <= _discardThroughUtc) return;
             _pending.TryGetValue(pid, out var v);
             _pending[pid] = (upload, local) switch
             {
@@ -119,27 +123,55 @@ public sealed class TrafficMeter
 
     public void Load(NetUsage? usage, DateTime now)
     {
-        _date = DateOnly.FromDateTime(now);
-        if (usage is null || usage.Date != _date) return;
-        foreach (var (key, e) in usage.Apps)
-            _apps[key] = new Entry { Title = e.Title, Path = e.Path, Down = e.Down, Up = e.Up };
+        lock (_snapshotGate)
+        {
+            _date = DateOnly.FromDateTime(now);
+            if (usage is null || usage.Date != _date) return;
+            foreach (var (key, e) in usage.Apps)
+                _apps[key] = new Entry { Title = e.Title, Path = e.Path, Down = e.Down, Up = e.Up };
+        }
     }
 
-    public NetUsage Export() => new()
+    public NetUsage Export()
     {
-        Date = _date,
-        Apps = _apps.Where(a => a.Value.Down + a.Value.Up > 0)
-            .ToDictionary(a => a.Key, a => new NetUsageEntry { Title = a.Value.Title, Path = a.Value.Path, Down = a.Value.Down, Up = a.Value.Up }),
-    };
+        lock (_snapshotGate)
+            return new NetUsage
+            {
+                Date = _date,
+                Apps = _apps.Where(a => a.Value.Down + a.Value.Up > 0)
+                    .ToDictionary(a => a.Key, a => new NetUsageEntry { Title = a.Value.Title, Path = a.Value.Path, Down = a.Value.Down, Up = a.Value.Up }),
+            };
+    }
 
-    public void Clear()
+    /// <summary>Drop pending bytes, unresolved carry and cumulative totals. Use the event-time
+    /// cutoff to reject delayed ETW events captured before the reset; retain app metadata/activity
+    /// timestamps for the independent bandwidth limiter.</summary>
+    public void Clear(DateTime? at = null)
     {
-        lock (_gate) _pending = [];
-        _apps.Clear();
+        lock (_snapshotGate)
+        {
+            lock (_gate)
+            {
+                _pending = [];
+                if (at is { } time) _discardThroughUtc = time.ToUniversalTime();
+            }
+            _waited.Clear();
+            if (at is { } now)
+            {
+                _date = DateOnly.FromDateTime(now);
+                foreach (var e in _apps.Values) e.Down = e.Up = e.StepDown = e.StepUp = 0;
+            }
+            else _apps.Clear();
+        }
     }
 
     /// <summary>Folds everything recorded since the last call into rates over <paramref name="seconds"/>.</summary>
     public IReadOnlyList<AppTraffic> Snapshot(double seconds, DateTime now)
+    {
+        lock (_snapshotGate) return SnapshotCore(seconds, now);
+    }
+
+    private IReadOnlyList<AppTraffic> SnapshotCore(double seconds, DateTime now)
     {
         Dictionary<int, (long down, long up, long ldown, long lup)> pending;
         lock (_gate)

@@ -693,6 +693,26 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="UpdateBarStatic" TargetType="ProgressBar" BasedOn="{StaticResource Bar}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ProgressBar">
+                    <Grid>
+                        <Border Background="{DynamicResource Line}" CornerRadius="4"/>
+                        <Border x:Name="PART_Track"/>
+                        <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="4" HorizontalAlignment="Left"/>
+                        <Border x:Name="UnknownTrack" Background="{TemplateBinding Foreground}" CornerRadius="4" Visibility="Collapsed" Opacity="0.3"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="UnknownTrack" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="BarWarn" TargetType="ProgressBar" BasedOn="{StaticResource Bar}">
         <Setter Property="Foreground" Value="{DynamicResource WarnGradientH}"/>
     </Style>

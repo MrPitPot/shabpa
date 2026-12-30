@@ -18,7 +18,15 @@ public sealed class WeatherPage : PageBase
     /// <summary>Percent sign: the Arabic one in Persian, the plain one in English.</summary>
     private static string Pct => L.En ? "%" : "٪";
 
-    private static WeatherClient Client => Hub.Weather;
+    private bool _disabled;
+    internal void DisableModule()
+    {
+        _disabled = true;
+        _debounce.Stop();
+        _searchCts?.Cancel();
+        _searchCts?.Dispose();
+        _searchCts = null;
+    }
     private readonly TextBox _search = new() { Style = St("Input"), Padding = new Thickness(12, 6, 12, 6), FontSize = 14, MinHeight = 38 };
     private readonly StackPanel _suggestions = new();
     private readonly TextBlock _hint = new() { Style = St("Label"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
@@ -78,11 +86,8 @@ public sealed class WeatherPage : PageBase
 
         // the hero is art, not chrome: it keeps its own sky colours, clipped to the card's rounded corners
         var heroBorder = new GlassCard { Padding = new Thickness(0), Margin = new Thickness(0) };
-        var heroGrid = new Grid
-        {
-            MinHeight = 264,
-            Background = new ImageBrush(DashboardArt.Load("weather", "current")) { Stretch = Stretch.UniformToFill },
-        };
+        var heroGrid = new Grid { MinHeight = 264 };
+        DashboardArt.ApplyBackground(heroGrid, Panel.BackgroundProperty, "weather", "current", 1);
         heroGrid.Children.Add(_scene);
         heroGrid.Children.Add(new Border { IsHitTestVisible = false,
             Background = WeatherArt.Fade(Color.FromArgb(237, 10, 17, 37), Color.FromArgb(16, 10, 17, 37)) });
@@ -124,6 +129,13 @@ public sealed class WeatherPage : PageBase
             _debounce.Stop();
             await Suggest();
         };
+        // Enter only flushes a pending debounce. Once the normal search started, it
+        // never issues a second request just because Enter was pressed.
+        TextCommit.Bind(_search, async () =>
+        {
+            _debounce.Stop();
+            await Suggest();
+        }, () => !_disabled && _debounce.IsEnabled && _search.Text.Trim().Length >= 2);
         _search.TextChanged += (_, _) =>
         {
             _debounce.Stop();
@@ -135,7 +147,7 @@ public sealed class WeatherPage : PageBase
                 Hint = Selected is null ? L.T("برای دیدن پیش‌بینی، یک شهر اضافه کن.", "Add a city to see its forecast.") : "";
                 return;
             }
-            _debounce.Start();
+            if (!_disabled) _debounce.Start();
         };
     }
 
@@ -202,8 +214,16 @@ public sealed class WeatherPage : PageBase
         && (!_cache.TryGetValue(key, out var hit) || DateTime.Now - hit.At > FreshFor)
         && (!_failed.TryGetValue(key, out var failed) || DateTime.Now - failed > RetryAfter);
 
+    internal override object? ProjectionStateKey => SelectedKey;
+    internal override int DerivedVisualSets => _scene.HasVisuals ? 1 : 0;
+    internal override bool ReleaseHiddenVisuals() => _scene.ReleaseHiddenVisuals();
+
+    internal override bool ReleaseDetachedVisuals() =>
+        !IsLoaded && !IsVisible && _scene.ReleaseDetachedVisuals();
+
     public override void Refresh()
     {
+        if (_disabled || Hub.TabOff("weather")) return;
         WeatherCities.Sanitize(Cfg);
         ReconcileTiles();
         if (Selected is null)
@@ -231,6 +251,7 @@ public sealed class WeatherPage : PageBase
     /// <summary>Fetches whatever is stale or missing: the open city first, then the rest (two at a time).</summary>
     private void FetchDue()
     {
+        if (_disabled || Hub.TabOff("weather")) return;
         if (Selected is { } open && Due(SelectedKey)) _ = Fetch(open);
         foreach (var c in Cfg.WeatherFavorites.ToList())
             if (Due(WeatherCities.Key(c))) _ = Fetch(c);
@@ -238,16 +259,19 @@ public sealed class WeatherPage : PageBase
 
     private async Task Fetch(WeatherCity city)
     {
+        if (_disabled || Hub.WeatherModule.Acquire() is not { } client) return;
+        var token = client.Lifetime;
         var key = WeatherCities.Key(city);
         if (!_inflight.Add(key)) return;
         if (key == SelectedKey && !_cache.ContainsKey(key)) Footer = L.T("در حال دریافت اطلاعات…", "Loading…");
         try
         {
-            await _gate.WaitAsync();
+            await _gate.WaitAsync(token);
             try
             {
                 // the request itself is async I/O: the UI thread is never blocked while it waits
-                var report = Hub.Demo ? DemoReport(city) : await Client.SharedForecastAsync(city);
+                var report = Hub.Demo ? DemoReport(city) : await client.SharedForecastAsync(city);
+                if (token.IsCancellationRequested || _disabled) return;
                 _cache[key] = (report, report.Fetched);
                 _failed.Remove(key);
             }
@@ -256,8 +280,10 @@ public sealed class WeatherPage : PageBase
                 _gate.Release();
             }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
         catch (Exception ex)
         {
+            if (_disabled || token.IsCancellationRequested) return;
             Log.Write($"weather: {ex.Message}");
             _failed[key] = DateTime.Now;
         }
@@ -265,6 +291,7 @@ public sealed class WeatherPage : PageBase
         {
             _inflight.Remove(key);
         }
+        if (_disabled || token.IsCancellationRequested) return;
         if (_tileOf.TryGetValue(key, out var tile)) tile.Update(_cache.TryGetValue(key, out var hit) ? hit.Report : null, _failed.ContainsKey(key));
         if (key == SelectedKey) ShowSelected();
     }
@@ -375,6 +402,7 @@ public sealed class WeatherPage : PageBase
 
     private async Task Suggest()
     {
+        if (_disabled || Hub.WeatherModule.Acquire() is not { } client) return;
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _searchCts = new CancellationTokenSource();
@@ -384,8 +412,8 @@ public sealed class WeatherPage : PageBase
         Hint = L.T("در حال جستجو…", "Searching…");
         try
         {
-            var found = Hub.Demo ? DemoCities(text) : await Client.SearchAsync(text, persian || !L.En, ct);
-            if (ct.IsCancellationRequested) return;
+            var found = Hub.Demo ? DemoCities(text) : await client.SearchAsync(text, persian || !L.En, ct);
+            if (_disabled || ct.IsCancellationRequested || client.Lifetime.IsCancellationRequested) return;
             _suggestions.Children.Clear();
             Hint = found.Count == 0 ? L.T("شهری با این اسم پیدا نشد.", "No place found with that name.") : "";
             foreach (var city in found)
@@ -415,7 +443,7 @@ public sealed class WeatherPage : PageBase
         }
         catch (Exception ex)
         {
-            if (ct.IsCancellationRequested) return;
+            if (_disabled || ct.IsCancellationRequested || client.Lifetime.IsCancellationRequested) return;
             Log.Write($"weather search: {ex.Message}");
             Hint = L.T("به سرویس هواشناسی وصل نشد. اینترنت یا پروکسی رو چک کن.", "Could not reach the weather service. Check the internet or proxy.");
         }

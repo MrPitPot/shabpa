@@ -94,6 +94,19 @@ public class PresentTrackTests
 
 public class GpuProbeTests
 {
+    [Theory]
+    [InlineData("0000", true)]
+    [InlineData("0001", true)]
+    [InlineData("9999", true)]
+    [InlineData("Properties", false)]
+    [InlineData("Default", false)]
+    [InlineData("000A", false)]
+    [InlineData("00001", false)]
+    public void Only_numbered_registry_adapter_instances_are_probed(string key, bool expected)
+    {
+        Assert.Equal(expected, GpuProbe.IsAdapterRegistryKey(key));
+    }
+
     [Fact]
     public void Probing_never_throws_even_on_a_pc_without_any_supported_card()
     {

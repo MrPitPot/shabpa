@@ -10,10 +10,9 @@ public class NavigationWorkflowTests
     {
         Assert.Equal(new[]
         {
-            "gaming", "playtime", "mic", "rewards",
-            "ping", "dns", "download",
-            "system", "profiles", "health", "files",
-            "comfort", "rgb", "tasks", "weather", "support"
+            "system", "download", "profiles", "tasks",
+            "gaming", "playtime", "mic", "health", "ping", "dns",
+            "rewards", "rgb", "comfort", "files", "weather", "support"
         }, OptionalTabs.All.Select(t => t.Key));
         // Existing hidden-tab choices remain meaningful, even after moving them to another heading.
         Assert.Equal(new[] { "ping", "system", "tasks", "files" },
@@ -26,6 +25,25 @@ public class NavigationWorkflowTests
         Assert.Equal(OptionalTabs.All.Count, OptionalTabs.All.Select(t => t.Key).Distinct().Count());
     }
 
+    [Fact]
+    public void RegistryDeepLinksMatchExistingTabKeys()
+    {
+        foreach(var module in FeatureCatalog.Modules)
+        foreach(var route in (module.Shortcuts??[]).Select(s=>s.Route).Prepend(module.Route))
+        {
+            var parts=route.Split(':');
+            Assert.Equal(module.Key,parts[0]);
+            if(parts.Length==1)continue;
+            var tabs=parts[0] switch
+            {
+                "system"=>SystemPage.TabKeys,"ping"=>NetworkPage.TabKeys,"health"=>HealthPage.TabKeys,
+                "files"=>FilesPage.TabKeys,"tasks"=>TasksPage.TabKeys,"profiles"=>ProfilesPage.TabKeys,
+                _=>throw new InvalidOperationException(route)
+            };
+            Assert.Contains(parts[1],tabs);
+            if(parts.Length==3)Assert.Contains(parts[2],DiagnosticsPage.TabKeys);
+        }
+    }
     [Fact]
     public void Related_subtabs_are_adjacent_and_existing_route_keys_remain()
     {

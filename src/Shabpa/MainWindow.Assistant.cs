@@ -153,6 +153,7 @@ public partial class MainWindow
             app.OpenDesktopBoofiChat();
             return;
         }
+        PrepareFirstShow(); // explicit assistant opening is an intentional visual request
         if (_popupOpen) { _assistant?.FocusInput(); return; }
         if (_popup is null) BuildPopup();
         _popupOpen = true;

@@ -437,7 +437,9 @@ internal sealed partial class DesktopBoofi : Window
         _samples.Add((t,cursor.X,cursor.Y));
         if (_samples.Count > 12) _samples.RemoveAt(0);
         SetPos(DeskSpace.Fit(new Pt(cursor.X-_grab.X,cursor.Y-_grab.Y),Work,W,H));
-        _owl.ApplyFlight(new FlightFrame(_pos,98,98,Math.Sin(t*9)*8,1,true,false));
+        // In low mode direct pointer dragging remains functional, without animated wings or tilt.
+        if (Hub.I?.Settings.LowMemory != true)
+            _owl.ApplyFlight(new FlightFrame(_pos,98,98,Math.Sin(t*9)*8,1,true,false));
     }
 
     private void CancelPress()
@@ -471,6 +473,15 @@ internal sealed partial class DesktopBoofi : Window
             return;
         }
         if (Math.Abs(vx) > 1) _turnSide = Math.Sign(vx);
+        if (Hub.I?.Settings.LowMemory == true)
+        {
+            // Preserve throw/anger interaction, but settle immediately at the dragged position.
+            var n = _anger.Threw(DateTime.Now);
+            Stand();
+            if (n >= 3) { _chat?.Close(); Say(AngerMeter.Line(5,L.En,_rng)); }
+            else { _owl.SetMood(BidarMood.Surprised); Say(AngerMeter.Line(n,L.En,_rng)); }
+            return;
+        }
         _pose = DeskPose.Thrown;
         _body.X = _pos.X; _body.Y = _pos.Y;
         _body.Throw(vx,vy);

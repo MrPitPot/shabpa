@@ -39,6 +39,7 @@ public sealed class ConfettiLayer : Canvas
     {
         IsHitTestVisible = false;
         ClipToBounds = true;
+        if (Hub.I?.Settings.LowMemory == true) return;
         var rng = new Random(2610); // fixed seed: the same shower every time (and in screenshots)
         for (var i = 0; i < Count; i++)
         {

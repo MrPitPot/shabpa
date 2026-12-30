@@ -22,7 +22,7 @@ public sealed class UpdatePage : PageBase
     private readonly Button _install = new() { Style = St("BtnPrimary"), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _installText = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _progressText = new() { Style = St("Body"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-    private readonly ProgressBar _progress = new() { Style = St("UpdateBar"), Margin = new Thickness(0, 6, 0, 0), Maximum = 1, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed };
+    private readonly ProgressBar _progress = new() { Style = St(Motion.Enabled ? "UpdateBar" : "UpdateBarStatic"), Margin = new Thickness(0, 6, 0, 0), Maximum = 1, FlowDirection = FlowDirection.LeftToRight, Visibility = Visibility.Collapsed };
     private readonly GlassCard _notesCard = new() { Padding = new Thickness(24, 20, 24, 20), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _notesTitle = new() { Style = St("H2") };
     private readonly TextBlock _notesText = new() { Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };

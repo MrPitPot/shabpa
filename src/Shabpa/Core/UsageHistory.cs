@@ -15,6 +15,8 @@ public sealed class UsageApp
 public sealed class UsageDay
 {
     public DateOnly Date { get; set; }
+    // Kept in the existing array schema so older readers can still read the history.
+    public string ResetId { get; set; } = "";
     public Dictionary<string, UsageApp> Apps { get; set; } = [];
     /// <summary>Bytes received per hour of the day (all apps).</summary>
     public long[] HourDown { get; set; } = new long[24];
@@ -44,6 +46,7 @@ public sealed class UsageHistory
     private readonly Dictionary<DateOnly, UsageDay> _days = [];
     private readonly Dictionary<string, (long down, long up)> _seen = [];
     private DateOnly _seenDate;
+    private string _resetId = "";
 
     public int Days
     {
@@ -64,7 +67,7 @@ public sealed class UsageHistory
                 _seenDate = today;
             }
             if (!_days.TryGetValue(today, out var day))
-                _days[today] = day = new UsageDay { Date = today };
+                _days[today] = day = new UsageDay { Date = today, ResetId = _resetId };
 
             foreach (var app in apps)
             {
@@ -151,12 +154,65 @@ public sealed class UsageHistory
         get { lock (_gate) return _days.Count == 0 ? null : _days.Keys.Min(); }
     }
 
-    public void Clear()
+    /// <summary>Restores day totals and their exact history baseline from one committed source.
+    /// State.NetUsage may be from a different save, including before a clear: borrow paths only,
+    /// never import its byte counters. This also avoids attributing a previous session to the current hour.</summary>
+    public NetUsage ResumeMeter(DateTime now, NetUsage? previous)
+    {
+        var date = DateOnly.FromDateTime(now);
+        var result = new NetUsage { Date = date };
+        lock (_gate)
+        {
+            _seen.Clear();
+            _seenDate = date;
+            if (!_days.TryGetValue(date, out var day)) return result;
+            foreach (var (key, app) in day.Apps)
+            {
+                var path = previous?.Date == date && previous.Apps.TryGetValue(key, out var old) ? old.Path : "";
+                result.Apps[key] = new NetUsageEntry { Title = app.Title, Path = path, Down = app.Down, Up = app.Up };
+                _seen[key] = (app.Down, app.Up);
+            }
+        }
+        return result;
+    }
+
+    private void ClearCore()
     {
         lock (_gate)
         {
             _days.Clear();
             _seen.Clear();
+            _seenDate = default;
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_writeGate)
+        {
+            Interlocked.Increment(ref _requested);
+            ClearCore();
+        }
+    }
+
+    /// <summary>Commit a new reset generation before clearing data. An older main/backup/checkpoint
+    /// cannot be loaded after this marker commits, even after a crash between the subsequent writes.</summary>
+    public bool ClearPersisted(string file)
+    {
+        lock (_writeGate)
+        {
+            var id = Guid.NewGuid().ToString("N");
+            try { Store.AtomicFile(file + ".reset", System.Text.Encoding.UTF8.GetBytes(id)); }
+            catch (Exception ex) { Log.Write($"usage clear failed: {ex.GetType().Name}"); return false; }
+            Interlocked.Increment(ref _requested);
+            _resetId = id;
+            ClearCore();
+            // Do not copy the pre-clear history to .bak. A failed cleanup does not undo the
+            // committed marker: Load rejects every old-generation nonempty history.
+            foreach (var candidate in new[] { file + ".bak", file })
+                try { Store.AtomicFile(candidate, System.Text.Encoding.UTF8.GetBytes("[]")); }
+                catch (Exception ex) { Log.Write($"usage clear cleanup: {ex.GetType().Name}"); }
+            return true;
         }
     }
 
@@ -166,7 +222,7 @@ public sealed class UsageHistory
     // other days because Update detaches any day it reopens (including clock rollback).
     private static UsageDay CopyDay(UsageDay d) => new UsageDay
     {
-        Date = d.Date, HourDown = [.. d.HourDown], HourUp = [.. d.HourUp],
+        Date = d.Date, ResetId = d.ResetId, HourDown = [.. d.HourDown], HourUp = [.. d.HourUp],
         Apps = d.Apps.ToDictionary(p => p.Key, p => new UsageApp
             { Title = p.Value.Title, Down = p.Value.Down, Up = p.Value.Up })
     };
@@ -200,7 +256,7 @@ public sealed class UsageHistory
                         try
                         {
                             var old = File.ReadAllBytes(file);
-                            if (JsonSerializer.Deserialize<List<UsageDay>>(old,Json) is { } valid && valid.All(d=>d?.Apps != null))
+                            if (JsonSerializer.Deserialize<List<UsageDay>>(old,Json) is { } valid && ValidGeneration(valid))
                                 Store.AtomicFile(file + ".bak",old);
                         }
                         catch { /* retain older good backup */ }
@@ -223,7 +279,7 @@ public sealed class UsageHistory
     private static UsageDay Compact(UsageDay day)
     {
         if (day.Date >= DateOnly.FromDateTime(DateTime.Now)) return day;
-        var copy = new UsageDay { Date = day.Date, HourDown = day.HourDown, HourUp = day.HourUp };
+        var copy = new UsageDay { Date = day.Date, ResetId = day.ResetId, HourDown = day.HourDown, HourUp = day.HourUp };
         var other = new UsageApp { Title = L.T("سایر", "Other") };
         foreach (var (key, app) in day.Apps)
         {
@@ -241,15 +297,30 @@ public sealed class UsageHistory
         return copy;
     }
 
+    private bool ValidGeneration(List<UsageDay> days) => days.All(d => d?.Apps is not null
+        && string.Equals(d.ResetId ?? "", _resetId, StringComparison.Ordinal));
+
     public void Load(string file)
     {
+        // Kept outside profile recovery snapshots deliberately: restoring a checkpoint must
+        // not undo an explicit local deletion. Absent marker = legacy JSON array.
+        if (File.Exists(file + ".reset"))
+        {
+            try
+            {
+                var marker = File.ReadAllText(file + ".reset");
+                _resetId = Guid.TryParseExact(marker, "N", out _) ? marker : "!invalid";
+            }
+            catch { _resetId = "!invalid"; }
+            if (_resetId == "!invalid") Log.Write("usage reset marker invalid; refusing older generations");
+        }
         foreach (var candidate in new[] { file,file+".bak" })
         {
             try
             {
                 if (!File.Exists(candidate)) continue;
                 var days = JsonSerializer.Deserialize<List<UsageDay>>(File.ReadAllText(candidate),Json);
-                if (days is null || days.Any(d=>d?.Apps is null)) continue;
+                if (days is null || !ValidGeneration(days)) continue;
                 lock (_gate)
                 {
                     foreach (var day in days)

@@ -67,7 +67,7 @@ public sealed class RgbService : IDisposable
             if (_client.Connected)
             {
                 var done = new TaskCompletionSource();
-                _jobs.Enqueue(c => { c.Update(Dark, force: true); done.TrySetResult(); });
+                _jobs.Enqueue(c => { c.Update(Dark, force: true, blackout: true); done.TrySetResult(); });
                 done.Task.Wait(600);                                 // the lights go out before the PC does
             }
         }
@@ -86,7 +86,7 @@ public sealed class RgbService : IDisposable
         if (!rgb.Enabled || !rgb.StartupEffect || !_driving || rgb.Transition == "none") return;
         PlayTransition(false);                                  // the shutdown effect: about a second, then dark
         Thread.Sleep(RgbTransitions.DurationMs + 150);
-        _jobs.Enqueue(c => c.Update(Dark, force: true));
+        _jobs.Enqueue(c => c.Update(Dark, force: true, blackout: true));
         Thread.Sleep(150);
     }
 
@@ -216,7 +216,7 @@ public sealed class RgbService : IDisposable
     private Rgb[]? IdentifyOnly(RgbDevice device)
     {
         if (!_identify.TryGetValue(device.Index, out var until)) return null;
-        if (Environment.TickCount64 >= until) { _identify.TryRemove(device.Index, out _); return [Rgb.Black]; }
+        if (Environment.TickCount64 >= until) { _identify.TryRemove(device.Index, out _); if (WantsHardware && !_settings().Rgb.Enabled) _blackLeft = 3; return [Rgb.Black]; }
         return Blink(device);
     }
 
@@ -277,7 +277,8 @@ public sealed class RgbService : IDisposable
     {
         try
         {
-            foreach (var (rival, processes, services) in RgbRivals.Scan()) RgbRivals.Close(rival, processes, services);
+            foreach (var (rival, processes, services) in RgbRivals.Scan())
+                if (RgbRivals.CanClose(rival)) RgbRivals.Close(rival, processes, services);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or System.IO.IOException) { Log.Write($"rgb rivals: {ex.GetType().Name}"); }
     }
@@ -456,7 +457,7 @@ public sealed class RgbService : IDisposable
                     }
                     if (_client.Devices.Count > 0 && _blackLeft > 0 && _identify.IsEmpty)
                     {
-                        if (_client.Update(Dark, force: true)) _blackLeft--;
+                        if (_client.Update(Dark, force: true, blackout: true)) _blackLeft--;
                         else _nextConnect = Environment.TickCount64 + 2000;
                     }
                     else if (preview && !_identify.IsEmpty) _client.Update(IdentifyOnly);

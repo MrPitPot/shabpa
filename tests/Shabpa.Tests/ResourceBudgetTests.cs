@@ -1,3 +1,4 @@
+using Xunit;
 using Shabpa.Core;
 
 namespace Shabpa.Tests;
@@ -53,6 +54,25 @@ public sealed class ResourceBudgetTests
         Assert.Equal(0L, cache.Bytes);
     }
 
+    [Fact]
+    public void All_new_artwork_caches_remain_bounded_under_repeated_theme_and_outfit_changes()
+    {
+        var bytes = ArtworkBudget.DecodedBytes(768, 768, 32);
+        var limits = new[] { ArtworkBudget.DashboardBytes, ArtworkBudget.BoofiLayerBytes,
+            ArtworkBudget.BoofiCompositeBytes, ArtworkBudget.ShadowBytes };
+        foreach (var limit in limits)
+        {
+            var cache = new ResourceBudget<int, object>();
+            for (int i = 0; i < 512; i++)
+                cache.Put(i, new object(), bytes, limit);
+            Assert.InRange(cache.Bytes, 1, limit);
+            Assert.True(cache.TryGet(511, out _));
+            Assert.False(cache.TryGet(0, out _));
+            cache.Trim(0);
+            Assert.Equal(0L, cache.Bytes);
+        }
+    }
+
     [Theory]
     [InlineData(320, 320)]
     [InlineData(500, 640)]
@@ -61,6 +81,25 @@ public sealed class ResourceBudgetTests
     [InlineData(3840, 960)]
     public void Low_memory_decodes_only_the_needed_pixels_with_a_fixed_ceiling(int pixels, int expected) =>
         Assert.Equal(expected, ArtworkBudget.PlateWidth(pixels, true));
+
+    [Fact]
+    public void Low_only_decorative_budget_changes_leave_normal_dimensions_and_caps_unchanged()
+    {
+        Assert.Equal(0, ArtworkBudget.DashboardWidth(false));
+        Assert.Equal(640, ArtworkBudget.DashboardWidth(true));
+        Assert.Equal(ArtworkBudget.DashboardBytes, ArtworkBudget.DashboardCache(false));
+        Assert.Equal(4L * 1024 * 1024, ArtworkBudget.DashboardCache(true));
+        Assert.Equal(ArtworkBudget.BoofiLayerBytes, ArtworkBudget.BoofiLayerCache(false));
+        Assert.Equal(ArtworkBudget.BoofiCompositeBytes, ArtworkBudget.BoofiCompositeCache(false));
+        Assert.Equal(6L * 1024 * 1024, ArtworkBudget.BoofiLayerCache(true));
+        Assert.Equal(3L * 1024 * 1024, ArtworkBudget.BoofiCompositeCache(true));
+        Assert.Equal(768, ArtworkBudget.BoofiDecode(768, false));
+        Assert.Equal(448, ArtworkBudget.BoofiDecode(768, true));
+        Assert.Equal(224, ArtworkBudget.BoofiDecode(224, true));
+        Assert.Equal(2.0, ArtworkBudget.BoofiDpi(2, false));
+        Assert.Equal(1.0, ArtworkBudget.BoofiDpi(2, true));
+        Assert.True(ArtworkBudget.DecodedBytes(448,448,32) < ArtworkBudget.DecodedBytes(768,768,32)/2);
+    }
 
     [Fact]
     public void Low_memory_budget_and_decoded_pixel_estimate_are_substantially_lower()

@@ -48,7 +48,7 @@ public sealed class EnergyPage : PageBase
         {
             if (sampling == visible || Hub.Demo) return;
             sampling = visible;
-            if (visible) Hub.Telemetry.Acquire(); else Hub.Telemetry.Release();
+            if (visible) Hub.Telemetry.AcquirePage(); else Hub.Telemetry.ReleasePage();
         }
         IsVisibleChanged += (_, _) => Sample(IsLoaded && IsVisible);
         Loaded += (_, _) => Sample(IsVisible);
@@ -90,6 +90,7 @@ public sealed class EnergyPage : PageBase
         var save = new Button { Style = St("BtnPrimary"), Height = 42, Padding = new Thickness(24, 0, 24, 0) };
         save.Content = PowerUi.ButtonContent("chk", new TextBlock { Text = L.T("ذخیره", "Save"), FontWeight = FontWeights.Bold });
         save.Click += OnSaveTariff;
+        TextCommit.Bind(_tariffBox, save);
         _tariffControls.Children.Add(save);
         Grid.SetColumn(_tariffControls, 1);
         _tariffGrid.Children.Add(_tariffControls);

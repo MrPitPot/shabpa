@@ -18,6 +18,7 @@ public interface ITourHost
     /// <summary>The element a target name (see <see cref="TourTargets"/>) stands for right now, or null while it is not on screen.</summary>
     FrameworkElement? Resolve(string target);
     void GoTo(string pageKey);
+    bool IsAvailable(string pageKey) => true;
 }
 
 /// <summary>The dimmed layer with one lit "hole". The hole (x, y, width, height) and the ring pulse are plain properties so the
@@ -105,6 +106,7 @@ public sealed class TourOverlay : Grid
     private bool _placed, _closing;
     private Size _bubbleSize;
     private DateTime _holdUntil = DateTime.MinValue;
+    private bool _routeRetried;
     private string _themeKey = "";
     private readonly Action<TourEnd> _onFinished;
 
@@ -142,7 +144,7 @@ public sealed class TourOverlay : Grid
         Focusable = false;
         Children.Add(_spot);
         _ring.RenderTransform = new TransformGroup { Children = { _ringScale, _ringMove } };
-        _ring.CacheMode = new BitmapCache(1);
+        if (Hub.I?.Settings.LowMemory != true) _ring.CacheMode = new BitmapCache(1);
         _ring.BorderBrush = K.Brush("Accent");
         _ring.BorderThickness = new Thickness(2);
         Children.Add(_ring);
@@ -376,6 +378,9 @@ public sealed class TourOverlay : Grid
     {
         if (_closing) return;
         var step = _session.Current;
+        _routeRetried=false;
+        _holdUntil=DateTime.MinValue;
+        if (!_host.IsAvailable(step.Page) || step.NeedsClick&&!_host.IsAvailable(step.ClickPage)) { _session.Next(); return; }
         if (TourSteps.NeedsPage(step, _host.ActiveKey) || TourSteps.WantsTab(step))
         {
             _host.GoTo(step.Page); // once per step: the page, and the tab inside it when the step names one
@@ -425,11 +430,13 @@ public sealed class TourOverlay : Grid
         if (_themeKey != Ui.Theme.Key) { _themeKey = Ui.Theme.Key; _spot.InvalidateVisual(); _bubble.Background = OpaqueCard(); }
         if (DateTime.UtcNow < _holdUntil) return;
         var step = _session.Current;
-        if (TourSteps.NeedsPage(step, _host.ActiveKey))
+        if (!_host.IsAvailable(step.Page) || step.NeedsClick&&!_host.IsAvailable(step.ClickPage)) { _session.Next(); return; }
+        if (TourSteps.NeedsPage(step, _host.ActiveKey) && !_routeRetried)
         {
-            // something else opened a page since: bring the step's page back so the lit area is never over a stale target
+            // One retry only. If navigation fails, center the explanation; never loop on a stale/disabled route.
+            _routeRetried=true;
             _host.GoTo(step.Page);
-            _holdUntil = DateTime.UtcNow.AddMilliseconds(Motion.Enabled ? 260 : 40);
+            _holdUntil = DateTime.UtcNow.AddMilliseconds(Motion.Enabled ? 700 : 150);
             return;
         }
         Place(animate: true, force: false);
@@ -458,6 +465,9 @@ public sealed class TourOverlay : Grid
     {
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
         var target = TargetRect(out var missing);
+        if(TourSteps.NeedsPage(_session.Current,_host.ActiveKey)){target=null;missing=true;}
+        _spot.PassThrough=_session.Current.NeedsClick&&!missing&&target is not null;
+        _hint.Visibility=_spot.PassThrough?Visibility.Visible:Visibility.Collapsed;
         // The preceding spotlight must not remain over an unrelated control.
         // Follow() keeps searching and moves the centered card once the new target is ready.
         if (missing) target = null;

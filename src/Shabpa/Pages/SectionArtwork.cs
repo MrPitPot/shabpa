@@ -41,18 +41,14 @@ internal static class SectionArtwork
 
     public static Border OverlayMap()
     {
-        var brush = new ImageBrush(DashboardArt.Load("tools", "overlay-layout"))
-        {
-            Stretch = Stretch.UniformToFill,
-            Opacity = .56,
-        };
-        brush.Freeze();
+        var art = new Border { CornerRadius = new CornerRadius(12) };
+        DashboardArt.ApplyBackground(art, Border.BackgroundProperty, "tools", "overlay-layout", .56);
         return new Border
         {
             Background = Brushes.Black,
             CornerRadius = new CornerRadius(12),
             IsHitTestVisible = false,
-            Child = new Border { Background = brush, CornerRadius = new CornerRadius(12) },
+            Child = art,
         };
     }
 }

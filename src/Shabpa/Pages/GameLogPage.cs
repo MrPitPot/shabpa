@@ -36,8 +36,15 @@ public sealed class GameLogPage : PageBase
         : L.T("نوبت‌های ثبت‌شده، دماها و مصرف هر نوبت، و برنامه‌هایی که کنارش باز بودن.", "Logged sessions, their temperatures and load, and the programs that ran next to it.");
     public override UIElement? HeaderAccessory => _game is null ? null : _back;
 
-    public GameLogPage()
+    // History stays in the game-log service; keep the user's report selection, not its WPF tree.
+    internal sealed record ViewState(PlaySpan Span, string? Game, string? Session);
+    internal ViewState CaptureViewState() => new(_span, _game, _session);
+
+    public GameLogPage() : this(null) { }
+
+    internal GameLogPage(ViewState? state)
     {
+        if (state is not null) (_span, _game, _session) = (state.Span, state.Game, state.Session);
         GroupC.EnsureIcons();
         _seg = new Segmented([L.T("امروز", "Today"), L.T("این هفته", "This week"), L.T("این ماه", "This month"), L.T("همه", "All time")], Array.IndexOf(Spans, _span), compact: true);
         _seg.Changed += i =>
@@ -57,14 +64,47 @@ public sealed class GameLogPage : PageBase
         Loaded += (_, _) =>
         {
             if (!_hooked) { _hooked = true; Hub.GameLog.Changed += OnLogChanged; }
-            _live.Start();
             _animateBars = true;
             Build(true);
         };
-        Unloaded += (_, _) => { _live.Stop(); if (_hooked) { _hooked = false; Hub.GameLog.Changed -= OnLogChanged; } };
+        Unloaded += (_, _) => { _liveCard?.Stop(); if (_hooked) { _hooked = false; Hub.GameLog.Changed -= OnLogChanged; } };
     }
 
-    private void OnLogChanged() => Dispatcher.BeginInvoke(() => { if (IsLoaded) Build(false); });
+    private void OnLogChanged()
+    {
+        if (!Hub.WindowShown) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (IsLoaded && IsVisible && Hub.WindowShown) Build(false);
+        });
+    }
+
+    internal void WindowVisibilityChanged(bool shown)
+    {
+        if (shown && IsLoaded && IsVisible && _game is null) _liveCard?.Start();
+        else _liveCard?.Stop();
+    }
+
+    internal override int DerivedVisualSets => _root.Children.Count == 0 ? 0 : 1;
+
+    internal override object? ProjectionStateKey => (_span, _game, _session);
+    internal override bool ReleaseDetachedVisuals() => !IsLoaded && !IsVisible && ReleaseProjection();
+    internal override bool ReleaseHiddenVisuals() => ReleaseProjection();
+
+    private bool ReleaseProjection()
+    {
+        // Span, selected game and session IDs remain in the page. The Hub retains the
+        // authoritative history, and all derived visuals are reconstructed on Loaded.
+        if (_root.Children.Count == 0) return false;
+        _liveCard?.Stop();
+        if (_liveCard?.Parent is Panel liveParent) liveParent.Children.Remove(_liveCard);
+        _root.Reset();
+        _list.Children.Clear();
+        _sessions.Children.Clear();
+        _detail.Child = null;
+        foreach (var card in new[] { _time, _games, _top, _net }) card.Spark?.Set([]);
+        return true;
+    }
 
     /// <summary>Shows the list (null) or one game's detail.</summary>
     public void Open(string? gameKey, bool animate = false)
@@ -90,12 +130,17 @@ public sealed class GameLogPage : PageBase
     private void Build(bool cascade)
     {
         _root.Reset();
-        if (_game is not null && Hub.GameLog.Game(_game) is { } entry) BuildDetail(entry);
+        if (_game is not null && Hub.GameLog.Game(_game) is { } entry)
+        {
+            _liveCard?.Stop();
+            BuildDetail(entry);
+        }
         else
         {
             _game = null;
             BuildList();
         }
+        WindowVisibilityChanged(Hub.WindowShown);
         RaiseHeaderChanged();
         if (cascade && IsLoaded) CMo.Cascade(_root);
         _animateBars = false;
@@ -552,12 +597,13 @@ internal sealed class LiveGameCard : GlassCard
         panel.Children.Add(_numbers);
         panel.Children.Add(_impact);
         Child = panel;
-        _timer.Tick += (_, _) => Refresh();
+        _timer.Tick += (_, _) => { if (Hub.WindowShown) Refresh(); };
     }
 
     public void Start()
     {
-        if (!Hub.Demo && !_acquired) { _acquired = true; Hub.Telemetry.Acquire(); }
+        if (!Hub.Demo && !_acquired) { _acquired = true; Hub.Telemetry.AcquirePage(); }
+        if (_timer.IsEnabled) return;
         _timer.Start();
         Refresh();
     }
@@ -565,7 +611,7 @@ internal sealed class LiveGameCard : GlassCard
     public void Stop()
     {
         _timer.Stop();
-        if (_acquired) { _acquired = false; Hub.Telemetry.Release(); }
+        if (_acquired) { _acquired = false; Hub.Telemetry.ReleasePage(); }
     }
 
     private void Refresh()

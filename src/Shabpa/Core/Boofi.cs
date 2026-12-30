@@ -66,14 +66,37 @@ public static partial class BoofiCatalog
 /// <summary>What Boofi wears right now, for every little Boofi in the app (the dock, the assistant): the rewards engine sets it.</summary>
 public static class BoofiOutfit
 {
-    private static Dictionary<string, string> _current = [];
-    public static IReadOnlyDictionary<string, string> Current => _current;
+    private static Dictionary<string, string> _local = [];
+    private static Dictionary<string, string>? _verifiedAccount;
+    public static IReadOnlyDictionary<string, string> Current => _verifiedAccount ?? _local;
     public static event Action? Changed;
+    private static bool Same(IReadOnlyDictionary<string,string> a,IReadOnlyDictionary<string,string> b)=>
+        a.Count==b.Count&&a.All(kv=>b.TryGetValue(kv.Key,out var v)&&v==kv.Value);
 
     public static void Set(IReadOnlyDictionary<string, string> worn)
     {
-        if (worn.Count == _current.Count && worn.All(kv => _current.TryGetValue(kv.Key, out var v) && v == kv.Value)) return;
-        _current = new(worn);
-        Changed?.Invoke();
+        if(_verifiedAccount is null&&Same(worn,_local))return;
+        var before=Current;
+        _local=new(worn);
+        _verifiedAccount=null; // an explicit local wardrobe selection wins
+        if(!Same(before,Current))Changed?.Invoke();
+    }
+
+    /// <summary>Session-only account appearance; never copies entitlements or spent feathers to the local profile.
+    /// Caller has just fetched a wallet and a look from the authenticated account transport.</summary>
+    internal static bool UseVerifiedAccount(PortableWallet wallet,PortableLookSnapshot snapshot)
+    {
+        if(!wallet.Managed||wallet.WalletId!=snapshot.WalletId||snapshot.Look.Worn.Any(kv=>
+            !wallet.Owned.Contains(kv.Value)||BoofiCatalog.Find(kv.Value)?.Slot!=kv.Key))return false;
+        var before=Current;
+        _verifiedAccount=new(snapshot.Look.Worn);
+        if(!Same(before,Current))Changed?.Invoke();
+        return true;
+    }
+    internal static void ClearVerifiedAccount()
+    {
+        if(_verifiedAccount is null)return;
+        var before=Current;_verifiedAccount=null;
+        if(!Same(before,Current))Changed?.Invoke();
     }
 }

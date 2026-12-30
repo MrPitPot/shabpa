@@ -44,57 +44,43 @@ public static class TourSteps
 
     public static readonly IReadOnlyList<TourStep> All =
     [
-        new("welcome", "", "home", "به شب‌پا خوش اومدی!", "Welcome to Shabpa", "با چند قدم کوتاه، جای ابزارهای اصلی رو یاد بگیر. هر وقت خواستی با Esc خارج شو یا از تنظیمات دوباره شروع کن.", "Take a short tour of the main tools. Press Esc to leave at any time, or replay it in Settings."),
-
-        new("sidebar", "sidebar", "home", "منوی اصلی", "The main menu", "ابزارهای بازی، اینترنت، سیستم و کارهای روزمره به ترتیب موضوع دسته‌بندی شدن.", "Gaming, networking, system and everyday tools are grouped by purpose."),
-
-        new("home", "page:0", "home", "خانه و بوفی", "Home and Boofi", "اینجا وضعیت سیستم، زمان‌بندی‌ها و دسترسی سریع به ابزارها رو می‌بینی. بوفی هم می‌تونه راهنماییت کنه.", "See system status, schedules and quick actions here. Boofi can help you find tools."),
-
-        new("gaming", "nav:gaming", "home", "اورلی بازی", "Game overlay", "FPS، دما، مصرف سخت‌افزار و سنسورهای موجود رو موقع بازی ببین.", "See FPS, temperatures, hardware load and supported sensors while gaming.", ClickPage: "gaming", ClickFa: "روی نمایش بازی کلیک کن", ClickEn: "Click Game overlay"),
-
-        new("gaming-page", "page:0", "gaming", "تنظیمات اورلی", "Overlay settings", "انتخاب کن چه اطلاعاتی، با چه اندازه، رنگ و موقعیتی روی بازی دیده بشه.", "Choose the information, size, colour and placement of your overlay."),
-
-        new("playtime", "nav:playtime", "playtime", "زمان بازی", "Playtime", "زمان و خلاصه وضعیت هر جلسه بازی رو ببین؛ خروج موقت از بازی با Alt+Tab نباید جلسه جدید بسازه.", "Review playtime and each session’s summary. Alt+Tab does not end a running game session."),
-
-        new("mic", "nav:mic", "mic", "میکروفون", "Microphone", "صدای اضافی محیط رو کمتر کن و سطح ورودی میکروفون رو بررسی کن.", "Reduce background noise and check your microphone level."),
-
-        new("rewards", "nav:rewards", "rewards", "مدال و مأموریت", "Medals & quests", "با استفاده از ابزارها مأموریت انجام بده و پاداش و مدال بگیر.", "Complete quests using Shabpa’s tools and earn rewards and medals."),
-
-        new("ping-live", "tab:live", "ping:live", "وضعیت اینترنت", "Network status", "پینگ و مصرف لحظه‌ای اینترنت رو بررسی کن؛ تاریخچه مصرف هم در همین بخشه.", "See live ping and traffic, or switch to Usage history."),
-
-        new("ping-diagnostics", "tab:diagnostics", "ping:diagnostics", "عیب‌یابی اتصال", "Connection diagnostics", "پایداری اتصال، نوسان پینگ و خطاهای شبکه رو بررسی کن.", "Investigate connection stability, ping fluctuations and network errors."),
-
-        new("dns", "nav:dns", "dns", "دی‌ان‌اس", "DNS", "سرورهای DNS رو مقایسه کن و در صورت نیاز یکی رو انتخاب کن.", "Compare DNS servers and choose one if needed."),
-
-        new("download", "nav:download", "download", "دانلود زمان‌بندی‌شده", "Scheduled download", "زمان اجرای لانچرها مثل استیم رو تعیین کن و مراحل دانلود رو آموزش بده یا امتحان کن.", "Schedule launchers such as Steam, teach download actions or test the learned routine."),
-
-        new("system-power", "tab:power", "system:power", "خاموشی و زمان‌بندی", "Shutdown and schedules", "خاموشی، خواب یا راه‌اندازی مجدد رو زمان‌بندی کن؛ یا شرطی مثل پایان دانلود بذار.", "Schedule shutdown, sleep or restart, or use a condition such as the end of a download."),
-
-        new("system-optimize", "tab:optimize", "system:optimize", "بهینه‌سازی سیستم", "System optimisation", "مدیریت حافظه و تنظیمات بازی اینجاست. تنظیمات مربوط به خواب، مصرف برق و تلگرام هم در کنترل سیستم هستن.", "Memory and game tuning live here. Sleep, energy and Telegram have their own system tabs."),
-
-        new("profiles", "tab:profiles", "profiles:profiles", "پروفایل و خودکارسازی", "Profiles & automation", "پروفایل تنظیمات بساز؛ کارهای خودکار و سابقه اجرا هم در همین بخش قرار دارن.", "Create profiles, automate tasks and inspect run history in this section."),
-
-        new("health", "tab:overview", "health:overview", "سلامت سیستم", "System health", "وضعیت سیستم، امنیت، برنامه‌ها، درایورها و گزارش‌ها رو بررسی کن.", "Review system health, security, apps, drivers and reports."),
-
-        new("health-diagnostics", "tab:diagnostics", "health:diagnostics:game", "عیب‌یاب و حالت امن", "Diagnostics & safe recovery", "برای مشکل بازی یا برنامه از عیب‌یاب استفاده کن؛ حالت امن در همین زیرمجموعه است.", "Investigate game and app issues. Safe recovery is in the same diagnostics section."),
-
-        new("files-activity", "tab:activity", "files:activity", "پایش دیسک", "Disk activity", "خواندن و نوشتن لحظه‌ای و اطلاعات سلامت دیسک‌های پشتیبانی‌شده رو ببین.", "See live disk reads and writes and available health information for supported drives."),
-
-        new("files-backup", "tab:backup", "files:backup", "پشتیبان‌گیری", "Backup", "از فایل‌ها نسخه پشتیبان فشرده بگیر. فضای دیسک، پاک‌سازی و فایل‌های تکراری هم در همین بخش هستن.", "Create compressed backups. Disk space, clean-up and duplicate files are nearby."),
-
-        new("comfort", "nav:comfort", "comfort", "نور شب و استراحت", "Night light & rest", "نور صفحه رو در شب تنظیم کن و یادآوری استراحت داشته باش.", "Adjust the screen for nighttime use and set break reminders."),
-
-        new("rgb", "nav:rgb", "rgb", "نورپردازی", "Lighting", "رنگ و جلوه تجهیزات RGB پشتیبانی‌شده رو انتخاب کن.", "Choose colours and effects for supported RGB devices."),
-
-        new("tasks", "tab:focus", "tasks:focus", "کار و تمرکز", "Tasks & focus", "برای تمرکز زمان بگیر و یادآورها و فعالیت هفتگی رو از تب‌های کناری ببین.", "Use focus sessions, reminders and weekly activity from the neighbouring tabs."),
-
-        new("weather", "nav:weather", "weather", "آب‌وهوا", "Weather", "شهرت رو انتخاب کن تا وضعیت و پیش‌بینی روزهای آینده رو ببینی.", "Choose your city to see current weather and upcoming forecasts."),
-
-        new("support", "nav:support", "support", "پشتیبانی", "Support", "اگر مشکلی یا پیشنهادی داری از اینجا با پشتیبانی در ارتباط باش.", "Contact support if you have a problem or an idea."),
-
-        new("update", "nav:update", "update", "به‌روزرسانی‌ها", "Updates", "نسخه جدید رو بررسی کن و پیشرفت دانلود رو ببین.", "Check for new versions and see download progress."),
-
-        new("replay", "id:tour.replay", "settings", "تنظیمات و پایان تور", "Settings and replay", "زبان، تم و قابلیت‌ها رو از تنظیمات تغییر بده. هر وقت خواستی با همین دکمه دوباره تور رو ببین.", "Change the language, theme and features in Settings. Replay this tour from this button whenever you like."),
+        new("welcome","","home","به شب‌پا خوش اومدی!","Welcome to Shabpa",
+            "چند قدم کوتاه برای پیدا کردن ابزار دلخواهت. لازم نیست همه امکانات را استفاده کنی؛ هر زمان خواستی با Esc تور را ببند.",
+            "A few steps to find the right tools. You do not need every feature; press Esc to exit anytime."),
+        new("sidebar","sidebar","home","انتخاب بر اساس نیاز","Find tools by goal",
+            "منو بر اساس هدف دسته‌بندی شده؛ برنامه‌ریزی، بازی، اینترنت، شخصی‌سازی و ابزارهای روزمره.",
+            "The menu is grouped by goal: planning, gaming, internet, personalization and everyday tools."),
+        new("start","id:features.start","home","از کجا شروع کنم؟","Getting started",
+            "این دکمه مسیرهای پیشنهادی را نشان می‌دهد. یک هدف انتخاب کن تا مستقیم ابزار مربوط را باز کنی.",
+            "This button shows suggested paths. Pick a goal to jump straight to its tools."),
+        new("system-power","tab:power","system:power","برنامه‌ریزی خاموشی","Schedule power actions",
+            "خاموشی یا خواب را زمان‌بندی کن؛ برای پایان دانلود هم می‌توانی شرط بگذاری.",
+            "Schedule shutdown or sleep, or use a condition like the end of a download."),
+        new("download","nav:download","download","دانلود زمان‌بندی‌شده","Scheduled downloads",
+            "زمان اجرای لانچر و دانلود را تعیین کن. تا وقتی تنظیم نکردی، چیزی اجرا نمی‌شود.",
+            "Schedule launcher downloads. Nothing runs until you set it up."),
+        new("gaming","nav:gaming","home","اورلی بازی","Game overlay",
+            "برای دیدن FPS و دما در بازی، این بخش را باز کن.","Open this tool to see FPS and temperatures in games.",
+            ClickPage:"gaming",ClickFa:"روی اورلی بازی کلیک کن",ClickEn:"Click Game overlay"),
+        new("gaming-page","page:0","gaming","اورلی دلخواه","Choose your overlay",
+            "اطلاعات و جای نمایش را خودت انتخاب کن.","Choose what to display and where it appears."),
+        new("health","tab:diagnostics","health:diagnostics:game","سلامت و عیب‌یابی","Health & diagnostics",
+            "اگر مشکلی در بازی یا سیستم داری، اینجا بررسی و گزارش تهیه کن.","Investigate game or system issues and prepare a report."),
+        new("ping-live","tab:live","ping:live","اینترنت و اتصال","Internet & connection",
+            "پینگ، مصرف لحظه‌ای و تاریخچه اینترنت را بررسی کن؛ DNS و عیب‌یابی کنار این بخش هستند.",
+            "Review ping, live traffic and usage history; DNS and connection diagnostics are nearby."),
+        new("rewards","nav:rewards","rewards","شخصی‌سازی و بوفی","Personalize & Boofi",
+            "لباس، تم، مدال و مأموریت‌های بوفی از اینجا قابل دسترسی‌اند.","Find Boofi outfits, themes, medals and quests here."),
+        new("files-backup","tab:backup","files:backup","فایل و پشتیبان","Files & backup",
+            "فضای دیسک و نسخه‌های پشتیبان را مدیریت کن.","Manage disk space and compressed backups."),
+        new("modules","id:features.manage","settings","فقط امکانات مورد نیازت","Choose your features",
+            "همهٔ امکانات بیشتر همراه برنامه نصب شده‌اند. هر بخش را که لازم نداری غیرفعال کن؛ داده‌ها پاک نمی‌شوند.",
+            "All more features are bundled. Disable modules you do not need; your data is not deleted."),
+        new("update","nav:update","update","به‌روزرسانی","Updates",
+            "از این بخش نسخه جدید و وضعیت دریافت را بررسی کن.","Check new versions and download progress here."),
+        new("replay","id:tour.replay","settings","راهنما همیشه در دسترس است","Help is always here",
+            "هر زمان خواستی با همین دکمه دوباره تور را ببین؛ یا از خانه مسیر شروع سریع را باز کن.",
+            "Replay this tour here whenever you want, or open Getting started from Home.")
     ];
 
     /// <summary>The step wants a page that is not the open one. A step may name a tab too («system:tune»); the window's active key is the page

@@ -116,10 +116,12 @@ public sealed class WeatherClient
     public const string SourceName = "Open-Meteo.com";
 
     private readonly Func<string> _proxy;
+    internal CancellationToken Lifetime { get; }
     private readonly Dictionary<string, Task<WeatherReport>> _forecasts = [];
     internal static readonly TimeSpan ForecastFreshFor = TimeSpan.FromMinutes(15);
 
-    public WeatherClient(Func<string> proxy) => _proxy = proxy;
+    public WeatherClient(Func<string> proxy, CancellationToken lifetime = default)
+    { _proxy = proxy; Lifetime = lifetime; }
 
     private HttpClient Http()
     {
@@ -137,14 +139,21 @@ public sealed class WeatherClient
 
     // The first part of an HttpClient call (looking for a proxy, resolving the name) runs on the caller's thread before the first await;
     // a real log showed the window frozen for 21 s inside it. Both calls therefore start on the thread pool.
-    public Task<List<WeatherCity>> SearchAsync(string query, bool persian, CancellationToken ct = default) =>
-        Task.Run(() => SearchCore(query, persian, ct), ct);
+    public async Task<List<WeatherCity>> SearchAsync(string query, bool persian, CancellationToken ct = default)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, Lifetime);
+        return await Task.Run(() => SearchCore(query, persian, linked.Token), linked.Token).ConfigureAwait(false);
+    }
 
-    public Task<WeatherReport> ForecastAsync(WeatherCity city, CancellationToken ct = default) =>
-        Task.Run(() => ForecastCore(city, ct), ct);
+    public async Task<WeatherReport> ForecastAsync(WeatherCity city, CancellationToken ct = default)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, Lifetime);
+        return await Task.Run(() => ForecastCore(city, linked.Token), linked.Token).ConfigureAwait(false);
+    }
 
     internal Task<WeatherReport> SharedForecastAsync(WeatherCity city)
     {
+        Lifetime.ThrowIfCancellationRequested();
         var key = WeatherCities.Key(city);
         lock (_forecasts)
         {

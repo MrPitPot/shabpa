@@ -45,6 +45,180 @@ public class PageRebuildTests
     }
 
     [Fact]
+    public void Network_and_rewards_root_snapshots_preserve_filters_without_business_side_effects()
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+            var usage = new UsagePage.ViewState(UsagePage.Span.Month, "saved-app");
+            var live = new PingPage.ViewState(true);
+            var state = new NetworkPage.ViewState("usage", live, usage);
+            var net = new NetworkPage(state);
+            var snapshot = Assert.IsType<NetworkPage.ViewState>(net.CaptureViewState());
+            Assert.Equal(state, snapshot);
+            Assert.Equal("usage", net.ResourceSubroute);
+            Assert.Equal(1, net.MaterializedTabs); // restored straight to Usage, no Live visual allocation
+            Assert.Equal(live, net.CaptureViewState()!.Live);
+            var inactive = new NetworkPage(state with { Tab = "live" });
+            Assert.Equal(1, inactive.MaterializedTabs);
+            Assert.Equal(usage, inactive.CaptureViewState()!.Usage); // sleep again before Usage opened
+            inactive.Select("diagnostics");
+            Assert.Null(inactive.CaptureViewState()); // preserve draft/probe/results
+            var fresh = new NetworkPage();
+            var page = Assert.IsType<PingPage>(fresh.PageOf<PingPage>());
+            var target = AllDescendants(page).OfType<TextBox>().First();
+            target.Text = "unsaved.example";
+            Assert.Null(fresh.CaptureViewState());
+            Assert.Equal("unsaved.example", target.Text);
+
+            var rewardsEngine = Hub.I.Rewards;
+            var feathers = rewardsEngine.State.Feathers;
+            var owned = rewardsEngine.State.Owned.ToArray();
+            var shop = new Shabpa.Core.BoofiShopState("", "", "", "cheap");
+            var part = Shabpa.Core.BoofiCatalog.All.First(p => p.Slot == "hat");
+            var wardrobe = new Shabpa.Core.BoofiWardrobeState(part.Slot, part.Id);
+            var rewardState = new RewardsPage.ViewState(1, RewardsPage.Filter.Locked, shop,
+                wardrobe, Shabpa.Core.PremiumTheme.All[0].Key, ["seen"], true, new() { [0] = 96, [1] = 48 });
+            var reward = new RewardsPage(rewardState);
+            var captured = Assert.IsType<RewardsPage.ViewState>(reward.CaptureViewState());
+            Assert.Equal("shop", reward.ResourceSubroute);
+            Assert.Equal(rewardState.Shop, captured.Shop);
+            Assert.Equal(rewardState.MedalFilter, captured.MedalFilter);
+            Assert.Equal(rewardState.Wardrobe, captured.Wardrobe);
+            Assert.Equal(rewardState.ThemeKey, captured.ThemeKey);
+            Assert.Equal(rewardState.Seen, captured.Seen);
+            Assert.Equal(96, captured.Offsets[0]);
+            Assert.Equal(48, captured.Offsets[1]);
+            Assert.Equal(feathers, rewardsEngine.State.Feathers);
+            Assert.Equal(owned, rewardsEngine.State.Owned.ToArray());
+            var preview = new RewardsPage(rewardState with { Tab = 2 });
+            Assert.Equal(wardrobe, preview.CaptureViewState()!.Wardrobe);
+        });
+    }
+
+    private static IEnumerable<DependencyObject> AllDescendants(DependencyObject root)
+    {
+        yield return root;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach (var item in AllDescendants(child)) yield return item;
+    }
+
+    [Fact]
+    public void Root_snapshots_restore_user_selection_without_sharing_visuals()
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+            var history = new Dictionary<string, double[]>
+            {
+                ["cpu"] = [11, 22], ["ram"] = [33], ["gpu"] = [44], ["net"] = [55],
+            };
+            var originalState = new HomePage.ViewState(Shabpa.Core.PowerAction.Hibernate, 120, DateTime.Now,
+                "last-cleaned", 12, history, null, null, DateTime.MinValue, "");
+            var home = new HomePage(originalState);
+            var captured = Assert.IsType<HomePage.ViewState>(home.CaptureViewState());
+            var restoredHome = new HomePage(captured);
+            var restored = Assert.IsType<HomePage.ViewState>(restoredHome.CaptureViewState());
+            Assert.NotSame(home.Content, restoredHome.Content);
+            Assert.Equal(originalState.Action, restored.Action);
+            Assert.Equal(120, restored.Delay);
+            Assert.Equal("last-cleaned", restored.RamNote);
+            Assert.Equal(originalState.OnSince, restored.OnSince);
+            Assert.Equal(originalState.Seconds, restored.Seconds);
+            Assert.Equal(history["cpu"], restored.History["cpu"]);
+            Assert.NotSame(history["cpu"], restored.History["cpu"]);
+
+            var gameState = new GameLogPage.ViewState(Shabpa.Core.PlaySpan.Month, "saved-game", "saved-session");
+            var playtime = new GameLogPage(gameState);
+            var restoredPlaytime = new GameLogPage(playtime.CaptureViewState());
+            Assert.NotSame(playtime.Content, restoredPlaytime.Content);
+            Assert.Equal(gameState, restoredPlaytime.CaptureViewState());
+        });
+    }
+
+    [Fact]
+    public void Derived_cabinet_and_history_views_rebuild_after_release_without_recreating_pages()
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+
+            var rewards = new RewardsPage();
+            rewards.Refresh();
+            Assert.Equal(1, rewards.DerivedVisualSets);
+            var root = Assert.IsType<StackPanel>(rewards.Content);
+            var tabs = Assert.IsType<StackPanel>(root.Children[0]);
+            void Select(int index)
+            {
+                if (tabs.Children.OfType<Segmented>().SingleOrDefault() is { } segmented) segmented.Select(index);
+                else tabs.Children.OfType<RadioButton>().ElementAt(index).IsChecked = true;
+            }
+
+            Select(1); // open Shop and allow the no-longer-visible cabinet to age out
+            Assert.Equal("shop", rewards.ResourceSubroute);
+            Assert.True(rewards.TrimVisualViews(Environment.TickCount64 + 90_000, false, null));
+            Assert.Equal(0, rewards.DerivedVisualSets);
+            rewards.Refresh(); // a reward change while Shop is selected must not rebuild cabinet
+            Assert.Equal(0, rewards.DerivedVisualSets);
+            Select(0);
+            Assert.Equal("medals", rewards.ResourceSubroute);
+            Assert.Equal(1, rewards.DerivedVisualSets);
+            Assert.True(rewards.TrimVisualViews(Environment.TickCount64 + 180_000, true, 0));
+            Assert.Equal(0, rewards.DerivedVisualSets);
+            rewards.Refresh();
+            Assert.Equal(1, rewards.DerivedVisualSets);
+
+            var network = new NetworkPage();
+            network.Select("usage");
+            var usage = Assert.IsType<UsagePage>(network.PageOf<UsagePage>());
+            usage.Refresh();
+            Assert.Equal(1, usage.DerivedVisualSets);
+            network.Select("live");
+            Assert.True(network.TrimInactiveTabs(Environment.TickCount64 + 60_000));
+            Assert.Equal(0, usage.DerivedVisualSets);
+            network.Select("usage");
+            Assert.Same(usage, network.PageOf<UsagePage>());
+            usage.Refresh();
+            Assert.Equal(1, usage.DerivedVisualSets);
+
+            var playtime = new GameLogPage();
+            playtime.Refresh();
+            Assert.Equal(1, playtime.DerivedVisualSets);
+            Assert.True(playtime.ReleaseDetachedVisuals());
+            Assert.Equal(0, playtime.DerivedVisualSets);
+            Assert.False(playtime.ReleaseDetachedVisuals());
+            playtime.Refresh();
+            Assert.Equal(1, playtime.DerivedVisualSets);
+        });
+    }
+
+    [Fact]
+    public void Theme_store_and_owned_gallery_release_visuals_without_discarding_owned_items()
+    {
+        StaRunner.Run(() =>
+        {
+            Prepare();
+            var store = new ThemeStoreView(Hub.I);
+            Assert.True(store.HasVisuals);
+            Assert.True(store.ReleaseInactiveVisuals());
+            Assert.False(store.HasVisuals);
+            Assert.False(store.ReleaseInactiveVisuals());
+            store.Refresh();
+            Assert.True(store.HasVisuals);
+            var theme = PremiumTheme.All[0];
+            Hub.I.Rewards.State.Owned.Add(theme.OwnedId);
+            var owned = new OwnedThemeGallery(Hub.I);
+            Assert.True(owned.Refresh());
+            Assert.True(owned.MaterializedTiles > 0);
+            Assert.True(owned.ReleaseInactiveVisuals());
+            Assert.Equal(0, owned.MaterializedTiles);
+            Assert.Contains(theme.OwnedId, Hub.I.Rewards.State.Owned);
+            Assert.True(owned.Refresh());
+            Assert.True(owned.MaterializedTiles > 0);
+        });
+    }
+
+    [Fact]
     public void File_rows_explain_why_an_installed_app_is_protected()
     {
         StaRunner.Run(() =>

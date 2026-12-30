@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Shabpa.Core;
 
 namespace Shabpa.Kit;
 
@@ -21,10 +22,16 @@ internal static class ShadowBake
         public int Ml, Mr, Mt, Mb, Cl, Cr, Ct, Cb;
         /// <summary>DIPs: smaller boxes than this keep the vector shadow (some of the inset layers would vanish in them).</summary>
         public double MinW, MinH;
+        // CroppedBitmap retains the entire baked source image.
+        public long DecodedBytes;
     }
 
     private const int MidPx = 2;
-    private static readonly Dictionary<(Color, double, double, double, double, int, int), Slices?> Cache = [];
+    private static readonly ResourceBudget<(Color, double, double, double, double, int, int), Slices?> Cache = new();
+
+    // Keep a small warm set after hide. Existing drawing commands retain the exact frozen
+    // slices they use; a future cache miss recreates identical full-quality pixels.
+    internal static void TrimInactive() => Cache.Trim(2L * 1024 * 1024);
 
     /// <summary>True when the shadow was drawn from the bitmaps; false when the caller must draw the vector version.</summary>
     public static bool TryDraw(DrawingContext dc, double w, double h, Color color, double radius, double blur, double spread,
@@ -32,11 +39,11 @@ internal static class ShadowBake
     {
         var s = Math.Clamp(Math.Round(scale * 100) / 100, 1, 4);
         var key = (color, radius, blur, spread, offsetY, layers, (int)Math.Round(s * 100));
-        if (!Cache.TryGetValue(key, out var sl))
+        if (!Cache.TryGet(key, out var sl))
         {
             try { sl = Bake(color, radius, blur, spread, offsetY, layers, s); }
             catch (Exception ex) { Shabpa.Core.Log.Write("shadow bake failed: " + ex.Message); sl = null; }
-            Cache[key] = sl;
+            Cache.Put(key, sl, sl?.DecodedBytes ?? 256, ArtworkBudget.ShadowBytes);
         }
         if (sl is null) return false;
 
@@ -95,7 +102,7 @@ internal static class ShadowBake
         bmp.Render(visual);
         bmp.Freeze();
 
-        var sl = new Slices { Ml = ml, Mr = mr, Mt = mt, Mb = mb, Cl = cl, Cr = cr, Ct = ct, Cb = cb, MinW = 2 * maxAbsG + 4, MinH = 2 * maxAbsG + 4 };
+        var sl = new Slices { Ml = ml, Mr = mr, Mt = mt, Mb = mb, Cl = cl, Cr = cr, Ct = ct, Cb = cb, MinW = 2 * maxAbsG + 4, MinH = 2 * maxAbsG + 4, DecodedBytes = ArtworkBudget.DecodedBytes(totalW, totalH, 32) };
         // columns / rows to cut: the left corner, a thin strip from the middle of the reference card, the right corner
         int midX = ml + (cardW - MidPx) / 2, midY = mt + (cardH - MidPx) / 2;
         int[] colFrom = [0, midX, ml + cardW - cr], colLen = [ml + cl, MidPx, cr + mr];

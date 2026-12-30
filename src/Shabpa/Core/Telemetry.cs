@@ -60,7 +60,7 @@ public sealed class Telemetry : IDisposable
     private readonly object _gate = new();
     private readonly Queue<TelemetrySample> _history = new();
     private Thread? _thread;
-    private int _demand;
+    private readonly TelemetryDemand _demand = new();
 
     private IGpuProvider? _gpu;
     private BoardSensors? _board;
@@ -150,7 +150,7 @@ public sealed class Telemetry : IDisposable
     /// <summary>Asks for live sampling (overlay on screen, graphics page open). Pair with <see cref="Release"/>.</summary>
     public void Acquire()
     {
-        Interlocked.Increment(ref _demand);
+        _demand.Acquire(page: false);
         _wake.Set(); // sample straight away instead of waiting out the idle pause
     }
 
@@ -159,10 +159,21 @@ public sealed class Telemetry : IDisposable
     public static DateTime? NextGameStart(DateTime? current, bool running, DateTime? since, DateTime now)
         => since ?? (running ? current ?? now : null);
 
-    public void Release() => Interlocked.Decrement(ref _demand);
+    public void Release() => _demand.Release(page: false);
 
-    /// <summary>Someone (overlay, graphics page) is looking at live numbers.</summary>
-    public bool HasDemand => Volatile.Read(ref _demand) > 0;
+    internal void AcquirePage()
+    {
+        _demand.Acquire(page: true);
+        if (_demand.Active) _wake.Set();
+    }
+    internal void ReleasePage() => _demand.Release(page: true);
+    internal void SetWindowShown(bool shown)
+    {
+        if (_demand.SetWindowShown(shown)) _wake.Set();
+    }
+
+    /// <summary>Someone (independent overlay or a visible main-window page) is looking at live numbers.</summary>
+    public bool HasDemand => _demand.Active;
 
     public IReadOnlyList<TelemetrySample> History()
     {
@@ -201,7 +212,7 @@ public sealed class Telemetry : IDisposable
         while (true)
         {
             var sensors = _sensors();
-            var foreground = Volatile.Read(ref _demand) > 0 || sensors.GameRunning;
+            var foreground = HasDemand || sensors.GameRunning;
             // a game that is running behind another window is still logged, but only every 5 s and without frame counting
             _background = !foreground && LogWhileGameAlive && sensors.GameKey.Length > 0;
             var active = foreground || _background;

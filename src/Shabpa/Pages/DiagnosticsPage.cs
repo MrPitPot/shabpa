@@ -14,8 +14,8 @@ public sealed class DiagnosticsPage : TabsPage
     public override string PageTitle => L.T("عیب‌یاب", "Diagnostics");
     public DiagnosticsPage()
     {
-        Add("game", L.T("عیب‌یابی بازی", "Game diagnostics"), new GameDiagnosticsPage(), "ecg");
-        Add("recovery", L.T("حالت امن", "Safe recovery"), new RecoveryEntryPage(), "shield");
+        Add("game", L.T("عیب‌یابی بازی", "Game diagnostics"), () => new GameDiagnosticsPage(), "ecg");
+        Add("recovery", L.T("حالت امن", "Safe recovery"), () => new RecoveryEntryPage(), "shield");
     }
 
     private sealed class RecoveryEntryPage : PageBase

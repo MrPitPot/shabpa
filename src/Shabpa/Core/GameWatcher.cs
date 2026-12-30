@@ -75,6 +75,8 @@ public static class GameRules
         "explorer", "shabpa", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "iexplore", "vlc", "mpc-hc", "mpc-hc64", "mpc-be", "mpc-be64", "potplayer", "potplayermini64",
         "wmplayer", "spotify", "code", "devenv", "claude", "codex", "codex-app", "codex-app-server", "chatgpt", "openai.chatgpt", "notepad", "notepad++", "systemsettings", "telegram", "discord", "obs64", "obs32", "obs", "photoshop", "premiere pro", "afterfx", "blender", "resolve", "teams",
         "slack", "zoom", "searchhost", "shellexperiencehost", "applicationframehost", "taskmgr", "mstsc", "anydesk", "teamviewer", "dwm", "lockapp", "steamwebhelper", "epicwebhelper",
+        // Download clients can use accelerated rendering without being games. Exact executable names only.
+        "abdownloadmanager",
         "riotclientux", "riotclientservices", "steam", "epicgameslauncher", "battle.net", "origin", "eadesktop", "ubisoftconnect", "galaxyclient", "rockstar", "launcher",
         "fortnitelauncher", "fortniteclient-win64-shipping_eac", "fortniteclient-win64-shipping_be", "easyanticheat", "easyanticheat_eos",
         "vgc", "vgtray", "gamelaunchhelper", "gamingservices", "gamebar", "gamebarftserver", "xboxgamebar",

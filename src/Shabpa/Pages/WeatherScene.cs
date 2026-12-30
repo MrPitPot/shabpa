@@ -34,7 +34,7 @@ public sealed class WeatherScene : Grid
     private readonly Random _dice = new();
     private Sky _sky = Sky.Clear;
     private bool _day = true;
-    private bool _running;
+    private bool _running, _visualsReleased;
     private TimeSpan _last;
     private double _flashLeft;
     private double _nextFlash = 3;
@@ -60,6 +60,7 @@ public sealed class WeatherScene : Grid
             // (and visible, and motion is on): an app left open behind other windows costs nothing.
             _window = Window.GetWindow(this);
             if (_window is not null) { _window.Activated += OnActivity; _window.Deactivated += OnActivity; _window.StateChanged += OnActivity; }
+            if (_visualsReleased) Rebuild();
             Toggle();
         };
         Unloaded += (_, _) =>
@@ -135,6 +136,7 @@ public sealed class WeatherScene : Grid
         // the window not being the active one no longer hide it. A minimised window draws nothing, so it is stopped.
         var chosen = Hub.I?.Settings is not ({ Animations: false } or { LowMemory: true });
         var shown = _window is { WindowState: not WindowState.Minimized } || Hub.I is { Demo: true };
+        if (IsVisible && IsLoaded && shown && _visualsReleased) Rebuild();
         if (IsVisible && IsLoaded && chosen && shown && !Motion.SoftwareRendering) Start();
         else Stop();
     }
@@ -158,8 +160,32 @@ public sealed class WeatherScene : Grid
 
     // ---- building the scene ---------------------------------------------------------------------
 
+    internal bool HasVisuals => _canvas.Children.Count > 0;
+
+    internal bool ReleaseDetachedVisuals() => !IsLoaded && !IsVisible && ReleaseProjection();
+    internal bool ReleaseHiddenVisuals() => ReleaseProjection();
+
+    private bool ReleaseProjection()
+    {
+        // Condition, day/night and text remain. Discard only generated particle visuals
+        // after the weather route has left the tree. Returning uses the same full scene.
+        if (_visualsReleased || _canvas.Children.Count == 0) return false;
+        Stop();
+        _canvas.Children.Clear();
+        _particles.Clear();
+        _splashes.Clear();
+        _shooting = null;
+        _bolt.Children.Clear();
+        _flashLeft = 0;
+        _flash.Opacity = _bolt.Opacity = 0;
+        _visualsReleased = true;
+        return true;
+    }
+
     private void Rebuild()
     {
+        if (_visualsReleased && (!IsLoaded || !IsVisible || _window?.WindowState == WindowState.Minimized)) return;
+        _visualsReleased = false;
         _canvas.Children.Clear();
         _particles.Clear();
         _splashes.Clear();

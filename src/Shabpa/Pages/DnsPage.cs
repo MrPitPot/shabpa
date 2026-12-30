@@ -90,6 +90,7 @@ public sealed class DnsPage : PageBase
         applyOwn.Click += (_, _) => ApplyOwn();
         var saveOwn = new Button { Style = St("Btn"), Content = L.T("فقط اضافه به لیست", "Add to list only"), Padding = new Thickness(18, 0, 18, 0), Height = 40 };
         saveOwn.Click += (_, _) => AddOwn();
+        TextCommit.Bind(_name, saveOwn); TextCommit.Bind(_dns1, saveOwn); TextCommit.Bind(_dns2, saveOwn);
         manual.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0), Children = { applyOwn, saveOwn } });
 
         root.Add(SectionArtwork.Apply(adapterCard, "dns"), 0, 0, 5, 0);
@@ -359,7 +360,7 @@ public sealed class DnsPage : PageBase
             }
             save.Click += (_, _) => Commit(box.Text);
             clear.Click += (_, _) => Commit("");
-            box.KeyDown += (_, k) => { if (k.Key == System.Windows.Input.Key.Enter) Commit(box.Text); };
+            TextCommit.Bind(box, save);
             body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0), Children = { save, clear } });
             popup.Opened += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
         }
@@ -379,7 +380,15 @@ public sealed class DnsPage : PageBase
         var bubble = new Border { Style = St("Card"), CornerRadius = new CornerRadius(16), Padding = new Thickness(0), Child = body, Background = Res("Panel") };
         Panel.SetZIndex(bubble, 1);
         var root = new StackPanel { Margin = new Thickness(10, 2, 10, 14), FlowDirection = Flow, Children = { tail, bubble }, RenderTransformOrigin = new Point(0.5, 0), Opacity = 0 };
-        root.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.35, Direction = 270 };
+        if (Hub.Settings.LowMemory != true)
+            root.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.35, Direction = 270 };
+        if (!Motion.Enabled)
+        {
+            root.Opacity = 1;
+            popup.Child = root;
+            popup.IsOpen = true;
+            return;
+        }
         var scale = new ScaleTransform(0.55, 0.55);
         root.RenderTransform = scale;
         popup.Child = root;

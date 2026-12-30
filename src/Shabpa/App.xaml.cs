@@ -462,6 +462,7 @@ public partial class App : Application
         Resources.MergedDictionaries.Add(Ui.Resources(startTheme, settings.LowMemory ? "off" : Value(e.Args, "--glass") ?? settings.Glass, settings.GlassLevel));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Shabpa;component/Theme.xaml", UriKind.Relative) });
 
+        if (PrivateQa.Enabled && args.Contains("--resource-route-log")) VisualResourceTrace.Enable(store.Folder);
         var hub = new Hub(store, dryRun, demo);
         if (demo) hub.FillDemo();
         if (demo && args.Contains("--empty-games")) hub.GameLog.Seed([]); // test aid: the empty state of the Playtime page
@@ -496,7 +497,8 @@ public partial class App : Application
         if (!demo && args.Contains("--demo-games") && Environment.GetEnvironmentVariable("SHABPA_DATA") is { Length: > 0 }) hub.SeedGameLog(DateTime.Now, save: true);
 #endif
 
-        _window = new MainWindow();
+        var startHidden = StartupVisuals.ShouldDefer(args.Contains("--minimized"), args.Contains("--updated"), args.Contains("--restart"), shots is not null);
+        _window = new MainWindow(startHidden);
         bool traceInput = args.Contains("--input-trace");
         bool traceWindow = traceInput || args.Contains("--window-trace");
 #if DEBUG || SHABPA_TESTHOOKS
@@ -666,7 +668,7 @@ public partial class App : Application
 
         // Just updated: always come to the front and say so, even if the app normally starts hidden in the tray.
         var updated = args.Contains("--updated");
-        if (!updated && !args.Contains("--restart") && args.Contains("--minimized")) return;      // only the start at Windows login stays in the tray; opening Shabpa (or installing it) always shows the window
+        if (startHidden) { _window.ScheduleResourceSample("cold-tray"); return; }      // only the start at Windows login stays in the tray; opening Shabpa (or installing it) always shows the window
         ShowWindow();
         if (updated)
         {
@@ -689,6 +691,7 @@ public partial class App : Application
     {
         if (_window is null) return;
         TrayTrace.Begin(_window);
+        _window.PrepareFirstShow();
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();

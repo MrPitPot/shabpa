@@ -32,6 +32,7 @@ public partial class MainWindow : ITourHost
     Panel ITourHost.Surface => Root;
     string ITourHost.ActiveKey => ActiveKey;
     void ITourHost.GoTo(string pageKey) => Navigate(pageKey);
+    bool ITourHost.IsAvailable(string route) => string.IsNullOrEmpty(route) || (_pages.ContainsKey(FeatureCatalog.Root(route)) && !Hub.I.TabOff(FeatureCatalog.Root(route)));
 
     private void InitTour()
     {
@@ -87,6 +88,7 @@ public partial class MainWindow : ITourHost
             _tour = null;
             TourSession.Record(Hub.I.Settings, how);
             Hub.I.Store.Save();
+            _backHistory.Reset("home");
             Navigate("home");
             EnsureHome();
         });
@@ -103,13 +105,14 @@ public partial class MainWindow : ITourHost
     private void EnsureHome()
     {
         var ticket = ++_homeTicket;
+        var navTicket=_navTicket;
         async void Check()
         {
             for (var i = 0; i < 3; i++)
             {
                 await Task.Delay(i == 0 ? 120 : 450);
-                if (ticket != _homeTicket || _tour is not null) return;
-                if (ActiveKey != "home" || !ReferenceEquals(Host.Content, PageFor("home")))
+                if (ticket != _homeTicket || _tour is not null || navTicket!=_navTicket || ActiveKey!="home") return;
+                if (!ReferenceEquals(Host.Content, PageFor("home")))
                     Navigate("home");
             }
         }

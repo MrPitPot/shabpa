@@ -43,12 +43,12 @@ internal static class SystemArtwork
 
     public static Border OverlayScene(double opacity)
     {
-        var image = new ImageBrush(DashboardArt.Load("system", "overlay")) { Stretch = Stretch.UniformToFill, Opacity = opacity };
-        image.Freeze();
+        var art = new Border { CornerRadius = new CornerRadius(14) };
+        DashboardArt.ApplyBackground(art, Border.BackgroundProperty, "system", "overlay", opacity);
         return new Border
         {
             Background = Brushes.Black, CornerRadius = new CornerRadius(14), IsHitTestVisible = false,
-            Child = new Border { Background = image, CornerRadius = new CornerRadius(14) },
+            Child = art,
         };
     }
 }

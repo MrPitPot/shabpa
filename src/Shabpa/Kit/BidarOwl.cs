@@ -294,7 +294,8 @@ public sealed partial class BidarOwl : Decorator
         };
         _napTimer.Tick += (_, _) => { _napTimer.Stop(); if (IdleLife && IsVisible) SetMood(BidarMood.Sleepy); };
         IsVisibleChanged += (_, e) => { if ((bool)e.NewValue) { HookHost(); Wake(false); StartOutfitLife(); } else { StopTimers(); SleepPhysics(); StopBreathing(); } };
-        Unloaded += (_, _) => StopTimers();
+        Loaded += (_, _) => { if (IsVisible) { HookHost(); Wake(false); StartOutfitLife(); } };
+        Unloaded += (_, _) => { UnhookHost(); StopTimers(); SleepPhysics(); };
         MouseLeftButtonDown += (_, e) => { e.Handled = true; React(); };
         Apply();
         ApplyPose(BidarPoses.For(BidarMood.Idle));

@@ -17,6 +17,22 @@ public sealed record RgbDevice(int Index, string Name, string Vendor, int Type, 
     public IReadOnlyList<RgbZoneInfo> Zones { get; init; } = [];
     /// <summary>A name that stays the same between runs (type, name and, for identical devices such as two memory sticks, their order), used to remember the person's settings for it.</summary>
     public string Key { get; init; } = "";
+    internal IReadOnlyList<RgbModeInfo> Modes { get; init; } = [];
+    internal int ActiveMode { get; init; } = -1;
+}
+
+internal sealed record RgbModeInfo(int Index, string Name, uint Flags, uint ColourMode, uint BrightnessMax, uint Brightness, int BrightnessOffset, byte[] Wire)
+{
+    internal bool CanRestoreBrightness => BrightnessOffset >= 0 && (Flags & 16u) != 0;
+    internal byte[] Packet(bool restoreBrightness = false)
+    {
+        var payload = new byte[8 + Wire.Length];
+        BitConverter.GetBytes(payload.Length).CopyTo(payload, 0);
+        BitConverter.GetBytes(Index).CopyTo(payload, 4);
+        Wire.CopyTo(payload, 8);
+        if (restoreBrightness && CanRestoreBrightness) BitConverter.GetBytes(BrightnessMax).CopyTo(payload, 8 + BrightnessOffset);
+        return payload;
+    }
 }
 
 /// <summary>One group of LEDs of a device. A header whose <see cref="Min"/> is below its <see cref="Max"/> can be given a size (how many LEDs are really plugged in).</summary>
@@ -30,7 +46,7 @@ public sealed record RgbZoneInfo(int Index, string Name, int Type, int Min, int 
 /// is sent and the page says so. Only localhost is ever used unless the person typed another address.</summary>
 public sealed class OpenRgbClient : IDisposable
 {
-    internal const uint MagicRequestControllerCount = 0, RequestControllerData = 1, RequestProtocolVersion = 40, SetClientName = 50, ResizeZoneId = 1000, UpdateLeds = 1050, SetCustomMode = 1100;
+    internal const uint MagicRequestControllerCount = 0, RequestControllerData = 1, RequestProtocolVersion = 40, SetClientName = 50, ResizeZoneId = 1000, UpdateLeds = 1050, SetCustomMode = 1100, UpdateMode = 1101;
     private const uint ClientProtocol = 3;
 
     private TcpClient? _tcp;
@@ -172,16 +188,16 @@ public sealed class OpenRgbClient : IDisposable
     /// that device's lane, which sends it as soon as the device can take it (all devices at once, not one after the other). A device only gets a frame when its colours changed
     /// (or every two seconds, so none falls back to its own program), and a slow one only every 100 ms. <paramref name="wait"/> holds the call until every lane has
     /// finished with what it was given (the light loop does not wait: it must never be slowed by a slow device); false when the server is gone.</summary>
-    public bool Update(Func<RgbDevice, Rgb[]?> frameFor, bool force = false, bool wait = true) => UpdateAt((device, _) => frameFor(device), force, wait);
+    public bool Update(Func<RgbDevice, Rgb[]?> frameFor, bool force = false, bool wait = true, bool blackout = false) => UpdateAt((device, _) => frameFor(device), force, wait, blackout);
 
     /// <summary>Like <see cref="Update"/>, but the frame is drawn by the lane at the moment it really goes out: <paramref name="frameAt"/> gets the device and how many seconds late
     /// that is compared with now, and shows the effect that much further on. Every device is then shown the same moment of the effect, however long it had to wait its turn.</summary>
-    public bool UpdateAt(Func<RgbDevice, double, Rgb[]?> frameAt, bool force = false, bool wait = true)
-        => UpdatePrepared(d => frameAt(d, 0) is { Length: > 0 } ? late => frameAt(d, late) : null, force, wait);
+    public bool UpdateAt(Func<RgbDevice, double, Rgb[]?> frameAt, bool force = false, bool wait = true, bool blackout = false)
+        => UpdatePrepared(d => frameAt(d, 0) is { Length: > 0 } ? late => frameAt(d, late) : null, force, wait, blackout);
 
     /// <summary>Prepare the immutable renderer once per device, avoiding an unnecessary full frame
     /// calculation before the lane renders the real frame. Null leaves the device untouched.</summary>
-    internal bool UpdatePrepared(Func<RgbDevice, Func<double, Rgb[]?>?> prepare, bool force = false, bool wait = true)
+    internal bool UpdatePrepared(Func<RgbDevice, Func<double, Rgb[]?>?> prepare, bool force = false, bool wait = true, bool blackout = false)
     {
         if (!Connected) return false;
         try
@@ -205,7 +221,7 @@ public sealed class OpenRgbClient : IDisposable
                         colours[i * 3] = c.R; colours[i * 3 + 1] = c.G; colours[i * 3 + 2] = c.B;
                     }
                     return colours;
-                }, force, MinIntervalMs(device, Smooth));
+                }, force, MinIntervalMs(device, Smooth), blackout);
                 offered.Add(lane);
             }
             if (wait)
@@ -362,7 +378,7 @@ public sealed class OpenRgbClient : IDisposable
             if (leds <= 0) return null;
             return new RgbDevice(index, name, vendor, type, leds, ZoneFor(type, name))
             {
-                Description = walk?.Description ?? "", Serial = walk?.Serial ?? "", Location = walk?.Location ?? "", Zones = walk?.Zones ?? [],
+                Description = walk?.Description ?? "", Serial = walk?.Serial ?? "", Location = walk?.Location ?? "", Zones = walk?.Zones ?? [], Modes = walk?.Modes ?? [], ActiveMode = walk?.ActiveMode ?? -1,
             };
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException)
@@ -371,7 +387,7 @@ public sealed class OpenRgbClient : IDisposable
         }
     }
 
-    private sealed record Walked(int Leds, string Description, string Serial, string Location, List<RgbZoneInfo> Zones);
+    private sealed record Walked(int Leds, string Description, string Serial, string Location, List<RgbZoneInfo> Zones, List<RgbModeInfo> Modes, int ActiveMode);
 
     private static Walked? Walk(byte[] data, int start, uint protocol)
     {
@@ -380,17 +396,23 @@ public sealed class OpenRgbClient : IDisposable
             var r = new Reader(data) { Pos = start };
             var description = r.Str(); r.Str(); var serial = r.Str(); var location = r.Str();   // description, version, serial, location
             var modes = r.U16();
-            r.U32();                                              // the active mode
+            var activeMode = unchecked((int)r.U32());
+            var modeList = new List<RgbModeInfo>();
             for (var m = 0; m < modes; m++)
             {
-                r.Str();
-                r.Skip(4 + 4 + 4 + 4);                            // value, flags, speed min, speed max
-                if (protocol >= 3) r.Skip(8);                     // brightness min, max
-                r.Skip(4 + 4 + 4);                                // colours min, max, speed
-                if (protocol >= 3) r.Skip(4);                     // brightness
-                r.Skip(4 + 4);                                    // direction, colour mode
+                var modeStart = r.Pos;
+                var modeName = r.Str();
+                r.Skip(4); var flags = r.U32(); r.Skip(8);
+                uint brightnessMax = 0, brightness = 0;
+                var brightnessOffset = -1;
+                if (protocol >= 3) { r.Skip(4); brightnessMax = r.U32(); }
+                r.Skip(12);
+                if (protocol >= 3) { brightnessOffset = r.Pos - modeStart; brightness = r.U32(); }
+                r.Skip(4); var colourMode = r.U32();
                 var colours = r.U16();
                 r.Skip(colours * 4);
+                modeList.Add(new RgbModeInfo(m, modeName, flags, colourMode, brightnessMax, brightness,
+                    brightnessOffset, data.AsSpan(modeStart, r.Pos - modeStart).ToArray()));
             }
             var zones = r.U16();
             var zoneList = new List<RgbZoneInfo>();
@@ -409,7 +431,7 @@ public sealed class OpenRgbClient : IDisposable
             for (var l = 0; l < leds; l++) { r.Str(); r.Skip(4); }
             var colourCount = r.U16();
             r.Skip(colourCount * 4);
-            return r.AtEnd && colourCount == leds ? new Walked(leds, description, serial, location, zoneList) : null;
+            return r.AtEnd && colourCount == leds ? new Walked(leds, description, serial, location, zoneList, modeList, activeMode) : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or OverflowException)
         {
@@ -542,8 +564,12 @@ public static class RgbRivals
 
     /// <summary>Asks the program's windows to close, and ends what is left after a moment; then stops its running services (administrator needed for those).
     /// Returns how many things were stopped. The person pressed a button naming exactly this program, nothing else is touched.</summary>
+    public static bool CanClose(RgbRival rival) => rival.Name != "MSI Center / Mystic Light";
+
     public static int Close(RgbRival rival, IEnumerable<string> processNames, IEnumerable<string> serviceNames)
     {
+        // MSI Center may control system cooling; never stop it for lighting.
+        if (!CanClose(rival)) return 0;
         var stopped = 0;
         var wanted = processNames.Select(Norm).ToHashSet();
         var victims = new List<Process>();

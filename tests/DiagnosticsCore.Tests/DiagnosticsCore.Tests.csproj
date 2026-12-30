@@ -6,9 +6,25 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <Compile Include="../../src/Shabpa/Core/GameDiagnosticAnalysis.cs;../../src/Shabpa/Core/GameDiagnosticResult.cs;../../src/Shabpa/Core/GameObservation.cs;../../src/Shabpa/Core/GameWindow.cs;../../src/Shabpa/Core/NearbyResources.cs;../../src/Shabpa/Core/SlowWindow.cs" />
     <Compile Include="../../src/Shabpa/Core/ForecastTemperatureScale.cs" />
+    <Compile Include="../../src/Shabpa/Core/InstallMetrics.cs" />
     <Compile Include="../../src/Shabpa/Core/DiskWriteMeter.cs;../../src/Shabpa/Core/DiskWriteResult.cs;../../src/Shabpa/Core/DiskWriteRow.cs" />
     <Compile Include="../../src/Shabpa/Core/ConnectionProtocol.cs;../../src/Shabpa/Core/ConnectionProbe.cs;../../src/Shabpa/Core/ConnectionResult.cs;../../src/Shabpa/Core/ProbeOutcome.cs;../../src/Shabpa/Core/PingStats.cs" />
     <Compile Include="../../src/Shabpa/Core/RecoveryAppearance.cs" />
+    <Compile Include="../../src/Shabpa/Core/FeatureCatalog.cs;../../src/Shabpa/Core/OptionalTabs.cs;../Shabpa.Tests/FeatureCatalogTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/BundledModuleHost.cs;../Shabpa.Tests/BundledModuleTests.cs" />
+    <Compile Include="../Shabpa.Tests/FeatureGuideThemeTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/RouteHistory.cs;../Shabpa.Tests/RouteHistoryCoreTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/PotioPromo.cs;../../src/Shabpa/Core/PotioRequest.cs" />
+    <Compile Include="../Shabpa.Tests/PotioPromoTests.cs;../Shabpa.Tests/PotioRequestTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/RewardViewState.cs" />
+    <Compile Include="../Shabpa.Tests/RewardViewLifetimeTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/VisualLifetime.cs" />
+    <Compile Include="../Shabpa.Tests/VisualLifetimeTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/StartupVisuals.cs" />
+    <Compile Include="../Shabpa.Tests/StartupVisualsTests.cs" />
+    <Compile Include="../../src/Shabpa/Core/ResourceBudget.cs;../../src/Shabpa/Core/TelemetryDemand.cs" />
+    <Compile Include="../Shabpa.Tests/ResourceBudgetTests.cs;../Shabpa.Tests/TelemetryDemandTests.cs" />
     <Compile Include="../../src/Shabpa/Core/RecoveryReport.cs;../../src/Shabpa/Core/ReportPrivacy.cs;../../src/Shabpa/Core/ShaderFolderScan.cs;../../src/Shabpa/Core/ShaderFolder.cs" />
+      <Compile Include="../../src/Shabpa/Core/TextCommitPolicy.cs;../Shabpa.Tests/TextCommitPolicyTests.cs" />
   </ItemGroup>
 </Project>

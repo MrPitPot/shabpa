@@ -37,8 +37,14 @@ public sealed class UsagePage : PageBase
     public override string PageTitle => L.T("پایداری پینگ", "Ping stability");
     public override string PageSubtitle => L.T("هر برنامه در هر بازه‌ی زمانی چقدر اینترنت خورده.", "How much internet each app used, over any period.");
 
-    public UsagePage()
+    internal sealed record ViewState(Span Range, string? App);
+    internal ViewState CaptureViewState() => new(_span, _app);
+
+    public UsagePage() : this(null) { }
+
+    internal UsagePage(ViewState? state)
     {
+        if (state is not null) (_span, _app) = (state.Range, state.App);
         GroupC.EnsureIcons();
         _rows = new CMo.Memo(_list);
 
@@ -140,6 +146,24 @@ public sealed class UsagePage : PageBase
             Span.ThisMonth => (DateOnly.FromDateTime(Fa.MonthStart(now)), today),
             _ => (first ?? today, today),
         };
+    }
+
+    internal override int DerivedVisualSets => _chartHost.Content is not null || _list.Children.Count > 0 ? 1 : 0;
+
+    internal override object? ProjectionStateKey => (_span, _app);
+    internal override bool ReleaseDetachedVisuals() => !IsLoaded && !IsVisible && ReleaseProjection();
+    internal override bool ReleaseHiddenVisuals() => ReleaseProjection();
+
+    private bool ReleaseProjection()
+    {
+        // The span and selected application remain intact; these are projections of the usage
+        // journal, not the history itself. Loaded/Refresh recreates them at the original quality.
+        if (_chartHost.Content is null && _list.Children.Count == 0) return false;
+        _chartHost.Content = null;
+        _list.Children.Clear();
+        foreach (var card in new[] { _down, _up, _total, _avg }) card.Spark?.Set([]);
+        _rows.Reset();
+        return true;
     }
 
     public override void Refresh() => Draw();
@@ -414,7 +438,13 @@ public sealed class UsagePage : PageBase
         if (!ConfirmWindow.AskAlways(L.T("پاک کردن تاریخچه‌ی مصرف", "Clear usage history"),
                 L.T("تاریخچه‌ی مصرف همه‌ی برنامه‌ها برای همیشه پاک بشه؟", "Delete the usage history of every app for good?"),
                 L.T("پاک کن", "Delete"), danger: true)) return;
-        Hub.Usage.Clear();
+        if (!Hub.ClearUsageHistory())
+        {
+            ConfirmWindow.AskAlways(L.T("ذخیره انجام نشد", "Could not save"),
+                L.T("تاریخچه پاک نشد؛ دوباره تلاش کن.", "History was not cleared; please try again."),
+                L.T("باشه", "OK"));
+            return;
+        }
         _app = null;
         Draw();
     }

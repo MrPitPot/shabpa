@@ -77,7 +77,7 @@ public class TourTests
     public void Steps_have_unique_ids_texts_in_both_languages_and_a_sane_order()
     {
         var steps = TourSteps.All;
-        Assert.InRange(steps.Count, 8, 26);
+        Assert.InRange(steps.Count, 8, 16);
         Assert.Equal(steps.Count, steps.Select(s => s.Id).Distinct().Count());
         foreach (var s in steps)
         {
@@ -97,10 +97,12 @@ public class TourTests
     public void Every_page_the_brief_names_is_covered_in_order_of_the_menu()
     {
         var pages = TourSteps.PagesUsed.ToList();
-        foreach (var key in new[] { "home", "system:power", "comfort", "gaming", "playtime", "dns", "health:overview", "mic", "weather", "settings", "support", "ping:diagnostics", "files:activity", "tasks:focus", "update", "rgb", "rewards", "profiles:profiles" })
-            Assert.Contains(key, pages);
-        var order = TourSteps.All.Select(s => s.Page).Where(p => p.Length > 0).Distinct().ToList();
-        Assert.True(order.IndexOf("gaming") < order.IndexOf("system:power") && order.IndexOf("system:power") < order.IndexOf("support") && order.IndexOf("support") < order.IndexOf("settings"));
+        foreach(var key in new[]{"home","system:power","download","gaming","health:diagnostics:game","ping:live","rewards","files:backup","settings","update"})
+            Assert.Contains(key,pages);
+        var order=TourSteps.All.Select(s=>s.Page).Where(p=>p.Length>0).Distinct().ToList();
+        Assert.True(order.IndexOf("system:power")<order.IndexOf("gaming")&&order.IndexOf("gaming")<order.IndexOf("ping:live"));
+        Assert.Contains(TourSteps.All,s=>s.Target=="id:features.start");
+        Assert.Contains(TourSteps.All,s=>s.Target=="id:features.manage");
     }
 
     [Fact]

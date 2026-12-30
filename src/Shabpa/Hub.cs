@@ -42,7 +42,8 @@ public sealed partial class Hub
     public UsageHistory Usage { get; } = new();
     /// <summary>Support tickets (Codeberg link or the project server).</summary>
     public SupportClient Support { get; }
-    internal WeatherClient Weather { get; }
+    internal InstallMetrics Metrics { get; }
+    internal BundledModuleHost<WeatherClient> WeatherModule { get; }
     public Telemetry Telemetry { get; }
     internal bool MainWindowSoftwareRendering { get; set; }
 
@@ -52,6 +53,7 @@ public sealed partial class Hub
     private DateTime? _gameLogEnabledSince;
     /// <summary>Every recorded game session (local file games.json).</summary>
     public GameLogStore GameLog { get; }
+    internal PortableSyncBackground? PortableBackground { get; }
     private readonly BreakPlanner _breaks = new();
     private readonly WakeTimer _wake = new();
     private bool _holdingAwake;
@@ -120,13 +122,22 @@ public sealed partial class Hub
         Sensors.ReadEnergyPower = () => Telemetry.Channels;
         Sensors.InteractiveCheck = () => WindowShown || Telemetry.HasDemand;
         GameLog = new GameLogStore(Store.Folder, readOnly: store.ReadOnly || demo);
+        PortableBackground = PortableSyncBackground.Create(this);
         PowerModel.Sanitize(Settings);
         WeatherCities.Sanitize(Settings);
         PowerModel.Migrate(Settings);
         Updater = new Updater(() => Settings) { Persist = () => Store.Save() };
         if (Settings.Support.DeviceId.Length != 32) Settings.Support.DeviceId = Guid.NewGuid().ToString("N");
         Support = new SupportClient(() => Settings.Support, () => Settings.ProxyUrl, Store.Save);
-        Weather = new WeatherClient(() => Settings.ProxyUrl);
+        // Explicit private-QA staging switch uses the isolated QA profile and a
+        // different, fixed test endpoint. Ordinary dry-runs/demo never send metrics.
+        var metricsStaging = PrivateQa.Enabled && dryRun && !demo && !store.ReadOnly &&
+            Environment.GetCommandLineArgs().Contains("--install-metrics-staging",StringComparer.Ordinal);
+        // Production rollout deliberately deferred; even a previously persisted opt-in cannot send from a normal build.
+        Metrics = new InstallMetrics(Store.Folder, metricsStaging,
+            () => Core.Updater.Current.ToString(3), Secret.Protect, Secret.Unprotect,
+            transport: InstallMetricsTransport.SendStagingAsync);
+        WeatherModule = new("weather", !TabOff("weather"), token => new WeatherClient(() => Settings.ProxyUrl, token));
         Bot = new BotLink(() => Settings, Store.Save, new BotHost
         {
             Execute = (type, args) => OnUi(() => ExecuteRemote(type, args)),
@@ -274,9 +285,14 @@ public sealed partial class Hub
         }
 
         if (!Demo) GameLog.Load();
-        Traffic.Load(State.NetUsage, DateTime.Now);
         if (Demo) Usage.FillDemo(DateTime.Now);
-        else Usage.Load(UsageFile);
+        else
+        {
+            Usage.Load(UsageFile);
+            var now = DateTime.Now;
+            Traffic.Load(Usage.ResumeMeter(now, State.NetUsage), now);
+            State.NetUsage = Traffic.Export();
+        }
         if (!Demo)
         {
             // Starting the Windows trace session takes a moment (longer when a crashed run left one behind): off the window's thread.
@@ -337,6 +353,7 @@ public sealed partial class Hub
         if (!Demo && Settings.Comfort.PendingPowerPlan.Length > 0) RestorePowerPlan();
         _clock.Tick += (_, _) => OnSecond();
         _clock.Start();
+        _ = Metrics.RunDueAsync(); // no HTTP or new timers before consent
         if (!Demo) LegacyNight.Cleanup(this); // 3.13.0's night page is gone; remove what it may have set up
         if (Demo) Rewards.SeedDemo();
         Rewards.Start();
@@ -357,7 +374,10 @@ public sealed partial class Hub
 
     public void Shutdown()
     {
+        PortableBackground?.Dispose();
         Volatile.Write(ref _down, true);
+        Metrics.Dispose();
+        WeatherModule.Dispose();
         Voice.Stop();
         _clock.Stop();
         if (_sleepStart is not null && _sleepVolume is { } startVolume)
@@ -386,6 +406,20 @@ public sealed partial class Hub
             Usage.Save(UsageFile);
             Store.Checkpoint();
         }
+    }
+
+    private DateTime _usageClearedAt;
+    /// <summary>UI-thread transaction: commit deletion, reset capture counters and persist empty meter.</summary>
+    public bool ClearUsageHistory()
+    {
+        if (Store.ReadOnly || Demo) Usage.Clear();
+        else if (!Usage.ClearPersisted(UsageFile)) return false;
+        _usageClearedAt = DateTime.Now;
+        Traffic.Clear(_usageClearedAt);
+        State.NetUsage = Traffic.Export();
+        Apps = Apps.Select(a => a with { DownBytes = 0, UpBytes = 0 }).ToList();
+        Store.Save();
+        return true;
     }
 
     private string UsageFile => System.IO.Path.Combine(Store.Folder, "usage.json");
@@ -460,6 +494,7 @@ public sealed partial class Hub
         if (now - _lastSave > TimeSpan.FromMinutes(1))
         {
             _lastSave = now;
+            _ = Metrics.RunDueAsync(); // coalesce onto the existing once-a-minute maintenance tick
             var saveStart = Stopwatch.GetTimestamp();
             var saveBytes = GC.GetAllocatedBytesForCurrentThread();
             var savePause = GC.GetTotalPauseDuration();
@@ -589,11 +624,14 @@ public sealed partial class Hub
         else if (_net is not null)
         {
             TrayTrace.NetworkStage = "snapshot";
-            Apps = Traffic.Snapshot(seconds, s.Time);
+            // A queued sensor notification predating clear must not attribute fresh traffic
+            // to an old hour/day. The meter itself drops captured pre-clear packets.
+            var usageTime = s.Time <= _usageClearedAt ? DateTime.Now : s.Time;
+            Apps = Traffic.Snapshot(seconds, usageTime);
             TrayTrace.NetworkStage = "export";
             State.NetUsage = Traffic.Export();
             TrayTrace.NetworkStage = "usage";
-            Usage.Update(s.Time, Apps);
+            Usage.Update(usageTime, Apps);
         }
 
         // the game that is still running counts for the speed guard even while another window is in front (alt-tab to voice chat): the limiter used to stop and start again at every alt-tab
@@ -2027,6 +2065,7 @@ public sealed partial class Hub
             hidden.Add(key);
             StopSection(key);
         }
+        if (key == WeatherModule.FeatureKey) WeatherModule.SetEnabled(visible);
         Store.Save();
         TabsChanged?.Invoke();
         Changed?.Invoke();
@@ -2034,35 +2073,33 @@ public sealed partial class Hub
 
     private void StopSection(string key)
     {
-        switch (key)
+        switch (FeatureCatalog.Find(key)?.Stop ?? FeatureStop.None)
         {
-            case "rgb":
+            case FeatureStop.Lighting:
                 Settings.Rgb.Enabled = false;
                 Rgb.Refresh();
                 break;
-            case "gaming":
+            case FeatureStop.Overlay:
                 Settings.Overlay.Mode = OverlayMode.Off;
                 OverlayChanged();
                 break;
-            case "comfort":
+            case FeatureStop.Comfort:
                 Settings.Comfort.DimOn = false;
                 Settings.Comfort.DimAuto = false;
                 Settings.Comfort.BreakOn = false;
                 Dim?.Apply();
                 break;
-            case "tasks":
+            case FeatureStop.Tasks:
                 Settings.TaskReminders = false;
                 Focus.Stop(DateTime.Now);
                 break;
-            case "mic":
+            case FeatureStop.Microphone:
                 Voice.Stop();
                 Settings.Voice.AutoStart = false;
                 break;
-            case "files":
-            case "profiles":
-            case "download":
+            case FeatureStop.Gated:
                 break;                                     // these are gated where they run (RunBackups, RunTriggers, RunDownloadPlans, the keep-awake and wake timer)
-            case "ping":
+            case FeatureStop.Traffic:
                 Replan();                                  // the plan is empty while the tab is off: normal traffic again at once
                 break;
         }

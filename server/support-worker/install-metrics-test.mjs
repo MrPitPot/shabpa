@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import worker from "./worker.js";
+import {installationReport,installationSummary,expireInstallations} from "./install-metrics.js";
+
+const sqlite=new DatabaseSync(":memory:");
+sqlite.exec(readFileSync(new URL("./install-metrics-schema.sql",import.meta.url),"utf8"));
+let writes=0;
+const db={prepare(sql){return{bind(...args){const stmt=sqlite.prepare(sql);
+ // node:sqlite binds ?1 via named parameters
+ const params=Object.fromEntries(args.map((v,i)=>[String(i+1),v]));
+ return{async run(){const r=stmt.run(params);writes+=Number(r.changes);return{success:true,meta:{changes:r.changes}}},async first(){return stmt.get(params)}};
+}}}};
+const env={INSTALL_METRICS:db,INSTALL_METRICS_ENABLED:"1",ADMIN_KEY:"owner-secret-for-test"};
+const root="https://example.test";
+const token="a".repeat(64),token2="b".repeat(64),token3="c".repeat(64);
+const day=Date.UTC(2026,11,30);
+const post=(path,body)=>new Request(root+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+const report=(t=token,v="3.20.43",now=day)=>installationReport(post("/install-metrics/v1/report",{token:t,version:v}),env,false,now);
+const revoke=(t=token,now=day)=>installationReport(post("/install-metrics/v1/revoke",{token:t}),env,true,now);
+const summary=async now=>(await installationSummary(env,now)).json();
+const check=async(label,f)=>{await f();console.log("PASS "+label)};
+await check("off by default; no D1 write",async()=>{const r=await worker.fetch(post("/install-metrics/v1/report",{token,version:"3.20.43"}),{...env,INSTALL_METRICS_ENABLED:"0"});assert.equal(r.status,503);assert.equal(writes,0)});
+await check("valid opted-in report",async()=>{assert.equal((await report()).status,200);assert.equal(writes,1);const row=sqlite.prepare("SELECT * FROM install_metrics").get();assert.notEqual(row.token_hash,token);assert.equal(row.token_hash.length,64);assert.equal(row.last_seen_day,"2026-12-30");assert.equal(row.version,"3.20.43")});
+await check("same-day duplicate is idempotent",async()=>{await Promise.all(Array.from({length:5},()=>report()));assert.equal(writes,1);assert.equal((await summary(day)).active30,1)});
+await check("next UTC day updates the same install",async()=>{await report(token,"3.20.44",day+86400000);assert.equal(writes,2);assert.equal((await summary(day+86400000)).participating,1);assert.equal(sqlite.prepare("SELECT version FROM install_metrics").get().version,"3.20.44")});
+await check("no personal or client-day fields accepted",async()=>{const r=await installationReport(post("/report",{token,version:"3.20.43",ip:"1.2.3.4",day:"2026-12-31"}),env,false,day);assert.equal(r.status,400);assert.equal(writes,2)});
+await check("invalid token, version, excessive body rejected",async()=>{assert.equal((await report("abc")).status,400);assert.equal((await report(token,"bad")) .status,400);assert.equal((await installationReport(post("/report",{token,version:"3.20.43",x:"x".repeat(800)}),env,false,day)).status,400);assert.equal(writes,2)});
+await check("only owner can read aggregate",async()=>{for(const key of ["","wrong"]){const r=await worker.fetch(new Request(root+"/admin/install-metrics",{headers:{"x-admin-key":key}}),env);assert.equal(r.status,403)}const owner=await worker.fetch(new Request(root+"/admin/install-metrics",{headers:{"x-admin-key":env.ADMIN_KEY}}),env);assert.equal(owner.status,200);const s=await owner.json();assert.deepEqual(Object.keys(s).sort(),["active30","asOf","participating"])});
+await check("opt-out clears version/activity and prevents resurrection",async()=>{await revoke(token,day+2*86400000);const row=sqlite.prepare("SELECT * FROM install_metrics").get();assert.equal(row.version,null);assert.equal(row.last_seen_day,null);assert.equal((await summary(day+2*86400000)).active30,0);await report(token,"3.20.43",day+3*86400000);assert.equal((await summary(day+3*86400000)).active30,0)});
+await check("revoke remains available with collection disabled",async()=>{await report(token2);const r=await worker.fetch(post("/install-metrics/v1/revoke",{token:token2}),{...env,INSTALL_METRICS_ENABLED:"0"});assert.equal(r.status,200);assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM install_metrics WHERE version IS NOT NULL").get().n,0)});
+await check("revoke before delayed report does not resurrect",async()=>{await revoke(token3);await report(token3);assert.equal((await summary(day)).participating,0)});
+await check("30-day active and 90-day expiry, no false active",async()=>{const t="d".repeat(64);await report(t,"3.20.43",day-35*86400000);const s=await summary(day);assert.equal(s.participating,1);assert.equal(s.active30,0);await expireInstallations(env,day+100*86400000);assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM install_metrics").get().n,0)});
+await check("only specified columns exist",async()=>{assert.deepEqual(sqlite.prepare("PRAGMA table_info(install_metrics)").all().map(c=>c.name),["token_hash","version","last_seen_day","revoked_day"])});
+console.log("12 install metrics server tests passed.");

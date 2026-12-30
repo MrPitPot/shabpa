@@ -31,6 +31,7 @@ public sealed class ConnectionDiagnosticsPage : PageBase
         System.Windows.Automation.AutomationProperties.SetName(_host, L.T("دامنه مقصد", "Destination hostname"));
         _cancel.IsEnabled = false;
         _start.Click += async (_, _) => await Run();
+        TextCommit.Bind(_host, _start);
         _cancel.Click += (_, _) => _job?.Cancel();
         Unloaded += (_, _) => _job?.Cancel();
         root.Children.Add(_results); Reset();

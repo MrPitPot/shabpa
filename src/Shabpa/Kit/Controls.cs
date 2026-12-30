@@ -270,6 +270,13 @@ public sealed class Sparkline : FrameworkElement
 
     public void Set(IReadOnlyList<double> values)
     {
+        if (_v.Length == values.Count)
+        {
+            var same = true;
+            for (var i = 0; i < _v.Length; i++)
+                if (!_v[i].Equals(values[i])) { same = false; break; }
+            if (same) return;
+        }
         _v = [.. values];
         InvalidateVisual();
     }
@@ -471,7 +478,7 @@ public sealed class StatCard : GlassCard
     public void Set(string value, string? unit = null, IReadOnlyList<double>? history = null, double? meter = null)
     {
         var changed = Value.Text != value && Value.Text.Length > 0 && IsLoaded;
-        Value.Text = value;
+        if (Value.Text != value) Value.Text = value;
         // A live reading changes every second or two. Lighting up on every change would keep the render thread busy all the time
         // (0.4% CPU / 2% GPU on an idle Home page), so it lights up at most once every 15 s, at 30 frames a second.
         var now = Environment.TickCount64;
@@ -482,7 +489,7 @@ public sealed class StatCard : GlassCard
         }
         if (unit is not null)
         {
-            Unit.Text = unit;
+            if (Unit.Text != unit) Unit.Text = unit;
             // Latin units (°C, Mb/s) stay one left-to-right run; Persian units follow the page
             Unit.FlowDirection = unit.Any(c => c is >= '؀' and <= 'ۿ') ? Ui.Flow : FlowDirection.LeftToRight;
         }

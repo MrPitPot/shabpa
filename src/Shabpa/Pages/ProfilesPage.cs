@@ -17,9 +17,9 @@ public sealed class ProfilesPage : TabsPage
 
     public ProfilesPage()
     {
-        Add("profiles", L.T("پروفایل‌ها", "Profiles"), new ProfileListPage(), "system-profiles");
-        Add("automation", L.T("خودکارسازی", "Automation"), new AutomationPage(), "system-automation");
-        Add("history", L.T("تاریخچه‌ی اجرا", "Run history"), new RunHistoryPage(), "system-history");
+        Add("profiles", L.T("پروفایل‌ها", "Profiles"), () => new ProfileListPage(), "system-profiles");
+        Add("automation", L.T("خودکارسازی", "Automation"), () => new AutomationPage(), "system-automation");
+        Add("history", L.T("تاریخچه‌ی اجرا", "Run history"), () => new RunHistoryPage(), "system-history", discardable: true);
     }
 }
 

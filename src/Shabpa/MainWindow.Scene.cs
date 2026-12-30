@@ -17,6 +17,7 @@ public partial class MainWindow
 
     private void UpdateScene()
     {
+        if (_startupVisuals.Pending) return; // use the current theme when the window first shows
         var want = PremiumTheme.Find(Ui.BaseTheme.Key)?.Scene ?? Scene.None;
         if (want == SceneKind) return;
         if (_scene is not null) { Root.Children.Remove(_scene); _scene = null; }

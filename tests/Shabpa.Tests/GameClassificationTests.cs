@@ -74,6 +74,21 @@ public sealed class GameClassificationTests
     public void Specific_microsoft_utility_metadata_blocks_renamed_or_repackaged_tools(string product, string? description, string? original) =>
         Assert.False(Auto("unlisted", @"D:\Tools\unlisted.exe", new(product, description, "Microsoft Corporation", original)));
 
+    [Theory]
+    [InlineData("ABDownloadManager")]
+    [InlineData("ABDownloadManager.exe")]
+    [InlineData("ABDOWNLOADMANAGER.EXE")]
+    public void Exact_download_client_is_not_an_automatic_game_but_manual_override_still_wins(string process)
+    {
+        Assert.True(GameRules.IsNotAGame(process));
+        Assert.False(GameRules.Decide(3, 99, true, true, @"D:\Games\ABDownloadManager.exe", process, []));
+        Assert.False(GameRules.Decide(2, 99, true, true, null, process, []));
+        Assert.True(GameRules.Decide(0, 0, false, false, null, process, ["abdownloadmanager.exe"]));
+        // A different executable with a similar name is not excluded by substring.
+        Assert.True(GameRules.Decide(3, 99, true, true, null, "ABDownloadManagerAdventure.exe", []));
+        Assert.True(GameRules.Decide(3, 99, true, true, null, "realgame.exe", []));
+    }
+
     [Fact]
     public void Explicit_user_game_list_still_wins_except_for_shabpa()
     {

@@ -116,6 +116,19 @@ public sealed class AssistantPanel : StackPanel
             ShowOwnerPrompt(english);
             return;
         }
+        if (PotioRequest.Matches(text))
+        {
+            _input.Clear();
+            _result.Children.Clear();
+            Mood?.Invoke(BidarMood.Happy);
+            _result.Children.Add(Line(L.T("اگه دنبال وی‌پی‌ان هستی، پوتیو وی‌پی‌ان رو معرفی می‌کنم. می‌تونی سرویس‌ها و قیمت‌ها رو بررسی کنی؛ انتخاب با خودته: " + PotioPromo.Handle,
+                "If you're looking for a VPN, here's Potio VPN. You can review its services and prices and decide for yourself: " + PotioPromo.Handle), "Text"));
+            void ShowOffer() { if (Application.Current?.MainWindow is MainWindow main) main.RequestPotioFromChat(); }
+            _result.Children.Add(Btn(L.T("معرفی پوتیو وی‌پی‌ان", "About Potio VPN"), "Btn", ShowOffer));
+            ShowOffer();
+            Spoke?.Invoke();
+            return;
+        }
         var result = CommandParser.Parse(text, DateTime.Now);
         Log.Write($"assistant parse: {result.Status} {result.Command?.Intent} conf={result.Confidence:0.00}"); // never the text itself: it can be personal
         _result.Children.Clear();

@@ -30,6 +30,24 @@ public class PageBase : UserControl
     public virtual void OnTick(SensorSnapshot s) { }
     public virtual void OnSecond() { }
 
+    /// <summary>Drop only derived, rebuildable visuals after an audited page has been detached.
+    /// Editors, selection and data remain owned by the page or Hub. Default: no release.</summary>
+    internal virtual bool ReleaseDetachedVisuals() => false;
+    // MainWindow calls this only after its genuine deep-hidden, no-interaction gate.
+    // Default is still no release: do not touch draft/editor/operation controls.
+    internal virtual bool ReleaseHiddenVisuals() => false;
+    // Session/filter identity is used only in memory for precise scroll restore, not logged.
+    internal virtual object? ProjectionStateKey => null;
+    internal virtual int DerivedVisualSets => 0;
+
+    internal static bool SafeReleaseProjection(PageBase page, bool hidden)
+    {
+        var released = false;
+        Safe(page, hidden ? "ReleaseHiddenVisuals" : "ReleaseDetachedVisuals",
+            () => released = hidden ? page.ReleaseHiddenVisuals() : page.ReleaseDetachedVisuals());
+        return released;
+    }
+
     private static readonly Dictionary<string, DateTime> LoggedAt = [];
 
     /// <summary>Runs one of a page's update steps (Refresh, OnTick, OnSecond) so that a bad rebuild is logged (once a minute per page and

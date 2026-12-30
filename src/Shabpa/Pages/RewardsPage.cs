@@ -14,7 +14,7 @@ namespace Shabpa.Pages;
 /// <summary>«مدال‌ها و مأموریت‌ها»: Bidar's level and feathers, today's quests, the night streak and the 30 medals.</summary>
 public sealed class RewardsPage : PageBase
 {
-    private enum Filter { All, Earned, Locked }
+    internal enum Filter { All, Earned, Locked }
 
     private TextBlock _shopFeathers = new();
 
@@ -24,6 +24,26 @@ public sealed class RewardsPage : PageBase
     private BoofiStoreView? _storeView;
     private BoofiWardrobeView? _wardView;
     private ThemeStoreView? _themeView;
+    private BoofiShopState _shopState = new();
+    private BoofiWardrobeState _wardState = new();
+    private Action<BoofiPart>? _previewHandler;
+    private int _activeView;
+    private Action<int>? _selectRoute;
+    internal void SelectRoute(string key)
+    {
+        var tab = key switch { "medals" => 0, "shop" => 1, "wardrobe" => 2, "themes" => 3, _ => -1 };
+        if (tab >= 0 && tab != _activeView) _selectRoute?.Invoke(tab);
+    }
+    private long? _cabinetLeftAt, _shopLeftAt, _wardLeftAt, _themeLeftAt, _parentLeftAt;
+    private bool _cabinetBuilt, _cabinetReleased;
+    private MedalVisualKey[]? _medalKeys;
+    private bool _medalLanguageEn;
+    private bool _visualRestoreQueued;
+    private double? _hiddenViewOffset;
+    private int _hiddenViewTab;
+    internal override int DerivedVisualSets => _cabinetBuilt ? 1 : 0;
+    internal string ResourceSubroute => _activeView switch { 1 => "shop", 2 => "wardrobe", 3 => "themes", _ => "medals" };
+    internal int MaterializedVisualViews => (_storeView is null ? 0 : 1) + (_wardView is null ? 0 : 1) + (_themeView?.HasVisuals == true ? 1 : 0);
     private CancellationTokenSource? _loginCts;
     private readonly WrapPanel _medals = new() { Margin = new Thickness(-6, 8, -6, 0) };
     private readonly StackPanel _filterHost = new();
@@ -31,13 +51,59 @@ public sealed class RewardsPage : PageBase
     private Filter _filter = Filter.All;
     private readonly HashSet<string> _seen = [];
     private bool _primed;
+    private readonly Dictionary<int, double> _offsets = [];
+    private string? _themeKey;
+    private readonly VisualOperationGate _loginOperation = new();
+
+    internal sealed record ViewState(int Tab, Filter MedalFilter, BoofiShopState Shop, BoofiWardrobeState Wardrobe,
+        string? ThemeKey, string[] Seen, bool Primed, Dictionary<int, double> Offsets);
+
+    internal double? HiddenActiveScroll => _hiddenViewTab == _activeView ? _hiddenViewOffset : null;
+
+    internal bool ViewBusy => _loginOperation.Busy || _loginCts is not null || _visualRestoreQueued ||
+        _storeView?.Busy == true || _themeView?.Busy == true;
+
+    internal ViewState? CaptureViewState()
+    {
+        if (ViewBusy) return null;
+        var offsets = new Dictionary<int, double>(_offsets);
+        if (_hiddenViewOffset is { } offset) offsets[_hiddenViewTab] = offset;
+        return new(_activeView, _filter, _storeView?.Snapshot() ?? _shopState,
+            _wardView?.Snapshot() ?? _wardState, _themeView?.SelectedKey ?? _themeKey,
+            _seen.ToArray(), _primed, offsets);
+    }
+
+    internal void DetachRootVisualResources()
+    {
+        // CaptureViewState and the main-window modal gate have already succeeded.
+        // A closed Popup still owns its placement target/content; sever those refs,
+        // and remove the preview callback so the old shop cannot keep the page alive.
+        if (_storeView is { } shop)
+        {
+            if (_previewHandler is { } preview) shop.PreviewRequested -= preview;
+            _previewHandler = null;
+            shop.CloseVisuals();
+        }
+    }
 
     public override string PageTitle => L.T("مدال‌ها و مأموریت‌ها", "Medals & quests");
     public override string PageSubtitle => L.T("هر کاری که با شبپا می‌کنی پَر و مدال می‌ده. همه‌چیزش روی همین کامپیوتره، مگه اینکه خودت ذخیره‌ی ابری رو روشن کنی.",
         "Everything you do with Shabpa earns feathers and medals. It all stays on this PC unless you turn on cloud save yourself.");
 
-    public RewardsPage()
+    public RewardsPage() : this(null) { }
+
+    internal RewardsPage(ViewState? state)
     {
+        if (state is not null)
+        {
+            _filter = state.MedalFilter;
+            _shopState = state.Shop;
+            _wardState = state.Wardrobe;
+            _themeKey = state.ThemeKey;
+            _seen.UnionWith(state.Seen);
+            _primed = state.Primed;
+            foreach (var (tab, offset) in state.Offsets) _offsets[tab] = offset;
+        }
         Unloaded += (_, _) => BoofiArt.Trim();
         Content = _root;
         // two tabs: the cabinet (level, quests, medals) and the shop, which is not open yet
@@ -97,29 +163,57 @@ public sealed class RewardsPage : PageBase
         cloudCard.Visibility = Visibility.Visible;
         _root.Children.Insert(_root.Children.IndexOf(qCard), cloudCard);
         _cloudCard = cloudCard;
-        Hub.Account.Changed += () => Dispatcher.BeginInvoke(() => { if (IsVisible) BuildCloud(); });
+        While<Action>(h => Hub.Account.Changed += h, h => Hub.Account.Changed -= h,
+            () =>
+            {
+                if (!Hub.WindowShown) return;
+                Dispatcher.BeginInvoke(() => { if (IsLoaded && IsVisible && Hub.WindowShown && _activeView == 0) BuildCloud(); });
+            });
 
         var cabinet = new FrameworkElement[] { heroCard, cloudCard, qCard, mCard };
         var tabList = new[] { (0, L.T("مدال و مأموریت", "Medals & quests")), (1, L.T("فروشگاه", "Shop")), (2, L.T("بوفی من", "My Boofi")), (3, L.T("تم‌ها", "Themes")) };
         Action<int> showTab = null!;
         BoofiWardrobeView Wardrobe()
         {
-            if (_wardView is null) { _wardView = new BoofiWardrobeView(Hub); wardBody.Children.Add(_wardView); }
+            if (_wardView is null) { _wardView = new BoofiWardrobeView(Hub, _wardState); wardBody.Children.Add(_wardView); }
             return _wardView;
         }
         BoofiStoreView Store()
         {
             if (_storeView is null)
             {
-                _storeView = new BoofiStoreView(Hub);
+                _storeView = new BoofiStoreView(Hub, _shopState);
                 shopBody.Children.Add(_storeView);
-                _storeView.PreviewRequested += part => { Wardrobe().Preview(part); Chips(tabs, tabList, 2, showTab); showTab(2); };
+                _previewHandler = part => { Wardrobe().Preview(part); Chips(tabs, tabList, 2, showTab); showTab(2); };
+                _storeView.PreviewRequested += _previewHandler;
             }
             return _storeView;
         }
         void ShowTab(int tab)
         {
+            var now = Environment.TickCount64;
+            var previous = _activeView;
+            var main = Window.GetWindow(this) as MainWindow;
+            if (previous != tab)
+            {
+                if (IsVisible && main is not null)
+                {
+                    if (_hiddenViewOffset is { } saved && _hiddenViewTab == previous) _offsets[previous] = saved;
+                    else _offsets[previous] = main.PreviewScrollOffset;
+                    _hiddenViewOffset = null;
+                }
+                if (previous == 0) _cabinetLeftAt = now;
+                if (previous == 1) _shopLeftAt = now;
+                if (previous == 2) _wardLeftAt = now;
+                if (previous == 3) _themeLeftAt = now;
+            }
+            _activeView = tab;
+            if (tab == 0) _cabinetLeftAt = null;
+            if (tab == 1) _shopLeftAt = null;
+            if (tab == 2) _wardLeftAt = null;
+            if (tab == 3) _themeLeftAt = null;
             foreach (var c in cabinet) c.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (tab == 0 && (previous != tab || !_cabinetBuilt)) RefreshCabinet();
             shopCard.Visibility = tab == 1 ? Visibility.Visible : Visibility.Collapsed;
             wardCard.Visibility = tab == 2 ? Visibility.Visible : Visibility.Collapsed;
             if (tab == 1) { Store().Refresh(); Motion.Pop(shopCard); }
@@ -127,14 +221,62 @@ public sealed class RewardsPage : PageBase
             if (tab == 2) { Wardrobe().Refresh(); Motion.Pop(wardCard); }
             if (tab == 3)
             {
-                if (_themeView is null) { _themeView = new ThemeStoreView(Hub); themeBody.Children.Add(_themeView); }
+                if (_themeView is null) { _themeView = new ThemeStoreView(Hub, _themeKey); themeBody.Children.Add(_themeView); }
                 _themeView.Refresh();
                 Motion.Pop(themeCard);
             }
+            if (IsVisible && main is not null)
+            {
+                if (_hiddenViewOffset is { } saved && _hiddenViewTab == tab)
+                {
+                    main.RestorePreviewScroll(this, saved, () => _activeView == tab);
+                    _hiddenViewOffset = null;
+                }
+                else if (previous != tab && _offsets.TryGetValue(tab, out var offset))
+                    main.RestorePreviewScroll(this, offset, () => _activeView == tab);
+                main.RecordActualRoute(this);
+                main.ScheduleResourceSample("rewards-tab");
+            }
         }
+        void RestoreActiveWhenVisible()
+        {
+            if (!IsVisible || _visualRestoreQueued) return;
+            var missing = _activeView switch { 0 => _cabinetReleased, 1 => _storeView is null, 2 => _wardView is null,
+                3 => _themeView is { HasVisuals: false }, _ => false };
+            if (!missing && !(_hiddenViewOffset.HasValue && _hiddenViewTab == _activeView)) return;
+            _visualRestoreQueued = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                _visualRestoreQueued = false;
+                if (!IsVisible) return;
+                if (_activeView == 0) { if (!_cabinetBuilt) RefreshCabinet(); }
+                else if (_activeView == 1 && _storeView is null) Store().Refresh();
+                else if (_activeView == 2 && _wardView is null) Wardrobe().Refresh();
+                else if (_activeView == 3 && _themeView is { HasVisuals: false } themes) themes.Refresh();
+                else if (!(_hiddenViewOffset.HasValue && _hiddenViewTab == _activeView)) return;
+                if (Window.GetWindow(this) is MainWindow window)
+                {
+                    var tab = _activeView;
+                    if (_hiddenViewOffset is { } offset && _hiddenViewTab == tab)
+                        window.RestorePreviewScroll(this, offset, () => _activeView == tab);
+                    else window.RestoreRouteScroll();
+                    window.ScheduleResourceSample("rewards-rebuild");
+                }
+                _hiddenViewOffset = null;
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }
+        Loaded += (_, _) => RestoreActiveWhenVisible();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) { _parentLeftAt ??= Environment.TickCount64; return; }
+            _parentLeftAt = null;
+            RestoreActiveWhenVisible();
+        };
+        Unloaded += (_, _) => _parentLeftAt ??= Environment.TickCount64;
         showTab = ShowTab;
-        var initialTab = 0;
-        if (Hub.Demo)
+        _selectRoute = tab => { Chips(tabs, tabList, tab, showTab); showTab(tab); };
+        var initialTab = state?.Tab ?? 0;
+        if (state is null && Hub.Demo)
         {
             if (PowerUi.Shot("rewards:shop")) initialTab = 1;
             else if (PowerUi.Shot("rewards:wardrobe")) initialTab = 2;
@@ -146,19 +288,92 @@ public sealed class RewardsPage : PageBase
         // test aid (screenshots of the medal grid on a short window): SHABPA_RW_ONLY=medals hides the two cards above it
         if (Environment.GetEnvironmentVariable("SHABPA_RW_ONLY") == "medals") { heroCard.Visibility = Visibility.Collapsed; qCard.Visibility = Visibility.Collapsed; }
 
-        Hub.Rewards.Changed += () => Dispatcher.BeginInvoke(() => { if (IsVisible) { Refresh(); if (_storeView?.IsVisible == true) _storeView.Refresh(); if (_wardView?.IsVisible == true) _wardView.Refresh(); if (_themeView?.IsVisible == true) _themeView.Refresh(); } });
+        While<Action>(h => Hub.Rewards.Changed += h, h => Hub.Rewards.Changed -= h, () =>
+        {
+            if (!Hub.WindowShown) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!IsLoaded || !IsVisible || !Hub.WindowShown) return;
+                Refresh();
+            });
+        });
+    }
+
+    // Keep data/filters/preview id; drop derived cabinet and graphics-heavy shop/wardrobe visuals.
+    // The small cloud card and in-flight login stay intact; theme store keeps the selected key
+    // and does not trim until modal preview, purchase and downloads have all completed.
+    internal bool TrimVisualViews(long now, bool longHidden, double? activeScroll)
+    {
+        var released = false;
+        var releasedBoofiArt = false;
+        var cabinetVisible = _activeView == 0 && IsVisible;
+        if (_cabinetBuilt && RewardViewLifetime.CanRelease(cabinetVisible, cabinetVisible, _loginOperation.Busy || _loginCts is not null,
+                longHidden, _cabinetLeftAt ?? _parentLeftAt, now))
+        {
+            if (_activeView == 0 && activeScroll is { } offset) { _hiddenViewOffset = offset; _hiddenViewTab = 0; }
+            // Derived visuals only, never the cloud login controls or RewardsEngine data.
+            _hero.Children.Clear();
+            _quests.Children.Clear();
+            _medals.Children.Clear();
+            _filterHost.Children.Clear();
+            _medalKeys = null;
+            _cabinetBuilt = false;
+            _cabinetReleased = true;
+            released = true;
+        }
+        if (_storeView is { } shop && RewardViewLifetime.CanRelease(_activeView == 1 && IsVisible, shop.IsVisible,
+                shop.Busy, longHidden, _shopLeftAt ?? _parentLeftAt, now))
+        {
+            _shopState = shop.Snapshot();
+            if (_activeView == 1 && activeScroll is { } shopOffset) { _hiddenViewOffset = shopOffset; _hiddenViewTab = 1; }
+            if (_previewHandler is { } preview) shop.PreviewRequested -= preview;
+            _previewHandler = null;
+            shop.CloseVisuals();
+            (shop.Parent as Panel)?.Children.Remove(shop);
+            _storeView = null;
+            released = releasedBoofiArt = true;
+        }
+        if (_wardView is { } ward && RewardViewLifetime.CanRelease(_activeView == 2 && IsVisible, ward.IsVisible,
+                false, longHidden, _wardLeftAt ?? _parentLeftAt, now))
+        {
+            _wardState = ward.Snapshot();
+            if (_activeView == 2 && activeScroll is { } wardOffset) { _hiddenViewOffset = wardOffset; _hiddenViewTab = 2; }
+            (ward.Parent as Panel)?.Children.Remove(ward);
+            _wardView = null;
+            released = releasedBoofiArt = true;
+        }
+        if (_themeView is { } themes && RewardViewLifetime.CanRelease(_activeView == 3 && IsVisible,
+                themes.IsVisible, themes.Busy, longHidden, _themeLeftAt ?? _parentLeftAt, now) && themes.ReleaseInactiveVisuals())
+        {
+            if (_activeView == 3 && activeScroll is { } themeOffset) { _hiddenViewOffset = themeOffset; _hiddenViewTab = 3; }
+            ThemeScene.TrimArtworkCache();
+            released = true;
+        }
+        if (releasedBoofiArt) BoofiArt.Trim();
+        return released;
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------
 
     public override void Refresh()
     {
+        // Store/wardrobe/theme updates cannot make the hidden 82-tile cabinet materialize.
+        if (_activeView == 0) RefreshCabinet();
+        if (_storeView?.IsVisible == true) _storeView.Refresh();
+        if (_wardView?.IsVisible == true) _wardView.Refresh();
+        if (_themeView?.IsVisible == true) _themeView.Refresh();
+    }
+
+    private void RefreshCabinet()
+    {
         var engine = Hub.Rewards;
         BuildHero(engine);
         BuildQuests(engine);
         BuildCloud();
-        BuildFilter();
+        if (_filterHost.Children.Count == 0) BuildFilter();
         BuildMedals(engine);
+        _cabinetBuilt = true;
+        _cabinetReleased = false;
         _primed = true;
     }
 
@@ -230,7 +445,7 @@ public sealed class RewardsPage : PageBase
     private void BuildCloud()
     {
         var account = Hub.Account;
-        _cloudCard.Visibility = Visibility.Visible;
+        _cloudCard.Visibility = _activeView == 0 ? Visibility.Visible : Visibility.Collapsed;
         _cloud.Children.Clear();
         _cloud.Margin = new Thickness(0, 10, 0, 0);
         void Line(string text, Brush? brush = null) => _cloud.Children.Add(new TextBlock { Text = text, Style = St("Body"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Foreground = brush ?? Res("Muted") });
@@ -283,6 +498,10 @@ public sealed class RewardsPage : PageBase
 
     private async void StartLogin()
     {
+        // BeginLogin itself is asynchronous. Protect the entire operation, including
+        // the interval before a cancellation source exists and after Cancel was clicked.
+        if (_loginOperation.Busy) return;
+        using var operation = _loginOperation.Enter();
         var account = Hub.Account;
         var begin = await account.BeginLogin();
         if (begin is null) { BuildCloud(); return; }
@@ -360,24 +579,36 @@ public sealed class RewardsPage : PageBase
     private void BuildMedals(RewardsEngine engine)
     {
         var ctx = engine.Context;
-        _medals.Children.Clear();
         _count.Text = L.T($"{Fa.N(ctx.R.Medals.Count)} از {Fa.N(RewardsCatalog.Medals.Count)}", $"{ctx.R.Medals.Count} of {RewardsCatalog.Medals.Count}");
         _shopFeathers.Text = L.T($"الان {Fa.N(ctx.R.Feathers)} پَر داری.", $"You have {ctx.R.Feathers} feathers.");
-        var fresh = new List<FrameworkElement>();
+        var visible = new List<(MedalDef Medal, MedalVisualKey Key)>();
         foreach (var m in RewardsCatalog.Medals.OrderBy(m => m.Tier == MedalTier.Special ? 99 : (int)m.Tier))
         {
-            var earned = ctx.R.Medals.ContainsKey(m.Id);
+            var earned = ctx.R.Medals.TryGetValue(m.Id, out var earnedAt);
             if (_filter == Filter.Earned && !earned || _filter == Filter.Locked && earned) continue;
-            var tile = Tile(m, earned, ctx);
+            var (cur, target) = !earned && !m.Hidden ? m.Progress(ctx) : (0d, 0d);
+            visible.Add((m, MedalVisualKey.Of(m.Id, earned ? earnedAt : null, m.Hidden, cur, target)));
+        }
+        var keys = visible.Select(v => v.Key).ToArray();
+        if (_medalLanguageEn == L.En && _medalKeys is { } previous && previous.SequenceEqual(keys)) return;
+        _medalKeys = null;
+        _medals.Children.Clear();
+        var fresh = new List<FrameworkElement>();
+        foreach (var (m, value) in visible)
+        {
+            var tile = Tile(m, value);
             _medals.Children.Add(tile);
             if (_primed && _seen.Add(m.Id)) fresh.Add(tile);
             else _seen.Add(m.Id);
         }
         foreach (var t in fresh) Motion.Pop(t);
+        _medalKeys = keys;
+        _medalLanguageEn = L.En;
     }
 
-    private FrameworkElement Tile(MedalDef m, bool earned, RewardsContext ctx)
+    private FrameworkElement Tile(MedalDef m, MedalVisualKey value)
     {
+        var earned = value.EarnedAt.HasValue;
         var body = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
         var glyph = new MedalGlyph(m, earned, 78) { HorizontalAlignment = HorizontalAlignment.Center, Opacity = earned ? 1 : 0.7 };
         body.Children.Add(glyph);
@@ -398,10 +629,9 @@ public sealed class RewardsPage : PageBase
         }
         else
         {
-            var (cur, target) = m.Progress(ctx);
-            if (target > 1 && !m.Hidden)
+            if (value.Target > 1 && !m.Hidden)
             {
-                footer.Children.Add(new ProgressBar { Style = St("Bar"), Minimum = 0, Maximum = target, Value = cur, Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) });
+                footer.Children.Add(new ProgressBar { Style = St("Bar"), Minimum = 0, Maximum = value.Target, Value = value.Progress, Height = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) });
             }
             else footer.Children.Add(new TextBlock { Text = m.TierName, Style = St("Tip"), Foreground = TierBrush(m.Tier), HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0.7 });
         }
@@ -413,7 +643,7 @@ public sealed class RewardsPage : PageBase
             BorderBrush = earned ? TierBrush(m.Tier) : Res("Line"), BorderThickness = new Thickness(1), Child = body, Opacity = earned ? 1 : 0.85, Cursor = earned ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow,
             ToolTip = earned ? L.T("بزن تا از این مدال یه استوری بسازی", "Click to make a story picture of this medal") : null,
         };
-        if (earned) card.MouseLeftButtonUp += (_, _) => MakeCard(m, ctx.R.Medals[m.Id]);
+        if (value.EarnedAt is { } when) card.MouseLeftButtonUp += (_, _) => MakeCard(m, when);
         return card;
     }
 

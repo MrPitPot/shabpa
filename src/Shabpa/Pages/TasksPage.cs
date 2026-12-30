@@ -16,9 +16,9 @@ public sealed class TasksPage : TabsPage
 
     public TasksPage()
     {
-        Add("focus", L.T("تمرکز و استراحت", "Focus & breaks"), new FocusPage(), "tools-focus");
-        Add("todo", L.T("کارها و یادآورها", "Tasks & reminders"), new TodoPage(), "tools-tasks");
-        Add("report", L.T("فعالیت هفتگی", "Weekly activity"), new WeeklyReportPage(), "tools-weekly");
+        Add("focus", L.T("تمرکز و استراحت", "Focus & breaks"), () => new FocusPage(), "tools-focus");
+        Add("todo", L.T("کارها و یادآورها", "Tasks & reminders"), () => new TodoPage(), "tools-tasks");
+        Add("report", L.T("فعالیت هفتگی", "Weekly activity"), () => new WeeklyReportPage(), "tools-weekly");
     }
 }
 
@@ -83,10 +83,7 @@ public sealed class TodoPage : PageBase
         var (card, body) = Ui2.Card(L.T("کار جدید", "New task"));
         card.Padding = new Thickness(24, 20, 24, 20);
         _title.Margin = new Thickness(0, 12, 0, 0);
-        _title.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter) Save();
-        };
+
         body.Children.Add(_title);
 
         var form = new Grid { Margin = new Thickness(0, 4, 0, 0) };
@@ -158,6 +155,8 @@ public sealed class TodoPage : PageBase
         _save.Content = saveRow;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
         _save.Click += (_, _) => Save();
+        TextCommit.Bind(_title, _save); TextCommit.Bind(_category, _save);
+        TextCommit.Bind(_hour, _save); TextCommit.Bind(_minute, _save);
         _cancelEdit.Click += (_, _) => ResetForm();
         buttons.Children.Add(_save);
         buttons.Children.Add(_cancelEdit);
@@ -642,6 +641,7 @@ public sealed class FocusPage : PageBase
         }
         inner.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
         _start.Click += (_, _) => { if (Hub.Focus.Phase == FocusPhase.Idle) Hub.Focus.Start(DateTime.Now, _task.Text); Update(); };
+        TextCommit.Bind(_task, _start);
         _pause.Click += (_, _) =>
         {
             if (Hub.Focus.Paused) Hub.Focus.Resume(DateTime.Now);

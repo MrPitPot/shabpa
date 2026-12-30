@@ -17,11 +17,11 @@ public sealed class FilesPage : TabsPage
 
     public FilesPage()
     {
-        Add("space", L.T("فضای دیسک", "Disk space"), new SpacePage(), "tools-space");
-        Add("activity", L.T("پایش دیسک", "Disk activity"), new DiskDiagnosticsPage(), "tools-disk-activity");
-        Add("duplicates", L.T("فایل‌های تکراری", "Duplicates"), new DuplicatesPage(), "tools-duplicates");
-        Add("cleanup", L.T("پاک‌سازی", "Clean-up"), new CleanupPage(), "tools-cleanup");
-        Add("backup", L.T("پشتیبان‌گیری", "Backup"), new BackupPage(), "tools-backup");
+        Add("space", L.T("فضای دیسک", "Disk space"), () => new SpacePage(), "tools-space");
+        Add("activity", L.T("پایش دیسک", "Disk activity"), () => new DiskDiagnosticsPage(), "tools-disk-activity");
+        Add("duplicates", L.T("فایل‌های تکراری", "Duplicates"), () => new DuplicatesPage(), "tools-duplicates");
+        Add("cleanup", L.T("پاک‌سازی", "Clean-up"), () => new CleanupPage(), "tools-cleanup");
+        Add("backup", L.T("پشتیبان‌گیری", "Backup"), () => new BackupPage(), "tools-backup");
     }
 }
 

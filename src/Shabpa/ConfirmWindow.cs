@@ -143,6 +143,16 @@ public sealed class ConfirmWindow : Window
         return window.ShowDialog() == true;
     }
 
+    /// <summary>Always require an explicit confirmation from a modal owner (including demo profiles).
+    /// Never attach a nested dialog to the disabled main window behind that owner.</summary>
+    internal static bool AskOwned(Window owner,string title,string message)
+    {
+        var window=new ConfirmWindow(title,message,L.T("تایید","Confirm"),L.T("انصراف","Cancel"),false,null)
+        { Owner=owner,WindowStartupLocation=WindowStartupLocation.CenterOwner };
+        OffScreenForTests(window);
+        return window.ShowDialog()==true;
+    }
+
     // Debug builds only: probes that answer the dialog themselves keep it out of the user's sight.
     [System.Diagnostics.Conditional("DEBUG")]
     private static void OffScreenForTests(Window w)

@@ -88,6 +88,7 @@ public sealed class BirthdayCard : GlassCard
         var preview = new Button { Style = St("Btn"), Content = L.T("پیش‌نمایش جشن تولد", "Preview the birthday"), Margin = new Thickness(0, 0, 8, 8) };
         var clear = new Button { Style = St("BtnDanger"), Content = L.T("پاک کردن", "Clear"), Margin = new Thickness(0, 0, 0, 8) };
         save.Click += (_, _) => Save();
+        TextCommit.Bind(_name, save);
         preview.Click += (_, _) => (Application.Current.MainWindow as MainWindow)?.ShowBirthdayGreeting(Birthday.CleanName(_name.Text));
         clear.Click += (_, _) => Clear();
         buttons.Children.Add(save);
@@ -230,6 +231,7 @@ public sealed class BirthdayCard : GlassCard
         if (value is null) { ShowError(error); return; }
         var s = Hub.I.Settings.Birthday;
         var moved = s.Jalali != value.Jalali || s.Month != value.Month || s.Day != value.Day;
+        var nameChanged = s.Name != value.Name;
         s.Name = value.Name;
         s.Jalali = value.Jalali;
         s.Month = value.Month;
@@ -238,6 +240,7 @@ public sealed class BirthdayCard : GlassCard
         if (moved) { s.LastGreeted = ""; s.LastBalloon = ""; } // a new date is celebrated on its own day
         _name.Text = s.Name;
         Hub.I.Store.Save();
+        if (nameChanged) Hub.I.PortableBackground?.MarkChanged();
         Hub.I.RecheckBirthday();
         UpdateStatus();
         Motion.Rise(_status, 0, 8, 0.45);

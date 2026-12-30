@@ -72,6 +72,26 @@ public class SupportOwnerAuthTests
     }
 
     [Fact]
+    public async Task Install_metrics_requires_verified_owner_and_exact_support_endpoint()
+    {
+        var s=new SupportSettings();
+        using var mock=new Mock();
+        var client=Client(s,mock);
+        Assert.Null((await client.InstallMetricSummaryAsync()).summary);
+        Assert.Empty(mock.Requests);
+        Assert.Null((await client.SignInAsync(client.Endpoint,TestKey)).error);
+        mock.Answer=(_,_)=>Task.FromResult(Response(HttpStatusCode.OK,"""{"participating":25,"active30":10,"asOf":"2026-12-30"}"""));
+        var (summary,error)=await client.InstallMetricSummaryAsync();
+        Assert.Null(error);Assert.Equal(25,summary!.Participating);Assert.Equal(10,summary.Active30);
+        Assert.EndsWith("/admin/install-metrics",mock.Requests.Last().Uri);
+        Assert.Equal(TestKey,mock.Requests.Last().Key);
+        mock.Answer=(_,_)=>Task.FromResult(Response(HttpStatusCode.OK,"""{"participating":1,"active30":5,"asOf":"2026-12-30"}"""));
+        Assert.Null((await client.InstallMetricSummaryAsync()).summary);
+        mock.Answer=(_,_)=>Task.FromResult(Response(HttpStatusCode.Forbidden,"{}"));
+        Assert.Null((await client.InstallMetricSummaryAsync()).summary);Assert.False(client.IsAdmin);
+    }
+
+    [Fact]
     public async Task Saved_key_is_not_a_role_after_restart_and_is_reverified()
     {
         var s = new SupportSettings { AdminEndpoint = SupportClient.DefaultEndpoint, AdminKeyProtected = "wrapped:" + TestKey };

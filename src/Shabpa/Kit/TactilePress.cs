@@ -45,6 +45,8 @@ public static class TactilePress
         if (d is not FrameworkElement surface) return;
         if ((bool)e.NewValue)
         {
+            // Low-memory is a restart-bound preference; no tactile decoration state or handlers.
+            if (Hub.I?.Settings.LowMemory == true) return;
             States.GetOrCreateValue(surface);
             surface.Loaded += Loaded;
             surface.Unloaded += Unloaded;

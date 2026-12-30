@@ -169,7 +169,7 @@ public class OpenRgbClientTests
 {
     private static byte[] Str(string s) { var b = Encoding.UTF8.GetBytes(s + "\0"); return [.. BitConverter.GetBytes((ushort)b.Length), .. b]; }
 
-    private static byte[] Controller(int type, string name, int leds, bool withModesAndZones = true, int? max = null)
+    private static byte[] Controller(int type, string name, int leds, bool withModesAndZones = true, int? max = null, bool nativeOff = false, string offName = "Off")
     {
         var body = new List<byte>();
         body.AddRange(BitConverter.GetBytes(type));
@@ -179,14 +179,14 @@ public class OpenRgbClientTests
         body.AddRange(BitConverter.GetBytes((ushort)(withModesAndZones ? 2 : 0)));       // modes
         body.AddRange(BitConverter.GetBytes(0));                                          // active mode
         if (withModesAndZones)
-            foreach (var mode in new[] { "Direct", "Static" })
+            foreach (var mode in new[] { "Direct", nativeOff ? offName : "Static" })
             {
                 body.AddRange(Str(mode));
-                body.AddRange(new byte[4 * 4]);                                           // value, flags, speed min/max
-                body.AddRange(new byte[8]);                                               // brightness min/max (protocol 3)
+                body.AddRange(BitConverter.GetBytes(91)); body.AddRange(BitConverter.GetBytes(nativeOff && mode == "Direct" ? 16 : 0)); body.AddRange(new byte[8]); // vendor mode value, flags, speed
+                body.AddRange(BitConverter.GetBytes(0)); body.AddRange(BitConverter.GetBytes(nativeOff && mode == "Direct" ? 255 : 0)); // brightness min/max
                 body.AddRange(new byte[12]);                                              // colours min/max, speed
                 body.AddRange(new byte[4]);                                               // brightness
-                body.AddRange(new byte[8]);                                               // direction, colour mode
+                body.AddRange(new byte[4]); body.AddRange(BitConverter.GetBytes(nativeOff && mode == "Direct" ? 1 : 0)); // direction, colour mode
                 body.AddRange(BitConverter.GetBytes((ushort)1));
                 body.AddRange(new byte[4]);                                               // one mode colour
             }
@@ -251,6 +251,8 @@ public class OpenRgbClientTests
         public Func<uint, int>? DelayOf;
         /// <summary>How many devices the server says it has now (a real one is still looking for hardware for a while after it opens its port).</summary>
         public volatile int Count;
+        public bool NativeOff;
+        public string NativeOffName = "Off";
         public FakeServer((int type, string name, int leds)[] devices, int[]? startCounts = null)
         {
             for (var i = 0; i < devices.Length; i++) _current[(uint)i] = startCounts?[i] ?? devices[i].leds;
@@ -293,7 +295,7 @@ public class OpenRgbClientTests
                         else if (id == 0) Reply(0, BitConverter.GetBytes((uint)Count));
                         else if (id == 1050 && (DelayOf?.Invoke(device) ?? UpdateDelayMs) is var delay && delay > 0) Thread.Sleep(delay);
                         else if (id == 1000) lock (_current) _current[device] = BitConverter.ToInt32(payload, 4);
-                        else if (id == 1) { int now; lock (_current) now = _current[device]; Reply(1, Controller(devices[device].type, devices[device].name, now, true, devices[device].leds)); }
+                        else if (id == 1) { int now; lock (_current) now = _current[device]; Reply(1, Controller(devices[device].type, devices[device].name, now, true, devices[device].leds, nativeOff: NativeOff && devices[device].type == 1, offName: NativeOffName)); }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
@@ -310,6 +312,88 @@ public class OpenRgbClientTests
             DisconnectClients();
             try { _loop.Wait(500); } catch (AggregateException) { }
         }
+    }
+
+    [Fact]
+    public void Explicit_blackout_uses_native_off_and_resume_restores_direct_brightness_without_touching_excluded_devices()
+    {
+        using var server = new FakeServer([(1, "RAM", 5), (3, "Excluded fan", 4)]) { NativeOff = true };
+        using var client = new OpenRgbClient();
+        Assert.True(client.Connect("127.0.0.1", server.Port));
+        Assert.True(client.Update(d => d.Type == 1 ? [Rgb.Black] : null, force: true, blackout: true));
+        lock (server.Seen)
+        {
+            var off = Assert.Single(server.Seen, x => x.id == 1101);
+            Assert.Equal(0u, off.device);
+            Assert.Equal(1, BitConverter.ToInt32(off.payload, 4));
+            Assert.DoesNotContain(server.Seen, x => x.id == 1050 || x.id == 1102);
+            server.Seen.Clear();
+        }
+        Assert.True(client.Update(d => d.Type == 1 ? [new Rgb(20, 100, 30)] : null, force: true));
+        lock (server.Seen)
+        {
+            var direct = Assert.Single(server.Seen, x => x.id == 1101);
+            Assert.Equal(0, BitConverter.ToInt32(direct.payload, 4));
+            var advertised = client.Devices[0].Modes[0];
+            Assert.Equal(255u, BitConverter.ToUInt32(direct.payload, 8 + advertised.BrightnessOffset));
+            Assert.Equal(91u, BitConverter.ToUInt32(direct.payload, 8 + 2 + "Direct".Length + 1));
+            Assert.Single(server.Seen, x => x.id == 1050 && x.device == 0);
+            Assert.DoesNotContain(server.Seen, x => x.device == 1 || x.id == 1102);
+        }
+    }
+
+    [Fact]
+    public void Documented_Turn_Off_name_is_recognized_as_native_blackout()
+    {
+        using var server = new FakeServer([(1, "RAM", 5)]) { NativeOff = true, NativeOffName = "Turn Off" };
+        using var client = new OpenRgbClient();
+        Assert.True(client.Connect("127.0.0.1", server.Port));
+        Assert.True(client.Update(_ => [Rgb.Black], force: true, blackout: true));
+        lock (server.Seen)
+        {
+            var off = Assert.Single(server.Seen, x => x.id == 1101);
+            Assert.Equal(1, BitConverter.ToInt32(off.payload, 4));
+            Assert.DoesNotContain(server.Seen, x => x.id == 1050 || x.id == 1102);
+        }
+    }
+
+    [Fact]
+    public void Black_animation_frame_is_not_native_off()
+    {
+        using var server = new FakeServer([(1, "RAM", 5)]) { NativeOff = true };
+        using var client = new OpenRgbClient();
+        Assert.True(client.Connect("127.0.0.1", server.Port));
+        Assert.True(client.Update(_ => [Rgb.Black], force: true));
+        lock (server.Seen)
+        {
+            var mode = Assert.Single(server.Seen, x => x.id == 1101);
+            Assert.Equal(0, BitConverter.ToInt32(mode.payload, 4));
+            Assert.Single(server.Seen, x => x.id == 1050);
+        }
+    }
+
+    [Fact]
+    public void Blackout_without_native_mode_keeps_legacy_black_frame_and_reacquires_control()
+    {
+        using var server = new FakeServer([(3, "Fan", 4)]);
+        using var client = new OpenRgbClient();
+        Assert.True(client.Connect("127.0.0.1", server.Port));
+        Assert.True(client.Update(_ => [Rgb.Black], force: true, blackout: true));
+        Assert.True(client.Update(_ => [new Rgb(20, 100, 30)], force: true));
+        lock (server.Seen)
+        {
+            Assert.Equal(2, server.Seen.Count(x => x.id == 1100));
+            Assert.Equal(2, server.Seen.Count(x => x.id == 1050));
+            Assert.DoesNotContain(server.Seen, x => x.id == 1101 || x.id == 1102);
+        }
+    }
+
+    [Fact]
+    public void MSI_center_is_never_closed_by_lighting()
+    {
+        var msi = Assert.Single(RgbRivals.Known, x => x.Name.StartsWith("MSI Center"));
+        Assert.False(RgbRivals.CanClose(msi));
+        Assert.Equal(0, RgbRivals.Close(msi, ["MSI Center"], ["MSI_Central_Service"]));
     }
 
     [Fact]

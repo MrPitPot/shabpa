@@ -6,3 +6,16 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "TICKETS"
 id = "ba26c3e9f6474810b8bf96387715f945"
+
+# Optional install metrics: off by default, separate database, no collection.
+[vars]
+INSTALL_METRICS_ENABLED = "0"
+# After staging QA and release approval, bind an empty D1 database here:
+# [[d1_databases]]
+# binding = "INSTALL_METRICS"
+# database_name = "shabpa-install-metrics"
+# database_id = "<actual UUID from Cloudflare>"
+# [triggers]
+# crons = ["15 3 * * *"]
+# [observability]
+# enabled = false

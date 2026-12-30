@@ -24,6 +24,8 @@ public sealed class SupportPage : PageBase
     private string _mineFilterKey = "all", _allFilterKey = "all";
     private List<TicketInfo> _allTickets = [];
     private readonly PasswordBox _adminKey = new();
+    private readonly TextBlock _metricsSummary=new(){TextWrapping=TextWrapping.Wrap, Margin=new Thickness(0,8,0,0)};
+    private Button _metricsButton=null!;
     private bool _busy, _ownerRequested, _adminBusy;
     private long _nextOwnerCheck;
     private const int OwnerCheckMs = 30_000;
@@ -161,6 +163,11 @@ public sealed class SupportPage : PageBase
         _adminNote.TextWrapping = TextWrapping.Wrap;
         _adminNote.Margin = new Thickness(0, 8, 0, 0);
         adminBody.Children.Add(_adminNote);
+        _metricsButton=new Button {Style=St("Btn"),Content=L.T("آمار نصب‌های مشارکت‌کننده","Participating installations"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,0),IsEnabled=false};
+        _metricsButton.Click+=async (_,_)=>await LoadInstallMetricsAsync();
+        adminBody.Children.Add(_metricsButton);
+        adminBody.Children.Add(_metricsSummary);
+
         _allFilter.Margin = new Thickness(0, 8, 0, 2);
         adminBody.Children.Add(_allFilter);
         adminBody.Children.Add(_all);
@@ -246,12 +253,32 @@ public sealed class SupportPage : PageBase
     {
         _allTickets = [];
         _all.Children.Clear();
+        _metricsSummary.Text="";
+        if(_metricsButton is not null)_metricsButton.IsEnabled=false;
+    }
+
+    private async Task LoadInstallMetricsAsync()
+    {
+        if(!Client.IsAdmin || Hub.Demo || Hub.DryRun || PrivateQa.Enabled || !IsLoaded)return;
+        _metricsButton.IsEnabled=false;
+        _metricsSummary.Text=L.T("در حال دریافت آمار تجمعی…","Loading aggregate statistics…");
+        try
+        {
+            var (summary,error)=await Client.InstallMetricSummaryAsync();
+            if(!Client.IsAdmin || !IsLoaded){_metricsSummary.Text="";return;}
+            _metricsSummary.Text=summary is null
+                ? L.T("آمار نصب فعلاً در دسترس نیست.","Installation statistics are currently unavailable.")
+                : L.T($"نصب‌های مشارکت‌کننده (۹۰ روز): {Fa.N(summary.Participating)}\nفعال در ۳۰ روز اخیر: {Fa.N(summary.Active30)}\nفقط کاربران موافق؛ روز UTC: {summary.AsOf}",
+                    $"Participating installations (90 days): {summary.Participating}\nActive in the last 30 days: {summary.Active30}\nOpt-in only; UTC day: {summary.AsOf}");
+        }
+        finally{_metricsButton.IsEnabled=Client.IsAdmin && IsLoaded;}
     }
 
     private void OwnerAccessChanged()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(OwnerAccessChanged); return; }
         if (!Client.IsAdmin) ClearOwnerTickets();
+        else if(_metricsButton is not null)_metricsButton.IsEnabled=true;
         UpdateOwnerVisibility();
     }
 
@@ -624,6 +651,7 @@ public sealed class SupportPage : PageBase
     private void SetOwnerTickets(List<TicketInfo> tickets)
     {
         if (!Client.IsAdmin || !IsLoaded) { ClearOwnerTickets(); return; }
+        _metricsButton.IsEnabled=true;
         _allTickets = tickets;
         Say(_adminNote, "Green", L.T($"ورود مدیر تأیید شد · {Fa.Digits(tickets.Count.ToString())} تیکت", $"Owner verified · {tickets.Count} tickets"));
         ShowAll();

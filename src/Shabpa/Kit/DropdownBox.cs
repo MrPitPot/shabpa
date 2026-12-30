@@ -73,6 +73,8 @@ public sealed class DropdownBox : Border
         Show();
     }
 
+    internal bool PopupOpen => _popup.IsOpen;
+
     public string Value
     {
         get => _value;

@@ -44,6 +44,7 @@ public sealed partial class ThemeScene
     private double _lastPosition;
     private long _lastAdvance;
     private bool _rainFallback;
+    private bool _rainResumeDeferred, _rainResumeQueued;
 
     private void OpenRain()
     {
@@ -68,7 +69,22 @@ public sealed partial class ThemeScene
         if (_rainLayer == null || !_animateArt || _rainFallback) return;
         TrayTrace.Signal(play ? "rain-play-request" : "rain-pause-request");
         _rainCheck.Stop();
-        if (_rain == null) { if (play) OpenRain(); return; }
+        if (_rain == null)
+        {
+            if (!play) return;
+            if (!_rainResumeDeferred) { OpenRain(); return; }
+            if (_rainResumeQueued) return;
+            _rainResumeQueued = true;
+            // Let the already-laid-out poster and main page appear before reopening the decoder.
+            Dispatcher.BeginInvoke(() =>
+            {
+                _rainResumeQueued = false;
+                if (!_rainResumeDeferred || !_playing || !CanDraw || !ShouldAnimate) return;
+                _rainResumeDeferred = false;
+                OpenRain();
+            }, DispatcherPriority.ContextIdle);
+            return;
+        }
         try
         {
             if (!play) { _rain.Pause(); return; }
@@ -162,7 +178,11 @@ public sealed partial class ThemeScene
         _rain = null;
         player.MediaFailed -= RainFailed;
         player.MediaEnded -= RainEnded;
-        if (_rainLayer?.Children.Count > 1) _rainLayer.Children.RemoveAt(1);
+        if (_rainLayer?.Children.Count > 1)
+        {
+            if (_rainLayer.Children[1] is Image video) video.Source = null;
+            _rainLayer.Children.RemoveAt(1);
+        }
         try { player.Close(); }
         catch (Exception) { Log.Diagnostic("rain: close failed"); }
     }
@@ -172,5 +192,6 @@ public sealed partial class ThemeScene
         ReleaseRainPlayer();
         _rainLayer = null;
         _rainFallback = false;
+        _rainResumeDeferred = false;
     }
 }

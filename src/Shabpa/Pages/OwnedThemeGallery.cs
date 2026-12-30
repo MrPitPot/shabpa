@@ -16,7 +16,19 @@ internal sealed class OwnedThemeGallery : StackPanel
     private readonly Button _more = ActionButton("");
     private readonly List<(PremiumTheme Theme, Border Frame, TextBlock Status, Button Apply)> _tiles = [];
     private PremiumTheme[] _owned = [];
-    private bool _expanded;
+    private bool _expanded, _visualsReleased;
+    private readonly VisualOperationGate _operation = new();
+    internal int MaterializedTiles => _tiles.Count;
+
+    internal bool ReleaseInactiveVisuals(bool hiddenWindow = false)
+    {
+        if ((!hiddenWindow && IsVisible) || _operation.Busy || _tiles.Count == 0) return false;
+        _cards.Children.Clear();
+        _tiles.Clear();
+        _visualsReleased = true;
+        ThemeScene.TrimArtworkCache();
+        return true;
+    }
 
     public OwnedThemeGallery(Hub hub)
     {
@@ -39,7 +51,7 @@ internal sealed class OwnedThemeGallery : StackPanel
     internal bool Refresh()
     {
         var owned = PremiumTheme.All.Where(t => _hub.Rewards.OwnsTheme(t.Key)).ToArray();
-        if (!_owned.SequenceEqual(owned))
+        if (_visualsReleased || !_owned.SequenceEqual(owned))
         {
             _owned = owned;
             Rebuild();
@@ -61,6 +73,7 @@ internal sealed class OwnedThemeGallery : StackPanel
 
     private void Rebuild()
     {
+        _visualsReleased = false;
         _cards.Children.Clear();
         _tiles.Clear();
         // Keep the applied theme in reach when opening the collapsed gallery.
@@ -132,12 +145,14 @@ internal sealed class OwnedThemeGallery : StackPanel
 
     private void Apply(PremiumTheme theme, Button origin)
     {
+        using var action = _operation.Enter();
         if (_hub.Rewards.OwnsTheme(theme.Key) && Window.GetWindow(this) is MainWindow main && ThemeMediaDownloadWindow.Ensure(_hub, theme, main))
             main.SwitchTheme(theme.Key, origin);
     }
 
     private void Preview(PremiumTheme theme, Button origin)
     {
+        using var action = _operation.Enter();
         ShowPreview(_hub, theme, origin);
     }
 

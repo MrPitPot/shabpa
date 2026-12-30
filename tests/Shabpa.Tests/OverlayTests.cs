@@ -16,6 +16,16 @@ public class OverlayModelTests
     }
 
     [Fact]
+    public void Vram_uses_the_actual_total_when_it_is_available()
+    {
+        var sample = new TelemetrySample { Gpu = new GpuReading { VramUsedMb = 14745.6, VramTotalMb = 16368 } };
+        var reading = OverlayMetrics.Build(sample, ["vram"]).Single();
+        Assert.Equal("/ 16 GB", reading.Unit);
+        var unknown = OverlayMetrics.Build(sample with { Gpu = sample.Gpu with { VramTotalMb = null } }, ["vram"]).Single();
+        Assert.Equal("GB", unknown.Unit);
+    }
+
+    [Fact]
     public void Values_are_coloured_by_how_worrying_they_are()
     {
         Assert.Equal(0, OverlayMetrics.Level("gputemp", 60));

@@ -1,3 +1,5 @@
+import { installationReport, installationSummary, expireInstallations } from "./install-metrics.js";
+
 // Shabpa support tickets: a tiny Cloudflare Worker with one KV namespace (binding TICKETS).
 // Secrets: ADMIN_KEY (required), TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (optional, to be told about new tickets).
 // Nothing is stored beyond what the app sends: title, text, category, an optional contact, an optional diagnostics block,
@@ -127,8 +129,12 @@ export default {
       return json({ ok: true, status: ticket.status });
     }
 
+    if (path === "/install-metrics/v1/report" || path === "/install-metrics/v1/revoke")
+      return installationReport(request, env, path.endsWith("/revoke"));
+
     if (path.startsWith("/admin/")) {
       if (!isAdmin(request, env)) return json({ error: "forbidden" }, 403);
+      if (request.method === "GET" && path === "/admin/install-metrics") return installationSummary(env);
       if (request.method === "GET" && path === "/admin/tickets") {
         const tickets = await load(env, await readList(env, "all"));
         return json({ tickets });
@@ -155,4 +161,5 @@ export default {
     }
     return json({ error: "not-found" }, 404);
   },
+  async scheduled(event, env, ctx) { ctx.waitUntil(expireInstallations(env, event.scheduledTime)); },
 };

@@ -71,6 +71,42 @@ public class TabsTests
         });
     }
 
+    private sealed class LazyProbe : TabsPage
+    {
+        internal int FirstBuilt, DraftBuilt, GalleryBuilt;
+        internal LazyProbe()
+        {
+            Add("first", "First", () => { FirstBuilt++; return new Dummy("First").Init(); });
+            Add("draft", "Draft", () => { DraftBuilt++; return new Dummy("Draft").Init(); });
+            Add("gallery", "Gallery", () => { GalleryBuilt++; return new Dummy("Gallery").Init(); }, discardable: true);
+        }
+    }
+
+    [Fact]
+    public void Real_tab_control_only_builds_the_selected_factory_and_preserves_drafts_when_trimming()
+    {
+        OnSta(() =>
+        {
+            EnsureApp();
+            var tabs = new LazyProbe();
+            Assert.Equal(1, tabs.FirstBuilt);
+            Assert.Equal(0, tabs.DraftBuilt);
+            Assert.Equal(0, tabs.GalleryBuilt);
+            tabs.Select("draft");
+            Assert.Equal(1, tabs.DraftBuilt);
+            tabs.Select("gallery");
+            Assert.Equal(1, tabs.GalleryBuilt);
+            tabs.Select("first");
+            tabs.TrimInactiveTabs(Environment.TickCount64 + 60_000);
+            tabs.Select("draft");
+            Assert.Equal(1, tabs.DraftBuilt);
+            tabs.Select("gallery");
+            Assert.Equal(2, tabs.GalleryBuilt);
+            tabs.TrimInactiveTabs(Environment.TickCount64 + 60_000);
+            Assert.Equal(2, tabs.GalleryBuilt); // current page cannot be evicted
+        });
+    }
+
     private static void OnSta(Action test)
     {
         Exception? error = null;

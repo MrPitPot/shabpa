@@ -218,11 +218,33 @@ public sealed partial class BidarOwl
 
     private void HookHost()
     {
-        if (_host is not null || Window.GetWindow(this) is not { } window) return;
+        var window = Window.GetWindow(this);
+        if (ReferenceEquals(_host, window)) return;
+        UnhookHost();
+        if (window is null) return;
         _host = window;
-        window.Activated += (_, _) => { if (IsVisible) { StartOutfitLife(); } };
-        window.Deactivated += (_, _) => { StopOutfitLife(); SleepPhysics(); };
+        window.Activated += HostActivated;
+        window.Deactivated += HostDeactivated;
     }
+    private void UnhookHost()
+    {
+        if (_host is not { } window) return;
+        window.Activated -= HostActivated;
+        window.Deactivated -= HostDeactivated;
+        _host = null;
+    }
+
+    private void HostActivated(object? sender, EventArgs e)
+    {
+        if (IsLoaded && IsVisible) StartOutfitLife();
+    }
+
+    private void HostDeactivated(object? sender, EventArgs e)
+    {
+        StopOutfitLife();
+        SleepPhysics();
+    }
+
     private bool _breathing;
 
     /// <summary>Breathing is the only thing that runs all the time, so it is made cheap: the drawn owl is kept as one picture (the many gradients

@@ -1,4 +1,5 @@
 import { readProgress, writeProgress, validProgressPut } from "./progress.js";
+import { portableFetch, confirmPortableTelegram, cleanupPortable } from "./portable-v3.js";
 // Shabpa optional account: «log in with Telegram» and one small progress file per person.
 // Nothing here is needed to use the app; the app works fully without it.
 //
@@ -51,6 +52,7 @@ async function handleWebhook(request, env) {
   try { update = await request.json(); } catch { return json({ ok: true }); }
   const msg = update && update.message;
   const text = msg && typeof msg.text === "string" ? msg.text : "";
+  if (/^\/start login_v3_/.test(text.trim())) return await confirmPortableTelegram(request, env, update);
   const m = /^\/start login_([A-Za-z0-9_-]{16,32})$/.exec(text.trim());
   if (!m || !msg.from || !msg.from.id) return json({ ok: true });
   const key = "login:" + m[1];
@@ -63,11 +65,13 @@ async function handleWebhook(request, env) {
 }
 
 export default {
+  async scheduled(_event, env, ctx) { ctx.waitUntil(cleanupPortable(env)); },
   async fetch(request, env) {
     const url = new URL(request.url);
     const p = url.pathname;
     const ip = request.headers.get("cf-connecting-ip") || "0";
     try {
+      if (p.startsWith("/v3/") || p === "/internal/v3/verify") return await portableFetch(request, env);
       // Telegram → us (the secret is part of the path so only Telegram, who was told it, can call this)
       if (request.method === "POST" && env.WEBHOOK_SECRET && p === "/telegram/" + env.WEBHOOK_SECRET) return await handleWebhook(request, env);
 

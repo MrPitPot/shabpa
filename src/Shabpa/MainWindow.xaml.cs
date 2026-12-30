@@ -32,10 +32,150 @@ public partial class MainWindow : Window
     private readonly double _standardPageWidth;
     private readonly Dictionary<string, PageBase> _built = [];
     private PageBase? _current;
+    private readonly Dictionary<string, object> _rootSnapshots = [];
+    private string? _sleepingMainKey, _sleepingMainRoute;
+    private readonly Dictionary<string, double> _routeOffsets = [];
+    private readonly StartupVisuals _startupVisuals;
 
-    /// <summary>In low-memory mode, free unused pages once after the window has stayed hidden.</summary>
-    private readonly System.Windows.Threading.DispatcherTimer _release = new() { Interval = ReleaseFirst };
+    /// <summary>Release unused visual resources after sustained hide; audited roots may hibernate with explicit view state.</summary>
+    private readonly System.Windows.Threading.DispatcherTimer _release = new(System.Windows.Threading.DispatcherPriority.Background);
     private static readonly TimeSpan ReleaseFirst = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan ReleaseNormal = TimeSpan.FromMinutes(2);
+    private readonly System.Windows.Threading.DispatcherTimer _deepRelease = new(System.Windows.Threading.DispatcherPriority.Background);
+    private long? _hiddenSinceTick;
+    private (string Route, PageBase Page, object? StateKey, double Offset)? _hiddenProjectionScroll;
+
+    private void QueueHiddenRelease()
+    {
+        if (_startupVisuals.Pending) return; // no first-window visual resources exist yet
+        _release.Stop();
+        _release.Interval = Hub.I.Settings.LowMemory ? ReleaseFirst : ReleaseNormal;
+        _release.Start();
+        _hiddenSinceTick ??= Environment.TickCount64;
+        if (!_deepRelease.IsEnabled)
+        {
+            _deepRelease.Interval = TimeSpan.FromMilliseconds(VisualLifetime.HiddenIdleMs);
+            _deepRelease.Start();
+        }
+    }
+
+    private void ReleaseDeepHiddenVisuals()
+    {
+        _deepRelease.Stop();
+        if (Shown || _startupVisuals.Pending) return;
+        var busy = !IsEnabled || _inTick || _refreshing || _popupOpen || _tour is not null ||
+            _potioOverlay is not null || _birthday is not null || _halloween is not null || _reveal is not null ||
+            OwnedWindows.OfType<Window>().Any(w => w.IsVisible) ||
+            Application.Current.Windows.OfType<ConfirmWindow>().Any(w => w.IsVisible) ||
+            System.Windows.Input.Mouse.Captured is not null;
+        var hiddenMs = Environment.TickCount64 - (_hiddenSinceTick ?? Environment.TickCount64);
+        if (!VisualLifetime.CanReleaseHidden(Shown, busy, hiddenMs))
+        {
+            _deepRelease.Interval = TimeSpan.FromSeconds(30);
+            _deepRelease.Start();
+            return;
+        }
+        // Audited roots can now release even their fixed cards and templates. All other
+        // pages retain the instance, drafts and scene poster.
+        var pendingRoot = HibernateAuditedRoots();
+        if (pendingRoot)
+        {
+            _deepRelease.Interval = TimeSpan.FromSeconds(30);
+            _deepRelease.Start();
+        }
+        // Keep the page instance, drafts and scene poster. An audited active report/gallery
+        // can drop just its derived chart/list/particle visuals after saving its exact route
+        // and offset. The window's existing visible refresh reconstructs them.
+        if (_current is { } shownPage && ReferenceEquals(Host.Content, shownPage))
+        {
+            var route = DisplayedRoute();
+            var offset = Scroller.VerticalOffset;
+            var stateKey = shownPage.ProjectionStateKey;
+            if (PageBase.SafeReleaseProjection(shownPage, hidden: true)) _hiddenProjectionScroll = (route, shownPage, stateKey, offset);
+        }
+        Motion.ReleaseHiddenRises(this);
+        _scene?.ReleaseHiddenVideo();
+        foreach (var page in _built.Values.OfType<RewardsPage>())
+            page.TrimVisualViews(Environment.TickCount64, true, ReferenceEquals(page, _current) ? Scroller.VerticalOffset : null);
+        DashboardArt.TrimInactive(includeHiddenWindow: true);
+        ThemeScene.TrimArtworkCache();
+        BoofiArt.Trim();
+        ShadowBake.TrimInactive();
+        Log.Diagnostic("long-hidden decorative resources released");
+        ScheduleResourceSample("deep-hidden");
+    }
+
+    private bool HibernateAuditedRoots()
+    {
+        // A navigation transition may still be pending: never detach the wrong page.
+        if (_current is not null && !ReferenceEquals(Host.Content, _current)) return true;
+        var pending = false;
+        foreach (var (key, page) in _built.ToArray())
+        {
+            var active = ReferenceEquals(page, _current);
+            object? snapshot = page switch
+            {
+                HomePage home => home.CaptureViewState(),
+                GameLogPage log => log.CaptureViewState(),
+                NetworkPage net => net.CaptureViewState(),
+                RewardsPage rewards => rewards.CaptureViewState(),
+                _ => null,
+            };
+            if (!VisualLifetime.CanHibernateRoot(key, !Shown, false, snapshot is not null,
+                    active, page.IsLoaded || page.IsVisible))
+            {
+                // Network drafts/diagnostics intentionally retain the root until next
+                // session/hide. Do not wake the timer every 30 s just for those editors.
+                if (key is "home" or "playtime" || page is RewardsPage { ViewBusy: true }) pending = true;
+                continue;
+            }
+            if (active)
+            {
+                _sleepingMainRoute = DisplayedRoute();
+                var offset = Scroller.VerticalOffset;
+                if (page is RewardsPage reward && reward.HiddenActiveScroll is { } rewardOffset)
+                    offset = rewardOffset;
+                else if (_hiddenProjectionScroll is { } saved && saved.Route == _sleepingMainRoute &&
+                    ReferenceEquals(saved.Page, page) && Equals(saved.StateKey, page.ProjectionStateKey))
+                    offset = saved.Offset;
+                _routeOffsets[_sleepingMainRoute] = offset;
+                // Clear the header accessory as well as the visual host: both own controls.
+                Motion.ReleaseHiddenRises(this);
+                _sleepingMainKey = key;
+                _current = null;
+                Host.Content = null;
+                HeaderExtra.Content = null;
+                _hiddenProjectionScroll = null;
+                _navTicket++;
+            }
+            if (page is RewardsPage releasedRewards) releasedRewards.DetachRootVisualResources();
+            _rootSnapshots[key] = snapshot!;
+            _built.Remove(key);
+            _leftAt.Remove(key);
+            Log.Diagnostic($"root visual hibernated: {key}");
+        }
+        return pending;
+    }
+
+    private void WakeAuditedRoot()
+    {
+        if (_sleepingMainKey is not { } key) return;
+        _sleepingMainKey = null;
+        _sleepingMainRoute = null;
+        if (Hub.I.TabOff(key)) { Navigate("home"); return; }
+        // Reattach without recording a repeat page visit or triggering page navigation animations.
+        var page = Page(key);
+        _current = page;
+        UpdateHeader();
+        PageStack.MaxWidth = page switch { HomePage => double.PositiveInfinity, RewardsPage => 1460, _ => 1640 };
+        Host.Content = page;
+        if (page is HomePage home) home.WindowVisibilityChanged(Shown);
+        Scroller.ScrollToTop();
+        RestoreRouteScroll();
+        PageBase.SafeSecond(page);
+        _life?.PageChanged();
+        ScheduleResourceSample("root-wake");
+    }
 
     /// <summary>Every screen worth a screenshot, including the tabs inside «کنترل سیستم».</summary>
     public IEnumerable<string> CaptureKeys =>
@@ -63,8 +203,11 @@ public partial class MainWindow : Window
     public FrameworkElement ShellToast => Toast;
     public FrameworkElement ShellNav => NavPanel;
 
-    public MainWindow()
+    public MainWindow() : this(false) { }
+
+    internal MainWindow(bool deferVisuals)
     {
+        _startupVisuals = new StartupVisuals(deferVisuals);
         InitializeComponent();
         _standardPageWidth = PageStack.MaxWidth;
         Scroller.ScrollChanged += (_, change) =>
@@ -82,7 +225,7 @@ public partial class MainWindow : Window
             if (app.MainWindow is { } first && !ReferenceEquals(first, this)) Log.Diagnostic("main window: " + first.GetType().Name + " \"" + first.Title + "\" opened first; this window takes its place");
             MainWindowClaim.Adopt(app, this);
         }
-        InitAssistantDock();
+        if (!_startupVisuals.Pending) InitAssistantDock();
         _pages = new Dictionary<string, (RadioButton, Func<PageBase>)>
         {
             ["home"] = (NavHome, () => new HomePage()),
@@ -108,6 +251,7 @@ public partial class MainWindow : Window
             ["kit"] = (NavKit, () => new KitPage()),
         };
 
+        BuildFeatureNavigation();
         RewardsEngine.PageCount = _pages.Count - 1; // every page but the hidden design kit
         var hub = Hub.I;
         DryRunPill.Visibility = hub.DryRun ? Visibility.Visible : Visibility.Collapsed;
@@ -140,18 +284,18 @@ public partial class MainWindow : Window
         _release.Tick += (_, _) =>
         {
             _release.Stop();
-            if (Shown || !hub.Settings.LowMemory) return;
-            foreach (var key in _built.Keys.ToList())
-                if (!ReferenceEquals(_built[key], _current) && !KeepBuilt.Contains(key))
-                {
-                    _built.Remove(key);
-                    _leftAt.Remove(key);
-                }
+            if (Shown) return;
+            TrimPages(); // audited pages only: never discard an editor or pending operation
             // Eliminate references to obsolete decoded images. Let ordinary GC reclaim these
             // rather than forcing stop-the-world collection or trimming hot game/overlay pages.
             ThemeScene.TrimArtworkCache();
+            DashboardArt.Trim();
+            BoofiArt.Trim();
         };
-        if (hub.Settings.LowMemory) _release.Start(); // can start hidden in the tray
+        _deepRelease.Tick += (_, _) => ReleaseDeepHiddenVisuals();
+        _resourceSample.Tick += (_, _) => { _resourceSample.Stop(); CaptureResourceSample(_samplePhase); };
+        Closed += (_, _) => { _deepRelease.Stop(); _release.Stop(); _resourceSample.Stop(); };
+        QueueHiddenRelease(); // can start hidden in the tray
 
         var version = Updater.Current;
         var shown = version.Revision > 0 ? version.ToString(4) : version.Build == 0 ? version.ToString(2) : version.ToString(3);
@@ -164,19 +308,36 @@ public partial class MainWindow : Window
 
         RestorePlacement();
         PreviewKeyDown += OnShortcut;
+        PreviewMouseDown += OnBackMouse;
         _toastTimer.Tick += (_, _) => HideToast();
 
         LangText.Text = L.En ? "فارسی" : "English";
         ThemeButton.Tag = Ui.Theme.Light ? "sun" : "moon";
         StateChanged += (_, _) => Root.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         NavPanel.SizeChanged += (_, _) => PlacePill(false);
-        Navigate("home");
-        UpdateSide();
+        if (!_startupVisuals.Pending)
+        {
+            Navigate("home");
+            UpdateSide();
+        }
         Loaded += (_, _) =>
         {
             PlacePill(false);
             Motion.Stagger(NavPanel.Children.Cast<UIElement>());
         };
+    }
+
+    // At login keep the shell and service/IPC hooks alive, but do not create
+    // Home, artwork, the in-window owl or scene until the first real Show.
+    internal void PrepareFirstShow()
+    {
+        if (_startupVisuals.TakeRoute() is not { } route) return;
+        InitAssistantDock();
+        UpdateBirthdayDecor();
+        UpdateScene();
+        if (Hub.I.TabOff(route.Split(':')[0])) route = "home";
+        Navigate(route);
+        UpdateSide();
     }
 
     // ---- window placement: it opens where it was left -----------------------------------------
@@ -219,6 +380,7 @@ public partial class MainWindow : Window
             if (e.Key == System.Windows.Input.Key.Escape) { ClosePotioPromo(); e.Handled = true; }
             return; // leave Tab/Enter/copy to the focused control within the modal
         }
+        if (e.Handled || TryBackKey(e)) return;
         // hidden: Ctrl+Shift+K opens the design kit
         if (e.Key == System.Windows.Input.Key.K && System.Windows.Input.Keyboard.Modifiers == (System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift))
         {
@@ -364,6 +526,10 @@ public partial class MainWindow : Window
     private void OnShownChanged()
     {
         Hub.I.WindowShown = Shown;
+        Hub.I.Telemetry.SetWindowShown(Shown);
+        if (!Shown) Motion.ReleaseHiddenRises(this);
+        if (_current is GameLogPage log) log.WindowVisibilityChanged(Shown);
+        if (_current is HomePage home) home.WindowVisibilityChanged(Shown);
         if (!Shown) _hiddenAt ??= DateTime.UtcNow;
         else if (_hiddenAt is { } hiddenAt)
         {
@@ -390,11 +556,27 @@ public partial class MainWindow : Window
         if (Shown)
         {
             _release.Stop();
+            _deepRelease.Stop();
+            _hiddenSinceTick = null;
+            PrepareFirstShow(); // direct Show() callers also materialize the initial visuals
+            WakeAuditedRoot();
             PageBase.SafeRefresh(_current);
             PageBase.SafeTick(_current, Hub.I.Snapshot);
+            if (_hiddenProjectionScroll is { } saved)
+            {
+                _hiddenProjectionScroll = null;
+                // Do not restore an old report's offset if a different route was opened while hidden.
+                if (DisplayedRoute() == saved.Route && ReferenceEquals(Host.Content, saved.Page) &&
+                    Equals(saved.Page.ProjectionStateKey, saved.StateKey))
+                {
+                    _routeOffsets[saved.Route] = saved.Offset;
+                    RestoreRouteScroll();
+                }
+            }
             UpdateSide();
         }
-        else if (Hub.I.Settings.LowMemory) _release.Start();
+        else QueueHiddenRelease();
+        ScheduleResourceSample(Shown ? "show" : "hide");
     }
 
     private static readonly HashSet<string> KeepBuilt = ["mic", "gaming", "settings", "weather", "ping", "dns", "download"];
@@ -402,21 +584,51 @@ public partial class MainWindow : Window
     private int _trimTick;
     private readonly Dictionary<string, DateTime> _leftAt = [];
 
-    /// <summary>Drop inactive page references so the runtime can collect them. Keep the two most recent pages and pages with live operations.</summary>
+    /// <summary>Trim only audited stateless inactive pages and detached decoration; keep forms and ongoing operations.</summary>
     private void TrimPages()
     {
         var now = DateTime.UtcNow;
-        var lowMemory = Hub.I.Settings.LowMemory;
-        var recent = lowMemory ? null : _leftAt.OrderByDescending(x => x.Value).Take(2).Select(x => x.Key).ToHashSet();
-        var grace = TimeSpan.FromSeconds(lowMemory ? 10 : 90);
+        var tick = Environment.TickCount64;
+        // Stateful pages retain their controls/drafts. Audited read-only charts and lists
+        // may drop derived visuals, but no whole page with editor/operation state is discarded.
+        var trimmed = false;
         foreach (var (key, page) in _built.ToList())
         {
-            if (ReferenceEquals(page, _current) || KeepBuilt.Contains(key) || recent?.Contains(key) == true) continue;
-            if (_leftAt.TryGetValue(key, out var at) && now - at < grace) continue;
+            if (page is TabsPage tabs) trimmed |= tabs.TrimInactiveTabs(tick);
+            if (page is RewardsPage rewards) trimmed |= rewards.TrimVisualViews(tick, false, null);
+            if (ReferenceEquals(page, _current) || page.IsLoaded || page.IsVisible) continue;
+            if (!_leftAt.TryGetValue(key, out var at) || (now - at).TotalMilliseconds < VisualLifetime.TabIdleMs) continue;
+            trimmed |= PageBase.SafeReleaseProjection(page, hidden: false);
+            if (!VisualLifetime.CanDiscardMainPage(key)) continue;
             _built.Remove(key);
             _leftAt.Remove(key);
         }
+        DashboardArt.TrimInactive(includeHiddenWindow: false);
+        if (trimmed) ScheduleResourceSample("trim-detached");
     }
+
+    private void BuildFeatureNavigation()
+    {
+        // Retain named XAML controls and existing event/automation targets; registry owns ordering/titles.
+        NavPanel.Children.Clear();
+        foreach(var context in FeatureCatalog.All)
+        {
+            if(context.Key!="start")NavPanel.Children.Add(new TextBlock {Text=L.T(context.Fa,context.En),Style=(Style)FindResource("NavGroup"),TextWrapping=TextWrapping.Wrap});
+            foreach(var feature in context.Modules)
+            {
+                var nav=_pages[feature.Key].nav;
+                nav.Content=L.T(feature.Fa,feature.En);
+                NavPanel.Children.Add(nav);
+            }
+        }
+        NavPanel.Children.Add(NavKit);
+        var more=new Button{Style=(Style)FindResource("Btn"),Content=L.T("امکانات بیشتر","More features"),Margin=new Thickness(6,8,6,4),HorizontalContentAlignment=HorizontalAlignment.Center};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(more,"features.more");
+        more.Click+=(_,_)=>OpenFeatureGuide(modules:true);
+        NavPanel.Children.Add(more);
+    }
+
+    internal void OpenFeatureGuide(bool modules=false) => new FeatureGuideWindow(this,Hub.I,modules).ShowDialog();
 
     /// <summary>The page keys in the order of the list, without the tabs switched off (Ctrl+1 is the first tab that is there).</summary>
     internal IEnumerable<string> ShownKeys() => NavPanel.Children.OfType<RadioButton>()
@@ -433,7 +645,12 @@ public partial class MainWindow : Window
             if (!_pages.TryGetValue(key, out var entry)) continue;
             var off = hub.TabOff(key);
             entry.nav.Visibility = off ? Visibility.Collapsed : Visibility.Visible;
-            if (off && _built.TryGetValue(key, out var built) && !ReferenceEquals(built, _current)) { _built.Remove(key); _leftAt.Remove(key); }
+            if (off && key != _sleepingMainKey) _rootSnapshots.Remove(key);
+            if (off && _built.TryGetValue(key, out var built))
+            {
+                if (built is WeatherPage weather) weather.DisableModule();
+                if (!ReferenceEquals(built, _current)) { _built.Remove(key); _leftAt.Remove(key); }
+            }
         }
         RewardsEngine.PageCount = _pages.Keys.Count(k => k != "kit" && !hub.TabOff(k));        // «open N different parts» counts the parts that are there
         // a group heading shows only while one of the tabs under it does
@@ -446,14 +663,26 @@ public partial class MainWindow : Window
             else if (child is RadioButton r && r.Visibility == Visibility.Visible) any = true;
         }
         Settle();
-        if (_current is not null && _built.FirstOrDefault(kv => ReferenceEquals(kv.Value, _current)).Key is { } openKey && hub.TabOff(openKey)) Navigate("home");
+        if (_current is not null && _built.FirstOrDefault(kv => ReferenceEquals(kv.Value, _current)).Key is { } openKey && hub.TabOff(openKey))
+        {
+            Navigate("home");
+            if (openKey == "weather") { _built.Remove(openKey); _leftAt.Remove(openKey); }
+        }
     }
 
     private PageBase Page(string key)
     {
         if (_built.TryGetValue(key, out var page)) return page;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        page = _pages[key].make();
+        page = _rootSnapshots.TryGetValue(key, out var state) ? state switch
+        {
+            HomePage.ViewState home => new HomePage(home),
+            GameLogPage.ViewState log => new GameLogPage(log),
+            NetworkPage.ViewState net => new NetworkPage(net),
+            RewardsPage.ViewState rewards => new RewardsPage(rewards),
+            _ => _pages[key].make(),
+        } : _pages[key].make();
+        _rootSnapshots.Remove(key);
         PageTiming.Record("build:" + page.GetType().Name, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         page.HeaderChanged += () => { if (ReferenceEquals(page, _current)) UpdateHeader(); };
         _built[key] = page;
@@ -494,8 +723,15 @@ public partial class MainWindow : Window
         var parts = key.Split(':');
         if (!_pages.TryGetValue(parts[0], out var entry)) return;
         if (Hub.I.TabOff(parts[0])) return;                    // switched off in Settings
+        if (_startupVisuals.QueueIfPending(key)) return; // preserve the full route until the first Show
         var page = Page(parts[0]);
-        if (parts.Length > 1 && page is TabsPage tabs) tabs.SelectPath(parts.Skip(1));
+        _routeNavigationDepth++;
+        try
+        {
+            if (parts.Length > 1 && page is TabsPage tabs) tabs.SelectPath(parts.Skip(1));
+            if (parts.Length > 1 && page is RewardsPage rewards) rewards.SelectRoute(parts[1]);
+        }
+        finally { _routeNavigationDepth--; }
         if (page is GameLogPage log) log.Open(parts.Length > 1 ? parts[1] : null);
         if (entry.nav.IsChecked != true)
         {
@@ -507,9 +743,10 @@ public partial class MainWindow : Window
 
     private void OnNav(object sender, RoutedEventArgs e)
     {
-        if (_pages is null) return;
+        if (_pages is null || _startupVisuals.Pending) return;
         TraceInput("nav-handler");
         var key = _pages.First(p => ReferenceEquals(p.Value.nav, sender)).Key;
+        if (Hub.I.TabOff(key)) return;
         if (PageUse.Record(Hub.I.State.PageVisits, key)) SaveSoon();
         Show(key, Page(key));
     }
@@ -518,6 +755,9 @@ public partial class MainWindow : Window
 
     private void Show(string key, PageBase page)
     {
+        _sleepingMainKey = null;
+        _sleepingMainRoute = null;
+        if (Host.Content is PageBase displayed && !ReferenceEquals(displayed, page)) RememberRouteScroll();
         var previous = _current;
         _current = page;
         if (previous is not null && !ReferenceEquals(previous, page) && _built.FirstOrDefault(kv => ReferenceEquals(kv.Value, previous)).Key is { } leftKey) _leftAt[leftKey] = DateTime.UtcNow;
@@ -566,9 +806,11 @@ public partial class MainWindow : Window
                 _ => _standardPageWidth,
             };
             Host.Content = page;
+            RecordActualRoute();
             TraceInput("host-set", true);
             FitDonationPage();
             Scroller.ScrollToTop();
+            RestoreRouteScroll();
             PageBase.SafeRefresh(page);
             PageBase.SafeTick(page, Hub.I.Snapshot);
             PageBase.SafeSecond(page);
@@ -576,11 +818,65 @@ public partial class MainWindow : Window
             Motion.Enter(key, page, 1);
             _life?.PageChanged();
             MeasureTree();
+            ScheduleResourceSample("page");
         }
         // the old page leaves in 170 ms, then the new one rises in (the page transition of the design)
         if (previous is null || ReferenceEquals(previous, page) || !Motion.RichEnabled || !IsLoaded || !IsVisible) { _navTicket++; Swap(); return; }
         var ticket = ++_navTicket;
         Motion.Leave(PageStack, () => { if (ticket == _navTicket) Swap(); });
+    }
+
+    private readonly System.Windows.Threading.DispatcherTimer _resourceSample = new(System.Windows.Threading.DispatcherPriority.Background)
+        { Interval = TimeSpan.FromSeconds(2) };
+    private string _samplePhase = "startup";
+    internal double PreviewScrollOffset => Scroller.VerticalOffset;
+    internal void RestorePreviewScroll(PageBase page, double offset, Func<bool> stillSelected)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Shown && ReferenceEquals(Host.Content, page) && stillSelected()) Scroller.ScrollToVerticalOffset(offset);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    internal void ScheduleResourceSample(string phase)
+    {
+        if (!VisualResourceTrace.Enabled) return;
+        _samplePhase = phase;
+        _resourceSample.Stop();
+        _resourceSample.Start();
+    }
+
+    private string DisplayedRoute()
+    {
+        var page = Host.Content as PageBase;
+        if (page is null && _sleepingMainRoute is { } sleepingRoute) return sleepingRoute;
+        var key = _built.FirstOrDefault(p => ReferenceEquals(p.Value, page)).Key ?? _sleepingMainKey ?? "none";
+        var suffix = page switch { TabsPage tabs => tabs.ResourceSubroute, RewardsPage rewards => rewards.ResourceSubroute, _ => "" };
+        return suffix.Length == 0 ? key : key + ":" + suffix;
+    }
+
+    internal void RememberRouteScroll()
+    {
+        if (!Shown || _tour is not null || Host.Content is not PageBase) return;
+        _routeOffsets[DisplayedRoute()] = Scroller.VerticalOffset;
+    }
+
+    internal void RestoreRouteScroll()
+    {
+        if (_tour is not null) return;
+        var route = DisplayedRoute();
+        if (!_routeOffsets.TryGetValue(route, out var offset)) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Shown && _tour is null && DisplayedRoute() == route) Scroller.ScrollToVerticalOffset(offset);
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void CaptureResourceSample(string phase)
+    {
+        var key = DisplayedRoute();
+        var nested = _built.Values.Sum(p => p switch { TabsPage tabs => tabs.MaterializedTabs, RewardsPage rewards => rewards.MaterializedVisualViews, _ => 0 });
+        VisualResourceTrace.Sample(phase, key, _built.Count, nested, _built.Values.Sum(p => p.DerivedVisualSets));
     }
 
     private int _treeTicket;
@@ -605,7 +901,7 @@ public partial class MainWindow : Window
         }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
-    private string ActiveKey => _pages.First(p => p.Value.nav.IsChecked == true).Key;
+    private string ActiveKey => _pages.FirstOrDefault(p => p.Value.nav.IsChecked == true).Key ?? "home";
 
     /// <summary>Moves the one sliding pill to the checked nav row (spring); instant when <paramref name="animate"/> is false.</summary>
     private void PlacePill(bool animate)

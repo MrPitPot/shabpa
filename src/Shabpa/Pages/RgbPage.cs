@@ -590,6 +590,13 @@ public sealed class RgbPage : PageBase
         UpdateChip();
         foreach (var (rival, processes, services) in _rivals)
         {
+            if (!RgbRivals.CanClose(rival))
+            {
+                _alerts.Children.Add(Alert("Gold", L.T("MSI Center فعال می‌ماند", "MSI Center stays running"),
+                    L.T("برای حفظ کنترل فن‌ها، شب‌پا MSI Center یا سرویس‌های آن را نمی‌بندد. اگر نورها تداخل دارند، فقط کنترل نورپردازی Mystic Light را غیرفعال کن.",
+                        "Shabpa keeps MSI Center and its services running to protect fan control. If lights conflict, disable only Mystic Light lighting control.")));
+                continue;
+            }
             var captured = (rival, processes, services);
             _alerts.Children.Add(Alert("Gold",
                 L.T($"«{rival.Name}» هم داره نور رو کنترل می‌کنه", $"“{rival.Name}” is also driving the lights"),

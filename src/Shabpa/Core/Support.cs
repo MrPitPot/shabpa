@@ -435,6 +435,38 @@ public sealed class SupportClient
         if (changed || forgot) OwnerAccessChanged?.Invoke();
     }
 
+    public sealed record InstallMetricSummary(int Participating, int Active30, string AsOf);
+
+    /// <summary>Aggregate only. Owner role and endpoint must be verified; no identifiers returned.</summary>
+    public async Task<(InstallMetricSummary? summary, string? error)> InstallMetricSummaryAsync(CancellationToken ct = default)
+    {
+        OwnerGrant? grant;
+        lock (_ownerGate)
+        {
+            grant=SavedGrant();
+            // Metrics reside at the project server, not a custom support server.
+            if (grant is null || !IsVerified(grant) || grant.Endpoint != DefaultEndpoint) return (null, NoOwner());
+        }
+        var (body,status,error)=await OwnerRequestAsync(grant.Endpoint,grant.Key,HttpMethod.Get,"/admin/install-metrics",null,ct);
+        if (status is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) Rejected(grant,status);
+        if(error is not null || body is null || body.Length>1024 || ct.IsCancellationRequested) return (null,error ?? BadListing());
+        InstallMetricSummary? summary;
+        try
+        {
+            using var document=JsonDocument.Parse(body);
+            var r=document.RootElement;
+            if(r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("participating",out var p) ||
+               !p.TryGetInt32(out int participating) || participating<0 || !r.TryGetProperty("active30",out var a) ||
+               !a.TryGetInt32(out int active) || active<0 || active>participating ||
+               !r.TryGetProperty("asOf",out var d) || d.ValueKind!=JsonValueKind.String ||
+               !DateOnly.TryParseExact(d.GetString(),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _)) return (null,BadListing());
+            summary=new(participating,active,d.GetString()!);
+        }
+        catch(JsonException){return (null,BadListing());}
+        lock(_ownerGate) if (!Matches(grant) || !IsVerified(grant)) return (null,OwnerCancelled());
+        return (summary,null);
+    }
+
     /// <summary>Every ticket, only after the server checks the saved credential again. This also re-verifies after restart.</summary>
     public async Task<(List<TicketInfo>? tickets, string? error)> AllAsync(CancellationToken ct = default)
     {

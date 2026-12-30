@@ -39,6 +39,7 @@ public class GlassCard : Border
     private void LiftChanged(bool on)
     {
         if (!on) return;
+        if (Hub.I?.Settings.LowMemory == true) { if (Clicked is not null) Cursor = Cursors.Hand; return; }
         Fx.Attach(this, lift: 3, press: Clicked is null ? 1 : 0.96, onHover: Hover);
         if (Clicked is not null) Cursor = Cursors.Hand;
     }
@@ -49,12 +50,13 @@ public class GlassCard : Border
         Clicked = action;
         Cursor = Cursors.Hand;
         Fx.SetPress(this, 0.96);
-        if (!Lift) Fx.Attach(this, 0, 0, 1, 0.96, Hover);
+        if (!Lift && Hub.I?.Settings.LowMemory != true) Fx.Attach(this, 0, 0, 1, 0.96, Hover);
         return this;
     }
 
     private void Hover(bool on)
     {
+        if (Hub.I?.Settings.LowMemory == true) return;
         var from = HoverGlow;
         var to = on ? 1.0 : 0.0;
         HoverGlow = to;
@@ -64,7 +66,7 @@ public class GlassCard : Border
 
     protected override void OnRender(DrawingContext dc)
     {
-        if (Elevated && ActualWidth > 0 && ActualHeight > 0 && Application.Current is { } app)
+        if (Hub.I?.Settings.LowMemory != true && Elevated && ActualWidth > 0 && ActualHeight > 0 && Application.Current is { } app)
         {
             var radius = CornerRadius.TopLeft;
             var glow = HoverGlow;

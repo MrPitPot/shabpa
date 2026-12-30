@@ -63,8 +63,33 @@ public sealed partial class HomePage : PageBase
     public override string PageSubtitle => _sub;
     public override UIElement? HeaderAccessory => _live;
 
-    public HomePage()
+    // This is view state only: the Hub continues owning schedules, telemetry and weather services.
+    internal sealed record ViewState(PowerAction Action, int Delay, DateTime OnSince, string RamNote,
+        int Seconds, Dictionary<string, double[]> History, WeatherReport? Forecast, string? WeatherKey,
+        DateTime NextWeatherFetch, string WeatherStatus);
+
+    internal ViewState? CaptureViewState() =>
+        _onSince is not { } since || _weatherPending > 0 || Hub.Cleaning || _acquired ? null :
+        new(_action, _delayMinutes, since, _ramNote, _seconds,
+            _history.ToDictionary(p => p.Key, p => p.Value.ToArray()),
+            _homeForecast, _weatherKey, _nextWeatherFetch, _weatherStatus.Text);
+
+    public HomePage() : this(null) { }
+
+    internal HomePage(ViewState? state)
     {
+        if (state is not null)
+        {
+            _action = state.Action;
+            _delayMinutes = state.Delay;
+            _onSince = state.OnSince;
+            _ramNote = state.RamNote;
+            _seconds = state.Seconds;
+            foreach (var (key, history) in state.History) _history[key].AddRange(history);
+            _homeForecast = state.Forecast;
+            _weatherKey = state.WeatherKey;
+            _nextWeatherFetch = state.NextWeatherFetch;
+        }
         for (var i = 0; i < 8; i++) _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 12; i++) _root.ColumnDefinitions.Add(new ColumnDefinition());
 
@@ -89,7 +114,8 @@ public sealed partial class HomePage : PageBase
 
         SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width > 1040, e.NewSize.Width > 1180);
         ApplyLayout(true, true);
-        SeedDemoHistory();
+        if (state is null) SeedDemoHistory();
+        else SetWeatherStatus(state.WeatherStatus);
 
         IsVisibleChanged += (_, _) => OnVisible();
         While<Action<MemoryResult, bool>>(h => Hub.MemoryCleaned += h, h => Hub.MemoryCleaned -= h, (result, cache) =>
@@ -101,7 +127,7 @@ public sealed partial class HomePage : PageBase
         });
 
         // When the machine last came on: boot or resume, whichever is later.
-        Task.Run(() =>
+        if (_onSince is null) Task.Run(() =>
         {
             var last = PowerHistory.Read(DateTime.Now.AddDays(-14)).LastOrDefault(e => e.TurnsOn);
             Dispatcher.BeginInvoke(() =>
@@ -206,10 +232,10 @@ public sealed partial class HomePage : PageBase
         info.Children.Add(_heroSub);
 
         var choices = new WrapPanel { Margin = new Thickness(0, 14, 0, 14) };
-        var actions = new Segmented([L.T("خاموش", "Shut down"), L.T("خواب", "Sleep"), L.T("هایبرنیت", "Hibernate")], 0) { Margin = new Thickness(0, 0, 10, 6) };
+        var actions = new Segmented([L.T("خاموش", "Shut down"), L.T("خواب", "Sleep"), L.T("هایبرنیت", "Hibernate")], _action switch { PowerAction.Sleep => 1, PowerAction.Hibernate => 2, _ => 0 }) { Margin = new Thickness(0, 0, 10, 6) };
         PowerAction[] map = [PowerAction.Shutdown, PowerAction.Sleep, PowerAction.Hibernate];
         actions.Changed += i => _action = map[i];
-        var delays = new Segmented([L.T("۳۰ دقیقه", "30 min"), L.T("۱ ساعت", "1 hour"), L.T("۲ ساعت", "2 hours")], 1) { Margin = new Thickness(0, 0, 0, 6) };
+        var delays = new Segmented([L.T("۳۰ دقیقه", "30 min"), L.T("۱ ساعت", "1 hour"), L.T("۲ ساعت", "2 hours")], _delayMinutes switch { 30 => 0, 120 => 2, _ => 1 }) { Margin = new Thickness(0, 0, 0, 6) };
         int[] minutes = [30, 60, 120];
         delays.Changed += i => _delayMinutes = minutes[i];
         choices.Children.Add(actions);
@@ -225,6 +251,10 @@ public sealed partial class HomePage : PageBase
         change.Click += (_, _) => (Application.Current.MainWindow as MainWindow)?.Navigate("system");
         buttons.Children.Add(confirm);
         buttons.Children.Add(change);
+        var guide=new Button {Style=St("Btn"),Content=L.T("از کجا شروع کنم؟","Getting started"),Padding=new Thickness(16,0,16,0),Height=42,Margin=new Thickness(7,0,7,8)};
+        System.Windows.Automation.AutomationProperties.SetAutomationId(guide,"features.start");
+        guide.Click+=(_,_) => (Window.GetWindow(this) as MainWindow)?.OpenFeatureGuide();
+        buttons.Children.Add(guide);
         info.Children.Add(buttons);
         inner.Children.Add(info);
 
@@ -636,18 +666,21 @@ public sealed partial class HomePage : PageBase
         }
     }
 
-    private void OnVisible()
+    private void OnVisible() => WindowVisibilityChanged(Hub.WindowShown);
+
+    internal void WindowVisibilityChanged(bool shown)
     {
-        if (IsVisible) UpdateWeather(DateTime.Now);
-        if (IsVisible && !_acquired && !Hub.Demo)
+        var visible = shown && IsVisible;
+        if (visible) UpdateWeather(DateTime.Now);
+        if (visible && !_acquired && !Hub.Demo)
         {
             _acquired = true;
-            Hub.Telemetry.Acquire();
+            Hub.Telemetry.AcquirePage();
         }
-        else if (!IsVisible && _acquired)
+        else if (!visible && _acquired)
         {
             _acquired = false;
-            Hub.Telemetry.Release();
+            Hub.Telemetry.ReleasePage();
         }
     }
 

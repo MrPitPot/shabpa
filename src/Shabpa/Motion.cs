@@ -47,10 +47,25 @@ public static class Motion
 
     /// <summary>The design's "rise": opacity 0 to 1, translateY 22 to 0, scale .97 to 1; index * 55 ms stagger.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object> RiseGroups = new();
+    private sealed record RiseLease(Action Finish);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RiseLease> RiseLeases = new();
+
+    // A hidden main window needs no entrance textures or clocks, even when WPF never delivers
+    // the render-clock completion. Not used on visible windows or other independent overlays.
+    internal static void ReleaseHiddenRises(Window owner)
+    {
+        if (owner.IsVisible && owner.WindowState != WindowState.Minimized) return;
+        foreach (var pair in RiseLeases.Where(p => p.Key.Dispatcher.CheckAccess() &&
+                     ReferenceEquals(Window.GetWindow(p.Key), owner)).ToArray())
+            pair.Value.Finish();
+    }
 
     public static void Rise(FrameworkElement element, int index, double dy = 22, double seconds = 0.8)
     {
         if (!RichEnabled) return;
+        // Finish an interrupted entrance before installing a new one. Its old clock may
+        // report Completed much later and must not clear the new entrance's cache.
+        if (RiseLeases.TryGetValue(element, out var interrupted)) interrupted.Finish();
         // A transform left behind by an earlier (interrupted or repeated) Rise is ours: never nest it, or its half-way values stick.
         var original = element.RenderTransform;
         if (original is { } prev && RiseGroups.TryGetValue(prev, out _)) original = Transform.Identity;
@@ -67,7 +82,7 @@ public static class Motion
         element.Opacity = 0;
         // While it moves and fades the block is drawn from one cached bitmap: the graphics card then only moves a picture instead of
         // re-tessellating every rounded shape of the block on every frame (that is what made a page's entrance cost ~20 MB of RAM).
-        var cached = CacheWhileMoving(element);
+        var cached = CacheWhileMoving(element) ? element.CacheMode : null;
 
         var delay = TimeSpan.FromMilliseconds(Math.Min(index, 12) * 55);
         var duration = TimeSpan.FromSeconds(seconds);
@@ -78,23 +93,44 @@ public static class Motion
         element.BeginAnimation(UIElement.OpacityProperty, fade);
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, Make(0.97, 1));
         var lift = Make(dy, 0);
-        lift.Completed += (_, _) =>
+        bool settled = false;
+        RiseLease? lease = null;
+        void Finish()
         {
-            // Settled: drop every animation and transform so the page is drawn plainly again.
+            if (settled) return;
+            settled = true;
+            element.Loaded -= OnLoaded;
+            element.Unloaded -= OnUnloaded;
+            element.IsVisibleChanged -= OnVisibilityChanged;
+            if (!RiseLeases.TryGetValue(element, out var current) || !ReferenceEquals(current, lease)) return;
+            RiseLeases.Remove(element);
+            // Settled: drop only this entrance's animations and bitmap cache. The next
+            // entrance sees a normal, fully opaque element, even when the old one never rendered.
             element.BeginAnimation(UIElement.OpacityProperty, null);
             element.Opacity = 1;
-            if (cached) element.CacheMode = null;
+            if (cached is not null && ReferenceEquals(element.CacheMode, cached)) element.CacheMode = null;
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             move.BeginAnimation(TranslateTransform.YProperty, null);
-            // Clearing an animation leaves the start value behind (.97 / dy): make a stale group harmless.
             scale.ScaleX = 1; scale.ScaleY = 1; move.Y = 0;
             if (ReferenceEquals(element.RenderTransform, group))
             {
                 element.RenderTransform = original is { } o2 && !o2.IsFrozen ? o2 : Transform.Identity;
                 element.RenderTransformOrigin = savedOrigin;
             }
-        };
+        }
+        void OnLoaded(object sender, RoutedEventArgs args) { if (!element.IsVisible) Finish(); }
+        void OnUnloaded(object sender, RoutedEventArgs args) => Finish();
+        void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (args.NewValue is false) Finish();
+        }
+        lease = new RiseLease(Finish);
+        RiseLeases.Add(element, lease);
+        element.Loaded += OnLoaded;
+        element.Unloaded += OnUnloaded;
+        element.IsVisibleChanged += OnVisibilityChanged;
+        lift.Completed += (_, _) => Finish();
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, Make(0.97, 1));
         move.BeginAnimation(TranslateTransform.YProperty, lift);
     }

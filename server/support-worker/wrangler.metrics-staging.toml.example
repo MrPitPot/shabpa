@@ -1,0 +1,18 @@
+# Copy locally only after creating a separate free-tier STAGING D1.
+# Do not bind the production ticket KV or actual accounts.
+name = "shabpa-support-metrics-staging"
+main = "metrics-fixture/staging-worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+INSTALL_METRICS_ENABLED = "1"
+[[d1_databases]]
+binding = "INSTALL_METRICS"
+database_name = "shabpa-install-metrics-staging"
+database_id = "<STAGING_D1_UUID>"
+[triggers]
+crons = ["15 3 * * *"]
+[observability]
+enabled = false
+# Store a randomly generated staging-only ADMIN_KEY with wrangler secret put.

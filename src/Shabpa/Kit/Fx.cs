@@ -81,6 +81,9 @@ public static class Fx
 
     private static void Hook(FrameworkElement e, Action<bool>? onHover)
     {
+        // Low-memory mode restarts the app; no decorative transforms/event state for plain controls.
+        // Keep explicit colour/functional hover callbacks (e.g. tab labels).
+        if (Shabpa.Hub.I?.Settings.LowMemory == true && onHover is null) return;
         var st = States.GetOrCreateValue(e);
         if (onHover is not null) st.OnHover = onHover;
         if (st.Hooked) return;
@@ -105,6 +108,7 @@ public static class Fx
 
     private static void Apply(FrameworkElement e, State st)
     {
+        if (Shabpa.Hub.I?.Settings.LowMemory == true) return;
         var lift = GetLift(e); var nudge = GetNudge(e); var grow = GetGrow(e); var press = GetPress(e);
         var scale = st.Down ? press : st.Over ? grow : 1;
         var moving = st.Over && !st.Down;
@@ -194,7 +198,7 @@ public sealed class Shadow : FrameworkElement
     /// <summary>Draws the shadow of a rounded box of the given size (also used by <see cref="GlassCard"/>). Large boxes with the knock-out use the shared 9-slice bitmaps (<see cref="ShadowBake"/>); <paramref name="dpiScale"/> is the screen's scale (1 = 96 dpi).</summary>
     public static void Draw(DrawingContext dc, double w, double h, Color color, double radius, double blur, double spread, double offsetY, int layers, bool knockout = true, double dpiScale = 1)
     {
-        if (w <= 0 || h <= 0 || color.A == 0) return;
+        if (w <= 0 || h <= 0 || color.A == 0 || Shabpa.Hub.I?.Settings.LowMemory == true) return;
         if (knockout && ShadowBake.TryDraw(dc, w, h, color, radius, blur, spread, offsetY, layers, dpiScale)) return;
         DrawVector(dc, w, h, color, radius, blur, spread, offsetY, layers, knockout);
     }
