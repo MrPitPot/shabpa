@@ -1,16 +1,327 @@
 {
   "schema": 1,
-  "version": "3.20.42",
+  "version": "3.20.43",
   "minAppVersion": "0.0.0",
-  "published": "1405-10-08T19:03:33Z",
-  "sha256": "3266eb42b4f30b5c1a570cb87a08838fc14b7b4c8a58fdc95a35f4b646d914d8",
-  "size": 38258176,
+  "published": "2026-12-30T15:55:47Z",
+  "sha256": "1c5b42c5622771fb9ad13317cdba9c3ed3c2dc87b2b4904ef3e995ecaa45989d",
+  "size": 33335296,
   "urls": [
-    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.42/ShabpaSetup.exe",
-    "https://shabpa-dl.s3.ir-central1.arvanstorage.ir/update/ShabpaSetup-3.20.42.exe"
+    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.43/ShabpaSetup.exe"
   ],
   "notes": {
-    "fa": "## تغییرات این نسخه\n\n- افزودن دانلود جداگانه تم‌های متحرک با نمایش حجم و درصد پیشرفت\n- افزودن پشتیبانی از به‌روزرسانی دلتا با بررسی صحت فایل‌ها و بازگشت به نصاب کامل\n- افزودن تم طوفان گرمسیری و بازطراحی تم‌های متحرک منتخب\n- بهبود پیش‌نمایش متحرک و گزینه نمایش ثابت تم‌ها\n- بهبود افکت رنگین‌کمانی نورپردازی و شناسایی اطلاعات فن‌ها\n- بهبود چیدمان نور شب و بازخورد فشردن دکمه‌ها\n- بهبود نمایش پیشرفت واقعی نصب\n- ارتقای عملکرد و کاهش حجم فایل نصبی\n- رفع مشکل باقی ماندن تم میدان نبرد در گالری تم‌های خریداری‌شده",
-    "en": "## What's changed\n\n- Added on-demand animated theme downloads with size and progress.\n- Added differential-update support with integrity verification and full-installer fallback.\n- Added the Tropical Storm theme and redesigned selected animated themes.\n- Improved live theme previews and the still-image option.\n- Improved rainbow lighting and fan-header detection.\n- Improved Night Light layout and button press feedback.\n- Improved measured installer progress.\n- Reduced installer size and improved performance.\n- Removed Warzone from all available and owned-theme galleries."
-  }
+    "fa": "## تغییرات این نسخه\n\n**بهبودها**\n- بازطراحی دسته‌بندی امکانات و تنظیمات شب‌پا\n- افزودن بخش امکانات بیشتر و راهنمای شروع سریع\n- بازطراحی تور آموزشی برنامه\n- بهینه‌سازی مصرف رم و آزادسازی منابع بخش‌های بلااستفاده\n- بهبود حالت «رم کمتر» و غیرفعال‌سازی انیمیشن‌های تزئینی در این حالت\n- بهبود بارگذاری آب‌وهوا فقط هنگام نیاز\n- افزودن پشتیبانی از کلید بازگشت ماوس و میان‌بر Alt+Left\n- بهبود تأیید ورودی‌های مناسب با کلید Enter\n- کاهش حجم فایل نصبی و بهبود فشرده‌سازی به‌روزرسانی دلتا\n\n**رفع باگ‌ها و مشکلات**\n- رفع مشکل بازگشت تاریخچه پاک‌شده و دوباره‌شماری مصرف اینترنت\n- رفع مشکل نمایش ظرفیت کل حافظه گرافیک در اورلی\n- بهبود کنترل خاموش و روشن کردن نورپردازی\n- رفع تشخیص اشتباه AB Download Manager به‌عنوان بازی",
+    "en": "## What's changed\n\n**Improvements**\n- Redesigned feature and settings categories.\n- Added More Features and a quick-start guide.\n- Redesigned the guided tour.\n- Improved memory use and release of resources in unused sections.\n- Improved Use less RAM mode, with decorative animations disabled in this mode.\n- Load weather resources only when needed.\n- Added mouse Back and Alt+Left navigation support.\n- Improved Enter confirmation for appropriate input fields.\n- Reduced installer size and improved differential-update compression.\n\n**Bug fixes**\n- Fixed deleted usage history reappearing and internet usage being counted again.\n- Fixed total VRAM capacity display in the overlay.\n- Improved lighting on/off controls.\n- Fixed AB Download Manager being misclassified as a game."
+  },
+  "deltas": [
+    {
+      "from": "3.20.42",
+      "sha256": "ce24d8f7d2e99450ef06b7309680e10f9f673f8ee2dc7b2352f114c7bf8de660",
+      "size": 1453056,
+      "urls": [
+        "https://github.com/MrPitPot/shabpa/releases/download/v3.20.43/ShabpaDelta-3.20.42-to-3.20.43.exe"
+      ],
+      "baseFiles": [
+        {
+          "path": "Assets/battlefield-cinematic-v1.jpg",
+          "size": 138716,
+          "sha256": "6db574061b27f908367ffa9282627913bfb4af97b0234723f9c4b06500a06f35"
+        },
+        {
+          "path": "Assets/christmas-cinematic-v1.jpg",
+          "size": 169130,
+          "sha256": "6af3d5ada3904a4e1db645cc196ab46240d2a2d31d931c5c4d40ed4e1c900326"
+        },
+        {
+          "path": "Assets/embers-cinematic-v1.jpg",
+          "size": 47014,
+          "sha256": "4a71ca6d485cf15fe66635531ee844863506f6189c093461a5696105a0a6d44b"
+        },
+        {
+          "path": "Assets/fireflies-cinematic-v1.jpg",
+          "size": 288394,
+          "sha256": "e1a8c38a0a10fa3034a9359e1122cc8878d77a23cfbf61016751fdce7d1a158d"
+        },
+        {
+          "path": "Assets/galaxy-cinematic-v1.jpg",
+          "size": 138073,
+          "sha256": "ae5118fe4c9461b3461b63b611e350b52abaa45e8bb7b6fdd3a6af977d814ceb"
+        },
+        {
+          "path": "Assets/inkwash-cinematic-v1.jpg",
+          "size": 64539,
+          "sha256": "aad69dafe33ea2102f37058855359540642324d071895616ff504fc23d83f061"
+        },
+        {
+          "path": "Assets/meteors-cinematic-v1.jpg",
+          "size": 168842,
+          "sha256": "50532b158e601211b65938ea7e7c646f48e52b049ca2474d58bebdb36705f2dd"
+        },
+        {
+          "path": "Assets/mistmorn-cinematic-v1.jpg",
+          "size": 95011,
+          "sha256": "33302dd6160977b81291f3cb89806df4649834b1e701b279eeea2470c1103263"
+        },
+        {
+          "path": "Assets/orbit-cinematic-v1.jpg",
+          "size": 34945,
+          "sha256": "b94124aefe4d00235a7b681a23066a775d2c9ff6e0255393eea8529d6245861a"
+        },
+        {
+          "path": "Assets/prism-cinematic-v1.jpg",
+          "size": 45431,
+          "sha256": "9fe9812d8c48f515c869bc8079a82b80f43b13d09816180ed35b5b48fcedec25"
+        },
+        {
+          "path": "Assets/rainglass-v3-fa2e0593.mp4",
+          "size": 3605952,
+          "sha256": "fa2e0593d43e910270aed3cd1607a8dc07f6d1149baf46b1d9e0b66c1f74f936"
+        },
+        {
+          "path": "Assets/sakura-cinematic-v1.jpg",
+          "size": 34396,
+          "sha256": "b98b3be1f09b67be6b46764deec23b6cac5f5d3eb668a0a71b9c8ec93075eef2"
+        },
+        {
+          "path": "Assets/snowfall-cinematic-v1.jpg",
+          "size": 123294,
+          "sha256": "07ff01d7711afbed62a3a7c1a7616cd54d49a90cacdbd5ec983c9f4eb44f1715"
+        },
+        {
+          "path": "Assets/storm-cinematic-v1.jpg",
+          "size": 62304,
+          "sha256": "708dc1e44675fc19c560eccc83adb69289031d32c7b92f3011f490f486d2bd46"
+        },
+        {
+          "path": "Assets/teahouse-cinematic-v1.jpg",
+          "size": 150033,
+          "sha256": "2562bd13f03973dc892caf009a5423d2ef0a12257ac9d059e219683348f2947e"
+        },
+        {
+          "path": "Assets/tropicalstorm-cinematic-v1.jpg",
+          "size": 90775,
+          "sha256": "c013a3712ce6011905cbc726b7f0aebe9fdcae6e5700df06ec978c59fac72e26"
+        },
+        {
+          "path": "Assets/winter-art-credits.txt",
+          "size": 3346,
+          "sha256": "e0b9ddfc231992c79962477bd3f27683fc8f53adc345e43c91bc86c176a91b65"
+        },
+        {
+          "path": "Azure.Core.dll",
+          "size": 879688,
+          "sha256": "1d6df436afdc73c30d476be938f6513c90ef8fc884a7bae280091a9bed0a5490"
+        },
+        {
+          "path": "Azure.Identity.dll",
+          "size": 17952,
+          "sha256": "31574a3d35ffeb0e25a00ebb317937222fe5283b91af608613f2e3bf0f26c50a"
+        },
+        {
+          "path": "BlackSharp.Core.dll",
+          "size": 32768,
+          "sha256": "fbacd3ae711be82f35edbf0dd1da00d01cc2629e19d3cbf24a1b5eadcd9d4872"
+        },
+        {
+          "path": "Dia2Lib.dll",
+          "size": 59024,
+          "sha256": "6c4cac68010fe032218efe5e9fcf46eef9f77bfaa5f3bd33f03c5ff77d5a8fac"
+        },
+        {
+          "path": "DiskInfoToolkit.dll",
+          "size": 904192,
+          "sha256": "f3e9030740e6351fd3586d38b72bdeb21d530cd7ccde5d18743c25d28584226d"
+        },
+        {
+          "path": "HidSharp.dll",
+          "size": 239616,
+          "sha256": "79f2bc8ddff102e6dbede84b2c211a3aea2ed675bf762fa0f02ecb65f61ee812"
+        },
+        {
+          "path": "LibreHardwareMonitorLib.dll",
+          "size": 1214976,
+          "sha256": "984b539048880d37257a5edeab36378152c54943069f400d68a34565292d35da"
+        },
+        {
+          "path": "Microsoft.Bcl.AsyncInterfaces.dll",
+          "size": 20280,
+          "sha256": "f1e1d6e1a2990071b450bdf6c9618408ac0e3f24a3c7a3bef1f50508ba732ca5"
+        },
+        {
+          "path": "Microsoft.Diagnostics.FastSerialization.dll",
+          "size": 76088,
+          "sha256": "f01f02feaf1979d5d8a8c1a2a0f98818d33120a5234f7ae6bda1744585e05c71"
+        },
+        {
+          "path": "Microsoft.Diagnostics.NETCore.Client.dll",
+          "size": 151064,
+          "sha256": "e2cc9e1f6c97b3c4ee45ebabaa92408eb9b2fc81cb08ceeb342fe48bf79db15f"
+        },
+        {
+          "path": "Microsoft.Diagnostics.Runtime.dll",
+          "size": 843576,
+          "sha256": "1c2223e0ede12d7b75dd74c2f0fe5104903d1a19b4405d3a8a04726e5a064004"
+        },
+        {
+          "path": "Microsoft.Diagnostics.Tracing.TraceEvent.dll",
+          "size": 3329336,
+          "sha256": "bc4ef3839aea46cebc54a557ecc115474c6eecadfbc68c76da087e8dd616ba7e"
+        },
+        {
+          "path": "Microsoft.Extensions.Configuration.Abstractions.dll",
+          "size": 28936,
+          "sha256": "da2203cd85e701598210999e6714e4cc83d20b833b4afa923e3b84196d6f72aa"
+        },
+        {
+          "path": "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+          "size": 66360,
+          "sha256": "5fd164a8313b3255fe51a74e5d30ff41c5d6bff8eb3aff5155d2f036d7c66df4"
+        },
+        {
+          "path": "Microsoft.Extensions.Diagnostics.Abstractions.dll",
+          "size": 31504,
+          "sha256": "4d20c015406a7bf1a6478f1b6af567d972fa2ba4727de6134ff2c641f90ab36c"
+        },
+        {
+          "path": "Microsoft.Extensions.FileProviders.Abstractions.dll",
+          "size": 23864,
+          "sha256": "39e7fcd41d10abeffcf2b224237bed64ae98f99d94e329bd19f447451eda3abc"
+        },
+        {
+          "path": "Microsoft.Extensions.Hosting.Abstractions.dll",
+          "size": 54584,
+          "sha256": "fb21feb2c6aafe2607a8b1d500c2b86535cd1b48b67ef878139dc7818c70ce4d"
+        },
+        {
+          "path": "Microsoft.Extensions.Logging.Abstractions.dll",
+          "size": 67336,
+          "sha256": "691c9db1f9603c09b16c3ea8cd4d7756ff3489b3209d16203584426dd62e7829"
+        },
+        {
+          "path": "Microsoft.Extensions.Options.dll",
+          "size": 65848,
+          "sha256": "1cf29273a44b434ea207206cb217cad896c48cbf4bbe947383785536ee89418b"
+        },
+        {
+          "path": "Microsoft.Extensions.Primitives.dll",
+          "size": 45320,
+          "sha256": "302d1f1cc4586a0f96016352595ed5ffeeeb18e99ea63bf54a8d5fe044c9642e"
+        },
+        {
+          "path": "Microsoft.Identity.Client.Extensions.Msal.dll",
+          "size": 66592,
+          "sha256": "07109a2f30df782300077a567ade47cbd0a0502c75cd7c8a62192f7d64bb004e"
+        },
+        {
+          "path": "Microsoft.Identity.Client.dll",
+          "size": 1168416,
+          "sha256": "5795027e9ae95eececb310a4fed3c502bb368039d186ab0884f64b7792b84717"
+        },
+        {
+          "path": "Microsoft.IdentityModel.Abstractions.dll",
+          "size": 19504,
+          "sha256": "24e97b54b6b5c234a124a336757e3116617ac6c30b655cdae74517dc2ecb5746"
+        },
+        {
+          "path": "Microsoft.Security.AntiSSRF.dll",
+          "size": 40760,
+          "sha256": "09e1df6acd37b72a4f2e8ef68780a62cecdf0f4e21895f92f1929cfd4aafd587"
+        },
+        {
+          "path": "Mono.Posix.NETStandard.dll",
+          "size": 189504,
+          "sha256": "be0215d90462adbae5f03d6e5c3a969c9842a866b013df7a395769c5c352fa7e"
+        },
+        {
+          "path": "MonoPosixHelper.dll",
+          "size": 87600,
+          "sha256": "a57141b26d6ea3326b165bdcb15ca2bcd34737370f52358e12ffc8df41b92c62"
+        },
+        {
+          "path": "RAMSPDToolkit-NDD.dll",
+          "size": 237056,
+          "sha256": "42c1ccaf90592542ec64e801ae599ed803bb98f4039b2abb7119cb8ea2087cba"
+        },
+        {
+          "path": "Shabpa.deps.json",
+          "size": 20628,
+          "sha256": "3a85977ef2215ddfa5419269814a45588c3dc54fe854f50213557f613ca8fa6c"
+        },
+        {
+          "path": "Shabpa.dll",
+          "size": 30779392,
+          "sha256": "66ede789c379c8e6b1cdc3f1aaf9963b49bd87bc68a29574a94dda20d313d78b"
+        },
+        {
+          "path": "Shabpa.exe",
+          "size": 202752,
+          "sha256": "18105314106b34062b03f9e56e3bdaf13b40cce19b75cb4afabaeac7dedeee9f"
+        },
+        {
+          "path": "Shabpa.runtimeconfig.json",
+          "size": 662,
+          "sha256": "b42355e78043aa3572e267dd0f81f03078a446ee9027e079eab71b41b460a836"
+        },
+        {
+          "path": "System.ClientModel.dll",
+          "size": 256584,
+          "sha256": "dec5e22b71a1685c5e6e97cd28b629f0aa6703fb87b6950df28e79fc1804290c"
+        },
+        {
+          "path": "System.IO.Ports.dll",
+          "size": 89400,
+          "sha256": "331ff3528809bf54382461fdf0fbdfdcb6c221d770da7c755ef531801a80554a"
+        },
+        {
+          "path": "System.Management.dll",
+          "size": 314680,
+          "sha256": "7e84191a217de1647d75e3f7bf52d09b85bf14a303c30a3974cc47266819f468"
+        },
+        {
+          "path": "System.Memory.Data.dll",
+          "size": 33544,
+          "sha256": "2c1035b0106dbb2de7913d151e06071ed617bb58bbb3d6cd46a2dd0f6a03617b"
+        },
+        {
+          "path": "TraceReloggerLib.dll",
+          "size": 23216,
+          "sha256": "6830c0f1d3f3c17719181e73dd5cfa8ccbb3f3c575329d2120576545103467b5"
+        },
+        {
+          "path": "WinDivert-LICENSE.txt",
+          "size": 61349,
+          "sha256": "14a0cb5214d536e4fdae6aa3f5696f981eeda106cd026e9794bba489ee79d628"
+        },
+        {
+          "path": "WinDivert.dll",
+          "size": 47616,
+          "sha256": "c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2"
+        },
+        {
+          "path": "WinDivert64.sys",
+          "size": 94144,
+          "sha256": "8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2"
+        },
+        {
+          "path": "amd64/KernelTraceControl.dll",
+          "size": 266696,
+          "sha256": "98de2f1de4fb1711688c04e2cb0187bf8c47e627771e8f51329671f296bfc688"
+        },
+        {
+          "path": "libMonoPosixHelper.dll",
+          "size": 1495800,
+          "sha256": "b16f77c155a36559a44da32e17e0bf63d899db0bb48c6590bc8eba7bb0ff87a8"
+        },
+        {
+          "path": "rnnoise-LICENSE.txt",
+          "size": 1581,
+          "sha256": "e2f59ff41d9d03adc3dcf3deff170f8c8cf4a6eb4a9b174762a7656d23200ffa"
+        },
+        {
+          "path": "rnnoise.dll",
+          "size": 239104,
+          "sha256": "a4bc7616936febea2e674852d4c85571903a5ab158d2fd76c6cc2df51298d608"
+        }
+      ]
+    }
+  ]
 }
