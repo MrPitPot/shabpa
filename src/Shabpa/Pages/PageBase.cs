@@ -17,6 +17,70 @@ public class PageBase : UserControl
         Unloaded += (_, _) => remove(handler);
     }
 
+    /// <summary>Pairs visual-only work with the actual page/window lifetime. Minimizing can leave a WPF
+    /// control loaded and IsVisible=true; the host window state matters too. Never put background services here.</summary>
+    protected void WhileDisplayed(Action<bool> changed, bool foregroundOnly = false)
+    {
+        Window? window = null;
+        bool displayed = false;
+        bool attached = false;
+
+        void Set(bool value)
+        {
+            if (displayed == value) return;
+            displayed = value;
+            changed(value);
+        }
+
+        void Update() => Set(VisualLifetime.CanRunPageVisualWork(
+            attached && IsLoaded, IsVisible,
+            window is { IsVisible: true, WindowState: not WindowState.Minimized },
+            window?.IsActive == true, foregroundOnly));
+
+        void HostChanged(object? sender, EventArgs e) => Update();
+        void HostVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => Update();
+
+        void Detach()
+        {
+            attached = false;
+            if (window is not null)
+            {
+                window.StateChanged -= HostChanged;
+                window.IsVisibleChanged -= HostVisibilityChanged;
+                if (foregroundOnly)
+                {
+                    window.Activated -= HostChanged;
+                    window.Deactivated -= HostChanged;
+                }
+                window = null;
+            }
+            Set(false);
+        }
+
+        void Attach()
+        {
+            Detach();
+            attached = true;
+            window = Window.GetWindow(this);
+            if (window is not null)
+            {
+                window.StateChanged += HostChanged;
+                window.IsVisibleChanged += HostVisibilityChanged;
+                if (foregroundOnly)
+                {
+                    window.Activated += HostChanged;
+                    window.Deactivated += HostChanged;
+                }
+            }
+            Update();
+        }
+
+        Loaded += (_, _) => Attach();
+        Unloaded += (_, _) => Detach();
+        IsVisibleChanged += (_, _) => Update();
+        if (IsLoaded) Attach();
+    }
+
     public virtual string PageTitle => "";
     public virtual string PageSubtitle => "";
     /// <summary>Optional element shown at the far end of the page header (status badge, primary action). See PORTING-GUIDE.md.</summary>

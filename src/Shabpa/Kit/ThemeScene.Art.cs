@@ -205,32 +205,43 @@ public sealed partial class ThemeScene
                 if (rect) inner.Add(new Rectangle { Fill = Freeze(new SolidColorBrush((Color)ColorConverter.ConvertFromString(names[0]))) });
                 else foreach (var img in images!) inner.Add(new Image { Source = img, Stretch = Stretch.Fill });
                 foreach (var e in inner) holder.Children.Add(e);
-                var flipT = new ScaleTransform(flip, Num(l, "squash", 1));
-                var growT = new ScaleTransform(1, 1);
-                var pulseT = new ScaleTransform(1, 1);
-                var rotT = new RotateTransform(rot0);
-                var spinT = new RotateTransform();
-                var faceT = new RotateTransform();
-                var wagT = new RotateTransform();
-                var swayT = new TranslateTransform();
-                var moveT = new TranslateTransform();
-                var group = new TransformGroup { Children = { flipT, growT, pulseT, rotT, spinT, faceT, wagT } };
+                // Build only the transform stages this layer actually uses. Identity stages are
+                // otherwise retained on every sprite, including static gallery previews.
+                var squash = Num(l, "squash", 1);
+                var growT = move.ValueKind == JsonValueKind.Object &&
+                    (grow.ValueKind == JsonValueKind.Array || move.TryGetProperty("scaleXKeys", out _) || move.TryGetProperty("scaleYKeys", out _))
+                    ? new ScaleTransform(1, 1) : null;
+                var pulseT = pulse.ValueKind == JsonValueKind.Object ? new ScaleTransform(1, 1) : null;
+                var spinT = spin.ValueKind == JsonValueKind.Object ? new RotateTransform() : null;
+                var faceT = path.ValueKind == JsonValueKind.Object && (!path.TryGetProperty("face", out var face) || face.ValueKind != JsonValueKind.False)
+                    ? new RotateTransform() : null;
+                var wagT = wag.ValueKind == JsonValueKind.Object ? new RotateTransform() : null;
+                var swayT = sway.ValueKind == JsonValueKind.Object ? new TranslateTransform() : null;
+                var moveT = move.ValueKind == JsonValueKind.Object || path.ValueKind == JsonValueKind.Object ? new TranslateTransform() : null;
+                var group = new TransformGroup();
+                void Stage(Transform? transform) { if (transform is not null) group.Children.Add(transform); }
+                void StaticStage(Transform transform) { transform.Freeze(); Stage(transform); }
+                // Preserve the exact original order; omitting an identity matrix cannot change the path.
+                if (flip != 1 || squash != 1) StaticStage(new ScaleTransform(flip, squash));
+                Stage(growT); Stage(pulseT);
+                if (rot0 != 0) StaticStage(new RotateTransform(rot0));
+                Stage(spinT); Stage(faceT); Stage(wagT);
                 if (l.TryGetProperty("tilt", out var tilt))
                 {
-                    // a disc seen at an angle: turned in its own plane first, then flattened and leaned
-                    group.Children.Add(new ScaleTransform(1, Num(tilt, "squash", 1)));
-                    group.Children.Add(new RotateTransform(Num(tilt, "rot", 0)));
+                    var tiltSquash = Num(tilt, "squash", 1);
+                    var tiltRot = Num(tilt, "rot", 0);
+                    if (tiltSquash != 1) StaticStage(new ScaleTransform(1, tiltSquash));
+                    if (tiltRot != 0) StaticStage(new RotateTransform(tiltRot));
                 }
-                group.Children.Add(swayT);
-                group.Children.Add(moveT);
-                holder.RenderTransform = group;
+                Stage(swayT); Stage(moveT);
+                if (group.Children.Count > 0) holder.RenderTransform = group;
                 SetLeft(holder, ox + px * s - ew * s / 2);
                 SetTop(holder, oy + py * s - eh * s / 2);
                 Children.Add(holder);
                 _spriteVisuals.Add(holder);
                 var anim = _animateArt;
 
-                if (move.ValueKind == JsonValueKind.Object)
+                if (move.ValueKind == JsonValueKind.Object && moveT is not null)
                 {
                     var mph = Phase();
                     var dur = Pick(move, "dur", 10);
@@ -240,8 +251,11 @@ public sealed partial class ThemeScene
                     double Ease(double p) => ease == "in" ? p * p : ease == "out" ? 1 - (1 - p) * (1 - p) : p;
                     var hasXKeys = ApplyMoveKeys(move, "xKeys", moveT, TranslateTransform.XProperty, s, dur, mph, fps, anim);
                     var hasYKeys = ApplyMoveKeys(move, "yKeys", moveT, TranslateTransform.YProperty, s, dur, mph, fps, anim);
-                    ApplyMoveKeys(move, "scaleXKeys", growT, ScaleTransform.ScaleXProperty, 1, dur, mph, fps, anim);
-                    ApplyMoveKeys(move, "scaleYKeys", growT, ScaleTransform.ScaleYProperty, 1, dur, mph, fps, anim);
+                    if (growT is not null)
+                    {
+                        ApplyMoveKeys(move, "scaleXKeys", growT, ScaleTransform.ScaleXProperty, 1, dur, mph, fps, anim);
+                        ApplyMoveKeys(move, "scaleYKeys", growT, ScaleTransform.ScaleYProperty, 1, dur, mph, fps, anim);
+                    }
                     if (anim)
                     {
                         foreach (var (dp, d) in new[] { (TranslateTransform.XProperty, dx), (TranslateTransform.YProperty, dy) })
@@ -260,7 +274,7 @@ public sealed partial class ThemeScene
                             foreach (var kf in fade.EnumerateArray()) a.KeyFrames.Add(new LinearDoubleKeyFrame(kf[1].GetDouble() * op, KeyTime.FromPercent(kf[0].GetDouble())));
                             Animate(holder, OpacityProperty, a);
                         }
-                        if (grow.ValueKind == JsonValueKind.Array)
+                        if (growT is not null && grow.ValueKind == JsonValueKind.Array)
                             foreach (var dp in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
                             {
                                 var a = Frames(dur, mph, fps);
@@ -275,7 +289,7 @@ public sealed partial class ThemeScene
                         if (!hasXKeys) moveT.X = dx * p;
                         if (!hasYKeys) moveT.Y = dy * p;
                         if (fade.ValueKind == JsonValueKind.Array) holder.Opacity = op * KeysAt(fade, mph);
-                        if (grow.ValueKind == JsonValueKind.Array) growT.ScaleX = growT.ScaleY = grow[0].GetDouble() + (grow[1].GetDouble() - grow[0].GetDouble()) * mph;
+                        if (growT is not null && grow.ValueKind == JsonValueKind.Array) growT.ScaleX = growT.ScaleY = grow[0].GetDouble() + (grow[1].GetDouble() - grow[0].GetDouble()) * mph;
                     }
                 }
                 else if (fade.ValueKind == JsonValueKind.Array)
@@ -290,7 +304,7 @@ public sealed partial class ThemeScene
                     }
                     else holder.Opacity = op * KeysAt(fade, fph);
                 }
-                if (sway.ValueKind == JsonValueKind.Object)
+                if (swayT is not null)
                 {
                     double ax = Pick(sway, "x", 0), ay = Pick(sway, "y", 0);
                     var sdx = Pick(sway, "dur", 5);
@@ -316,7 +330,7 @@ public sealed partial class ThemeScene
                         else inner[0].Opacity = SwingAt0(tph, lo, hi);
                     }
                 }
-                if (spin.ValueKind == JsonValueKind.Object)
+                if (spinT is not null)
                 {
                     var deg = Pick(spin, "deg", 360);
                     if (spin.TryGetProperty("either", out var ei) && ei.GetBoolean() && R(0, 1) < .5) deg = -deg;
@@ -330,7 +344,7 @@ public sealed partial class ThemeScene
                     }
                     else spinT.Angle = back ? SwingAt0(sph, -deg, deg) : deg * sph;
                 }
-                if (pulse.ValueKind == JsonValueKind.Object)
+                if (pulseT is not null)
                 {
                     var pdur = Pick(pulse, "dur", 4);
                     var pph = Phase();
@@ -342,7 +356,7 @@ public sealed partial class ThemeScene
                     }
                     else pulseT.ScaleX = pulseT.ScaleY = SwingAt0(pph, lo, hi);
                 }
-                if (wag.ValueKind == JsonValueKind.Object)
+                if (wagT is not null)
                 {
                     var deg = Pick(wag, "deg", 5);
                     var wdur = Pick(wag, "dur", 1);
@@ -350,7 +364,7 @@ public sealed partial class ThemeScene
                     if (anim) Loop(wagT, RotateTransform.AngleProperty, -deg, deg, wdur, wph, reverse: true, smooth: true, fps: fps);
                     else wagT.Angle = SwingAt0(wph, -deg, deg);
                 }
-                if (path.ValueKind == JsonValueKind.Object) FollowPath(path, px, py, s, moveT, faceT, fps, anim, Phase);
+                if (path.ValueKind == JsonValueKind.Object && moveT is not null) FollowPath(path, px, py, s, moveT, faceT, fps, anim, Phase);
                 if (framesEl.ValueKind == JsonValueKind.Object && inner.Count > 1)
                 {
                     var ffps = Num(framesEl, "fps", 2);
@@ -407,17 +421,30 @@ public sealed partial class ThemeScene
             brush.Freeze();
             return brush;
         }
-        Veil(0, 0, w, h, Freeze(new SolidColorBrush(At(DimFor(key)))));                          // the whole painting a little calmer
+        // Four translucent passes used to cover the moving backdrop every frame. The
+        // constant tint, title and footer are identical RGB: fold their source-over alpha
+        // into one gradient, with exactly the same stops (to within one alpha byte).
+        var merged = ThemeScrimPolicy.TryVerticalStops(h, DimFor(key), out var stops);
+        if (merged)
+        {
+            var vertical = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            foreach (var (offset, alpha) in stops) vertical.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, r, g, b), offset));
+            Veil(0, 0, w, h, Freeze(vertical));
+        }
+        else Veil(0, 0, w, h, Freeze(new SolidColorBrush(At(DimFor(key)))));
         var side = Math.Min(w, 262);
         if (Ui.Flow == FlowDirection.RightToLeft) Veil(w - side, 0, side, h, Fade(new Point(1, 0), new Point(0, 0), (0, .78), (.86, .78), (1, 0)));   // the sidebar is on the right in Persian
         else Veil(0, 0, side, h, Fade(new Point(0, 0), new Point(1, 0), (0, .78), (.86, .78), (1, 0)));                                                  // the sidebar
-        Veil(0, 0, w, Math.Min(h, 150), Fade(new Point(0, 0), new Point(0, 1), (0, .62), (1, 0)));                  // the page title
-        Veil(0, Math.Max(0, h - 64), w, Math.Min(h, 64), Fade(new Point(0, 0), new Point(0, 1), (0, 0), (1, .72)));   // the footer
+        if (!merged) // preserve the original exact appearance if these regions overlap in an unusually tiny view
+        {
+            Veil(0, 0, w, Math.Min(h, ThemeScrimPolicy.HeaderHeight), Fade(new Point(0, 0), new Point(0, 1), (0, ThemeScrimPolicy.HeaderAlpha), (1, 0)));
+            Veil(0, Math.Max(0, h - ThemeScrimPolicy.FooterHeight), w, Math.Min(h, ThemeScrimPolicy.FooterHeight), Fade(new Point(0, 0), new Point(0, 1), (0, 0), (1, ThemeScrimPolicy.FooterAlpha)));
+        }
     }
 
     /// <summary>A sprite that swims or flies along a loop: key frames for its position and its heading, so it always faces
     /// the way it is going (the sprites are drawn facing right).</summary>
-    private void FollowPath(JsonElement p, double px, double py, double s, TranslateTransform moveT, RotateTransform faceT, int fps, bool anim, Func<double> phase)
+    private void FollowPath(JsonElement p, double px, double py, double s, TranslateTransform moveT, RotateTransform? faceT, int fps, bool anim, Func<double> phase)
     {
         double cx = Pick(p, "cx", px), cy = Pick(p, "cy", py), rx = Pick(p, "rx", 200), ry = Pick(p, "ry", 120);
         var dir = p.TryGetProperty("dir", out var d) && d.GetDouble() != 0 ? Math.Sign(d.GetDouble()) : (R(0, 1) < .5 ? -1 : 1);
@@ -426,7 +453,6 @@ public sealed partial class ThemeScene
         var wob = Pick(p, "wob", 0);
         var lobes = Num(p, "lobes", 3);
         var w0 = R(0, Math.PI * 2);
-        var face = !p.TryGetProperty("face", out var fc) || fc.ValueKind != JsonValueKind.False;
         var steps = (int)Num(p, "steps", 72);
         Point At(double u) { var a = u * Math.PI * 2 * dir; var m = 1 + wob * Math.Sin(lobes * a + w0); return new Point(cx + rx * m * Math.Cos(a), cy + ry * m * Math.Sin(a)); }
         if (!anim)
@@ -434,7 +460,7 @@ public sealed partial class ThemeScene
             var pt = At(ph);
             moveT.X = (pt.X - px) * s;
             moveT.Y = (pt.Y - py) * s;
-            if (face)
+            if (faceT is not null)
             {
                 var before = At(ph - .5 / steps);
                 var after = At(ph + .5 / steps);
@@ -442,22 +468,27 @@ public sealed partial class ThemeScene
             }
             return;
         }
-        var xs = Frames(dur, ph, fps); var ys = Frames(dur, ph, fps); var angs = Frames(dur, ph, fps);
+        var xs = Frames(dur, ph, fps); var ys = Frames(dur, ph, fps);
+        var angs = faceT is not null ? Frames(dur, ph, fps) : null;
         double? prev = null;
         for (var k = 0; k <= steps; k++)
         {
             var u = k / (double)steps;
-            var pt = At(u); var a = At(u + .5 / steps); var b = At(u - .5 / steps);
-            var ang = Math.Atan2(a.Y - b.Y, a.X - b.X) * 180 / Math.PI;
-            if (prev is { } pv) { while (ang - pv > 180) ang -= 360; while (ang - pv < -180) ang += 360; }
-            prev = ang;
+            var pt = At(u);
             var kt = KeyTime.FromPercent(u);
             xs.KeyFrames.Add(new LinearDoubleKeyFrame((pt.X - px) * s, kt));
             ys.KeyFrames.Add(new LinearDoubleKeyFrame((pt.Y - py) * s, kt));
-            angs.KeyFrames.Add(new LinearDoubleKeyFrame(ang, kt));
+            if (angs is not null)
+            {
+                var a = At(u + .5 / steps); var b = At(u - .5 / steps);
+                var ang = Math.Atan2(a.Y - b.Y, a.X - b.X) * 180 / Math.PI;
+                if (prev is { } pv) { while (ang - pv > 180) ang -= 360; while (ang - pv < -180) ang += 360; }
+                prev = ang;
+                angs.KeyFrames.Add(new LinearDoubleKeyFrame(ang, kt));
+            }
         }
         Animate(moveT, TranslateTransform.XProperty, xs);
         Animate(moveT, TranslateTransform.YProperty, ys);
-        if (face) Animate(faceT, RotateTransform.AngleProperty, angs);
+        if (faceT is not null && angs is not null) Animate(faceT, RotateTransform.AngleProperty, angs);
     }
 }

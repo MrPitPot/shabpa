@@ -76,6 +76,18 @@ public sealed class SettingsPage : PageBase
         _ownedThemeSection = (FrameworkElement)Stacked(L.T("تم‌های اختصاصی که خریدی", "Premium themes you own"), _ownedThemes);
         lookBody.Children.Add(_ownedThemeSection);
         RefreshOwnedThemes();
+        // Gallery thumbnails are derived visuals, not user settings. Release after a
+        // short detached grace period instead of retaining them until the periodic sweep.
+        // Returning immediately cancels this cleanup, so rapid navigation stays responsive.
+        var releaseGallery = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+            { Interval = TimeSpan.FromSeconds(3) };
+        releaseGallery.Tick += (_, _) =>
+        {
+            releaseGallery.Stop();
+            if (!IsLoaded && !IsVisible) SafeReleaseProjection(this, hidden: false);
+        };
+        Unloaded += (_, _) => { releaseGallery.Stop(); releaseGallery.Start(); };
+        Loaded += (_, _) => releaseGallery.Stop();
         While<Action>(h => Hub.Rewards.Changed += h, h => Hub.Rewards.Changed -= h, OnOwnedThemesChanged);
 
         var glassRow = K.SettingRow(L.T("شیشه‌ای (ویندوز ۱۱)", "Glass (Windows 11)"), GlassChips);

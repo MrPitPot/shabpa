@@ -72,6 +72,17 @@ public class VisualLifetimeTests
     public void Decoration_release_respects_visibility_idle_and_host(bool visible, bool loaded, bool shown, bool deep, long age, bool expected)
         => Assert.Equal(expected, VisualLifetime.CanReleaseArt(visible, loaded, shown, deep, age));
 
+    [Theory]
+    [InlineData(true, true, true, true, true, true)]
+    [InlineData(true, true, true, false, true, false)] // a covered RGB preview
+    [InlineData(true, true, true, false, false, true)] // visible on another monitor
+    [InlineData(true, true, false, true, false, false)] // minimized, even if still loaded
+    [InlineData(true, false, true, true, false, false)] // hidden subpage
+    [InlineData(false, true, true, true, false, false)] // a detached control
+    public void Page_visual_work_requires_a_displayed_page(bool loaded, bool visible, bool shown, bool active,
+        bool foregroundOnly, bool expected)
+        => Assert.Equal(expected, VisualLifetime.CanRunPageVisualWork(loaded, visible, shown, active, foregroundOnly));
+
     [Fact]
     public void Visual_operation_scope_guards_nested_download_and_modal_lifetimes()
     {

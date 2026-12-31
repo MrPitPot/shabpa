@@ -184,7 +184,9 @@ public partial class MainWindow : ITourHost
         }
         if (target.StartsWith(TourTargets.NavPrefix, StringComparison.Ordinal))
         {
-            if (!_pages.TryGetValue(target[TourTargets.NavPrefix.Length..], out var entry)) return null;
+            var key = target[TourTargets.NavPrefix.Length..];
+            if (!_pages.TryGetValue(key, out var entry) || Hub.I.TabOff(key)) return null;
+            RevealFeatureNavigation(key);
             if (entry.nav.IsLoaded && _tourScrolled.Add(target)) entry.nav.BringIntoView(); // once per tour: not on every look
             return entry.nav;
         }

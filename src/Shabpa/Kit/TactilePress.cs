@@ -129,7 +129,7 @@ public static class TactilePress
     {
         Ensure(surface, state);
         var generation = ++state.Generation;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var ease = MotionEase.I;
         AnimationTimeline Make(double from, double to, double pulseTarget)
         {
             if (!pulse)

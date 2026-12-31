@@ -36,10 +36,12 @@ public sealed class MicrophonePage : PageBase
     private readonly Switch _voiceAuto = new();
     private readonly System.Windows.Threading.DispatcherTimer _voiceTimer = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private readonly StatusBadge _badge = new(L.T("نویزگیر خاموشه", "Noise suppression off"), "Gold", "mic");
-    private bool _shownRunning;
+    private bool _shownRunning, _voiceDisplayed;
+    private (string Engine, double Reduction)? _voiceReading;
     private bool? _badgeShown;
     private string _toolsSig = "", _appsSig = "";
     private List<AudioDevice> _inputs = [], _outputs = [];
+    private string? _shownInput, _shownOutput;
 
     public override string PageTitle => L.T("میکروفون", "Microphone");
     public override string PageSubtitle => L.T("سطح و قطع/وصل، یه تست نویز با راهنمای ساده، نویزگیرهای موجود و برنامه‌هایی که از میکروفون استفاده کردن.",
@@ -212,22 +214,49 @@ public sealed class MicrophonePage : PageBase
                 _voiceNote.Text = error ?? "";
             }
             ShowVoice();
+            ReadVoiceMeters();
         };
-        _voiceTimer.Tick += (_, _) =>
+        _voiceTimer.Tick += (_, _) => ReadVoiceMeters();
+        WhileDisplayed(visible =>
         {
-            var running = Hub.Voice.Running;
-            if (running != _shownRunning) ShowRunning();
-            if (!running && _voiceIn1.Value == 0 && _voiceOut1.Value == 0) return;
-            _voiceIn1.Value = Hub.Voice.InLevel;
-            _voiceOut1.Value = Hub.Voice.OutLevel;
-            if (running) _voiceNote.Text = L.T($"روشنه ({(Hub.Voice.Engine == "ai" ? "هوش مصنوعی RNNoise" : "کلاسیک")}) · الان {Fa.Digits(Hub.Voice.ReductionDb.ToString("0"))} دسی‌بل از صدای زمینه کم شده.",
-                $"On ({(Hub.Voice.Engine == "ai" ? "RNNoise neural network" : "classic")}) · currently {Hub.Voice.ReductionDb:0} dB quieter in the background.");
-        };
-        IsVisibleChanged += (_, _) =>
-        {
-            if (IsVisible) _voiceTimer.Start();
+            _voiceDisplayed = visible;
+            if (visible) ReadVoiceMeters();
             else _voiceTimer.Stop();
-        };
+        });
+    }
+
+    // This timer belongs to the two UI meters, not the live RNNoise service.
+    // No 90 ms wake-ups while off or hidden. The Hub's existing once-per-second
+    // cadence notices starts from elsewhere and restarts the meter timer.
+    public override void OnSecond()
+    {
+        if (_voiceDisplayed && !_voiceTimer.IsEnabled) ReadVoiceMeters();
+    }
+
+    private void ReadVoiceMeters()
+    {
+        if (!_voiceDisplayed) { _voiceTimer.Stop(); return; }
+        var running = Hub.Voice.Running;
+        if (running != _shownRunning || _badgeShown is null)
+        {
+            ShowRunning();
+            if (!running) _voiceNote.Text = Hub.Voice.Error ?? L.T("خاموشه", "Off");
+        }
+        if (!running)
+        {
+            _voiceTimer.Stop();
+            _voiceIn1.Value = _voiceOut1.Value = 0;
+            _voiceReading = null;
+            return;
+        }
+        if (!_voiceTimer.IsEnabled) _voiceTimer.Start();
+        _voiceIn1.Value = Hub.Voice.InLevel;
+        _voiceOut1.Value = Hub.Voice.OutLevel;
+        var reading = (Engine: Hub.Voice.Engine, Reduction: Math.Round(Hub.Voice.ReductionDb));
+        if (_voiceReading == reading) return;
+        _voiceReading = reading;
+        _voiceNote.Text = L.T($"روشنه ({(reading.Engine == "ai" ? "هوش مصنوعی RNNoise" : "کلاسیک")}) · الان {Fa.Digits(reading.Reduction.ToString("0"))} دسی‌بل از صدای زمینه کم شده.",
+            $"On ({(reading.Engine == "ai" ? "RNNoise neural network" : "classic")}) · currently {reading.Reduction:0} dB quieter in the background.");
     }
 
     private static double Closest() => Strengths.OrderBy(x => Math.Abs(x.value - Hub.Settings.Voice.Strength)).First().value;
@@ -255,8 +284,8 @@ public sealed class MicrophonePage : PageBase
     {
         _loading = true;
         var settings = Hub.Settings.Voice;
-        _inputs = VoiceFilter.Inputs();
-        _outputs = VoiceFilter.Outputs();
+        var inputs = VoiceFilter.Inputs();
+        var outputs = VoiceFilter.Outputs();
         void Fill(StackPanel panel, List<AudioDevice> devices, string chosen, Action<string> pick)
         {
             var items = new List<(string value, string label, bool latin)> { ("", L.T("پیش‌فرض ویندوز", "Windows default"), false) };
@@ -264,10 +293,20 @@ public sealed class MicrophonePage : PageBase
             panel.Children.Clear();
             panel.Children.Add(new NetChoiceList(items, devices.Any(d => d.Name == chosen) ? chosen : "", pick));
         }
-        Fill(_voiceIn, _inputs, settings.Input, name => { settings.Input = name; SaveVoice(); });
-        Fill(_voiceOut, _outputs, settings.Output, name => { settings.Output = name; SaveVoice(); });
+        if (_shownInput != settings.Input || !_inputs.Select(d => d.Name).SequenceEqual(inputs.Select(d => d.Name)))
+        {
+            Fill(_voiceIn, inputs, settings.Input, name => { settings.Input = name; SaveVoice(); });
+            _shownInput = settings.Input;
+        }
+        if (_shownOutput != settings.Output || !_outputs.Select(d => d.Name).SequenceEqual(outputs.Select(d => d.Name)))
+        {
+            Fill(_voiceOut, outputs, settings.Output, name => { settings.Output = name; SaveVoice(); });
+            _shownOutput = settings.Output;
+        }
+        _inputs = inputs;
+        _outputs = outputs;
         _voiceAuto.IsChecked = settings.AutoStart;
-        ShowRunning();
+        if (_badgeShown != Hub.Voice.Running) ShowRunning();
         if (!Hub.Voice.Running && Hub.Voice.Error is { } error) _voiceNote.Text = error;
         else if (!Hub.Voice.Running)
         {
@@ -377,7 +416,11 @@ public sealed class MicrophonePage : PageBase
             {
                 _gathering = false;
                 ApplyRefresh(name, state, toolList, allowed, list);
-                if (_gatherAgain) { _gatherAgain = false; Refresh(); }
+                if (_gatherAgain)
+                {
+                    _gatherAgain = false;
+                    if (IsLoaded && IsVisible && Hub.WindowShown) Refresh();
+                }
             });
         });
     }

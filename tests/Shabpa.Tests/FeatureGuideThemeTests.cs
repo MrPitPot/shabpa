@@ -28,7 +28,7 @@ public class FeatureGuideThemeTests
         Assert.Contains("Ui.Chrome(this)",guide);
         foreach(var key in new[]{"Ui","H1","H2","Body","Label","Btn","ToggleBase","Switch","Card"})
             Assert.Contains($"x:Key=\"{key}\"",theme);
-        foreach(var key in new[]{"Bg","Text","Wallpaper","FlyoutFill"})
+        foreach(var key in new[]{"Bg","Text","FlyoutFill"})
             Assert.Contains($"\"{key}\"",guide);
         Assert.Contains("new Switch",guide);
         Assert.Contains("ConfirmWindow.AskOwned(this",guide);
@@ -36,6 +36,24 @@ public class FeatureGuideThemeTests
         Assert.DoesNotContain("new Expander",guide);
         Assert.DoesNotContain("new SolidColorBrush",guide);
         Assert.DoesNotContain("new FontFamily",guide);
+    }
+
+    [Fact]
+    public void GuideIsOneEdgeToEdgeSurfaceAndKeepsDistinctStartPath()
+    {
+        var guide=Src("FeatureGuideWindow.cs");
+        var home=Src("Pages/HomePage.cs");
+        var tour=Src("Tour/TourSteps.cs");
+        Assert.Contains("BorderThickness=new Thickness(0)",guide);
+        Assert.Contains("Content=sheet",guide);
+        Assert.DoesNotContain("\"Wallpaper\"",guide);
+        Assert.Contains("window is MainWindow or FeatureGuideWindow",Src("Ui.cs"));
+        Assert.Contains("راهنمای شروع",home);
+        Assert.Contains("راهنمای شروع",tour);
+        Assert.Contains("Each category stays open until you close it.",tour);
+        Assert.Contains("_main.StartTour()",guide);
+        Assert.Contains("feature.Shortcuts",guide);
+        Assert.DoesNotContain("Choose and manage features",guide);
     }
 
     [Fact]

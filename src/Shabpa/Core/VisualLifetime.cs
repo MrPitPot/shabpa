@@ -5,6 +5,9 @@ internal static class VisualLifetime
 {
     internal const long TabIdleMs = 30_000;
     internal const long HiddenIdleMs = 150_000;
+    // Only UI-specific work uses this gate; app services must keep their own lifetimes.
+    internal static bool CanRunPageVisualWork(bool loaded, bool visible, bool windowShown, bool windowActive, bool foregroundOnly) =>
+        loaded && visible && windowShown && (!foregroundOnly || windowActive);
     // Only audited, stateless main-page galleries may be evicted by background memory trimming.
     internal static bool CanDiscardMainPage(string key) => key is "donate" or "kit";
     // Whole stateful roots require an explicit snapshot and can only sleep in a genuinely hidden window.

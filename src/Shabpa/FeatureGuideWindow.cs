@@ -22,7 +22,7 @@ internal sealed class FeatureGuideWindow : Window
     {
         _main=main;_hub=hub;_modules=modules;
         Owner=main;WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        Title=modules?L.T("امکانات بیشتر","More features"):L.T("از کجا شروع کنم؟","Getting started");
+        Title=modules?L.T("امکانات بیشتر","More features"):L.T("راهنمای شروع","Getting started guide");
         Width=Math.Min(750,SystemParameters.WorkArea.Width-32);
         Height=Math.Min(740,SystemParameters.WorkArea.Height-48);
         MinWidth=340;MinHeight=340;
@@ -41,14 +41,10 @@ internal sealed class FeatureGuideWindow : Window
             GlassFrameThickness=new Thickness(0),UseAeroCaptionButtons=false,CornerRadius=new CornerRadius(0)});
         SourceInitialized+=(_,_)=>Ui.Chrome(this);
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Close();}};
-        var root=new Grid();
-        var wallpaper=new Border {IsHitTestVisible=false};
-        wallpaper.SetResourceReference(Border.BackgroundProperty,"Wallpaper");
-        root.Children.Add(wallpaper); // shared palette brush, never a second animated theme/decoder
-        var sheet=new GlassCard{CornerRadius=new CornerRadius(22),Margin=new Thickness(10),
-            Padding=new Thickness(12),Elevated=false};
+        // A single edge-to-edge themed surface; no coloured wallpaper rim, nested outer card or second theme layer.
+        var sheet=new Border{Padding=new Thickness(16,12,16,12),
+            BorderThickness=new Thickness(0)};
         sheet.SetResourceReference(Border.BackgroundProperty,"FlyoutFill");
-        root.Children.Add(sheet);
         var layout=new DockPanel();
         var caption=new DockPanel{Height=36,Margin=new Thickness(4,0,4,8),LastChildFill=true};
         var close=new Button{Content=null,Tag="x",Style=(Style)main.FindResource("WinClose"),ToolTip=L.T("بستن","Close")};
@@ -62,7 +58,7 @@ internal sealed class FeatureGuideWindow : Window
         caption.Children.Add(captionText);
         DockPanel.SetDock(caption,Dock.Top);layout.Children.Add(caption);
         layout.Children.Add(new ScrollViewer{Content=_body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled});
-        sheet.Child=layout;Content=root;
+        sheet.Child=layout;Content=sheet;
         _body.Children.Add(Text(Title,"H1"));
         _body.Children.Add(Text(modules?L.T("همهٔ این امکانات همراه برنامه نصب شده‌اند. انتخاب کن کدام بخش‌ها نمایش داده شوند؛ داده‌ها پاک نمی‌شوند. بعضی کارهای پس‌زمینه متوقف یا موقتاً متوقف می‌شوند، اما پایش مشترک و کارهای در حال اجرا ممکن است ادامه پیدا کنند. با فعال‌کردن دوباره، زمان‌بندی‌ها یا محدودیت‌های ذخیره‌شده ممکن است دوباره اجرا شوند.",
             "All modules below are bundled. Choose which ones appear; no data is deleted. Some background actions stop or pause, but shared monitoring and work already running may continue. Re-enabling may resume saved schedules or limits."):
@@ -70,11 +66,6 @@ internal sealed class FeatureGuideWindow : Window
             "What do you want to do? Open a goal and jump straight to its tools. You do not need every feature."),"Body"));
         if(_hub.Store.FreshInstall)
             _body.Children.Add(Button(L.T("شروع ساده؛ فقط امکانات ضروری","Simple start: essentials only"),ChooseEssentials));
-        if(!modules)
-        {
-            var manage=Button(L.T("انتخاب و مدیریت امکانات","Choose and manage features"),()=>{Close();_main.OpenFeatureGuide(true);});
-            _body.Children.Add(manage);
-        }
         foreach(var context in FeatureCatalog.All.Where(c=>c.Key!="start"&&(!modules||c.Modules.Any(m=>m.Optional))))
             AddContext(context);
         if(!modules)

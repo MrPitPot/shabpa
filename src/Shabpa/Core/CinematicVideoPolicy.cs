@@ -18,6 +18,30 @@ internal static class CinematicVideoPolicy
         Key(scene) is not null && playbackSurface && visibleActive && motion && !software && !lowMemory && !game;
 }
 
+/// <summary>Only one local integrity check may be in flight per scene. A completion is
+/// useful only when the same surface and profile are still eligible on the UI thread.</summary>
+internal sealed class CinematicOpenGate
+{
+    private long _generation;
+    private bool _pending;
+
+    internal bool TryBegin(out long generation)
+    {
+        generation = 0;
+        if (_pending) return false;
+        _pending = true;
+        generation = ++_generation;
+        return true;
+    }
+
+    internal bool Complete(long generation, bool eligible)
+    {
+        if (!_pending || generation != _generation) return false;
+        _pending = false;
+        return eligible;
+    }
+}
+
 /// <summary>Tracks media-clock progress without a per-frame handler. Progress is not proof of pixel presentation.
 /// A seek at MediaEnded resets the timeout but deliberately keeps the last presented layer in place.</summary>
 internal sealed class CinematicVideoWatch

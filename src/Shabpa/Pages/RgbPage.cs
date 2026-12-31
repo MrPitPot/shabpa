@@ -37,7 +37,9 @@ public sealed class RgbPage : PageBase
     private readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private string _tab = "all";
     private string _group = RgbEffects.GroupCalm;
-    private bool _loading, _previewing, _frameQueued, _scanning;
+    private bool _loading, _scanning;
+    private volatile bool _previewing;
+    private int _frameQueued;
     private long _lastScan;
     private List<(RgbRival rival, List<string> processes, List<string> services)> _rivals = [];
 
@@ -173,25 +175,55 @@ public sealed class RgbPage : PageBase
 
         _preview.Show(zone => Hub.Rgb.FrameOf(zone));
         _preview.ZonePicked += PickZone;
-        Loaded += (_, _) => { if (_previewing) return; _previewing = true; Hub.Rgb.PreviewStart(); Hub.Rgb.FrameReady += OnFrame; Hub.Rgb.LinkChanged += OnLinkChanged; };
-        Unloaded += (_, _) => { if (!_previewing) return; _previewing = false; Hub.Rgb.FrameReady -= OnFrame; Hub.Rgb.LinkChanged -= OnLinkChanged; Hub.Rgb.PreviewStop(); };
+        // Hardware lighting and the devices window have independent service demand.
+        // This page requests only the schematic preview, for exactly as long as it is
+        // visible in the foreground (the previous drawing policy already required that).
+        WhileDisplayed(visible =>
+        {
+            if (_previewing == visible) return;
+            _previewing = visible;
+            if (visible)
+            {
+                Interlocked.Exchange(ref _lastDraw, 0);
+                Hub.Rgb.FrameReady += OnFrame;
+                Hub.Rgb.LinkChanged += OnLinkChanged;
+                Hub.Rgb.PreviewStart();
+                DrawAlerts();
+            }
+            else
+            {
+                Hub.Rgb.FrameReady -= OnFrame;
+                Hub.Rgb.LinkChanged -= OnLinkChanged;
+                Hub.Rgb.PreviewStop();
+            }
+        }, foregroundOnly: true);
     }
+
+    internal override int DerivedVisualSets => _preview.HasCachedResources ? 1 : 0;
+    internal override bool ReleaseDetachedVisuals() =>
+        !IsLoaded && !IsVisible && !_previewing && _preview.ReleaseVisualCache();
+    internal override bool ReleaseHiddenVisuals() => !_previewing && _preview.ReleaseVisualCache();
 
     private void OnFrame()
     {
-        if (_frameQueued) return;
-        _frameQueued = true;
+        // Filter on the producing thread, not after waking the dispatcher. At most one
+        // queued paint and 20 pictures/s, as before; the hardware frame rate is unchanged.
+        if (!_previewing || Environment.TickCount64 - Interlocked.Read(ref _lastDraw) < 50 ||
+            Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
         Dispatcher.BeginInvoke(() =>
         {
-            _frameQueued = false;
-            if (!_previewing || !IsVisible || Window.GetWindow(this) is { IsActive: false }) return;     // nobody looks at it: no drawing
-            if (Environment.TickCount64 - _lastDraw < 50) return;                                       // 20 pictures a second are plenty
-            _lastDraw = Environment.TickCount64;
+            Interlocked.Exchange(ref _frameQueued, 0);
+            if (!_previewing || !IsVisible || Window.GetWindow(this) is { IsActive: false }) return;
+            if (Environment.TickCount64 - Interlocked.Read(ref _lastDraw) < 50) return;
+            Interlocked.Exchange(ref _lastDraw, Environment.TickCount64);
             _preview.Show(zone => Hub.Rgb.FrameOf(zone));
         }, DispatcherPriority.Background);
     }
 
-    private void OnLinkChanged() => Dispatcher.BeginInvoke(DrawAlerts);
+    private void OnLinkChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_previewing && IsLoaded && IsVisible) DrawAlerts();
+    });
 
     // ---- state -> controls ---------------------------------------------------------------------------------------
 

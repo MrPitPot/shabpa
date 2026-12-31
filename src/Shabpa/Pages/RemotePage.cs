@@ -15,8 +15,6 @@ public sealed class RemotePage : PageBase
     public override string PageTitle => L.T("کنترل از راه دور", "Remote control");
     public override string PageSubtitle => L.T("با ربات شب‌پا توی تلگرام، از هر جا سیستم رو بخوابون، خاموش کن یا وضعیتش رو ببین.", "With the Shabpa bot in Telegram, sleep, shut down or check on the PC from anywhere.");
 
-    private readonly System.Windows.Threading.DispatcherTimer _ticker = new() { Interval = TimeSpan.FromSeconds(1) };
-
     private readonly StackPanel _statusPanel = new();
     private readonly GlassCard _setupCard = new();
     private readonly TextBlock _codeText = new() { FontSize = 28, FontWeight = FontWeights.Bold, Foreground = Res("Gold"), FontFamily = new FontFamily("Consolas"), FlowDirection = FlowDirection.LeftToRight };
@@ -55,10 +53,12 @@ public sealed class RemotePage : PageBase
 
         // hooked only while in the tree: a released page must not stay subscribed to the long-lived link
         Loaded += (_, _) => { Hub.Bot.Changed -= OnBotChanged; Hub.Bot.Changed += OnBotChanged; Refresh(); };
-        Unloaded += (_, _) => Hub.Bot.Changed -= OnBotChanged;
-        // keeps the "code is valid for m:ss" line current
-        _ticker.Tick += (_, _) => { if (IsVisible) UpdateCodeHint(); };
-        _ticker.Start();
+        Unloaded += (_, _) =>
+        {
+            Hub.Bot.Changed -= OnBotChanged;
+            _copied.Stop();
+            _copyLabel.Text = L.T("کپی", "Copy");
+        };
     }
 
     // ---- layout ----------------------------------------------------------------------------------
@@ -230,7 +230,18 @@ public sealed class RemotePage : PageBase
             $"The code works once, for the next {time}. Whoever has it can control this PC, so send it yourself only.");
     }
 
-    private void OnBotChanged() => Dispatcher.BeginInvoke(Refresh);
+    // The existing Hub heartbeat reaches only the displayed root/subtab. Never keep
+    // a permanent dispatcher timer alive for a detached Telegram page.
+    public override void OnSecond()
+    {
+        if (IsLoaded && IsVisible && Hub.WindowShown && _setupCard.Visibility == Visibility.Visible)
+            UpdateCodeHint();
+    }
+
+    private void OnBotChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (IsLoaded && IsVisible && Hub.WindowShown) Refresh();
+    });
 
     public override void Refresh()
     {
@@ -245,58 +256,61 @@ public sealed class RemotePage : PageBase
         _newCodeButton.IsEnabled = bot.State is BotState.WaitingForPair or BotState.Connected;
         UpdateCodeHint();
 
-        var stateSig = bot.State + "|" + bot.Chats;
+        var stateSig = bot.State + "|" + bot.Chats + "|" + (bot.State == BotState.Error ? bot.Detail : "");
         var stateChanged = _stateSig.Length > 0 && stateSig != _stateSig;
-        _stateSig = stateSig;
-        _statusPanel.Children.Clear();
-        var remove = new Button { Style = St("BtnDanger"), Content = L.T("قطع اتصال", "Disconnect"), Padding = new Thickness(18, 9, 18, 9) };
-        remove.Click += async (_, _) =>
+        if (_stateSig != stateSig)
         {
-            remove.IsEnabled = false;
-            await Hub.Bot.RemoveAsync();
-        };
-
-        switch (bot.State)
-        {
-            case BotState.Connected:
+            _stateSig = stateSig;
+            _statusPanel.Children.Clear();
+            var remove = new Button { Style = St("BtnDanger"), Content = L.T("قطع اتصال", "Disconnect"), Padding = new Thickness(18, 9, 18, 9) };
+            remove.Click += async (_, _) =>
             {
-                var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                var another = new Button { Style = St("Btn"), Content = L.T("وصل کردن یه حساب دیگه", "Link another account"), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(0, 0, 8, 0) };
-                another.Click += (_, _) =>
+                remove.IsEnabled = false;
+                await Hub.Bot.RemoveAsync();
+            };
+
+            switch (bot.State)
+            {
+                case BotState.Connected:
                 {
-                    Hub.Bot.NewCode();
-                    var hidden = _setupCard.Visibility != Visibility.Visible;
-                    _setupCard.Visibility = Visibility.Visible;
-                    if (hidden) Motion.Rise(_setupCard, 0, 16, 0.6);
-                };
-                actions.Children.Add(another);
-                actions.Children.Add(remove);
-                _statusPanel.Children.Add(Row("chk", "Green", L.T("به ربات وصله", "Linked to the bot"),
-                    bot.Chats == 1
-                        ? L.T("یه حساب تلگرام این سیستم رو کنترل می‌کنه.", "One Telegram account controls this PC.")
-                        : L.T($"{Fa.Digits(bot.Chats.ToString())} حساب تلگرام این سیستم رو کنترل می‌کنن.", $"{bot.Chats} Telegram accounts control this PC."), actions));
-                break;
+                    var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    var another = new Button { Style = St("Btn"), Content = L.T("وصل کردن یه حساب دیگه", "Link another account"), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(0, 0, 8, 0) };
+                    another.Click += (_, _) =>
+                    {
+                        Hub.Bot.NewCode();
+                        var hidden = _setupCard.Visibility != Visibility.Visible;
+                        _setupCard.Visibility = Visibility.Visible;
+                        if (hidden) Motion.Rise(_setupCard, 0, 16, 0.6);
+                    };
+                    actions.Children.Add(another);
+                    actions.Children.Add(remove);
+                    _statusPanel.Children.Add(Row("chk", "Green", L.T("به ربات وصله", "Linked to the bot"),
+                        bot.Chats == 1
+                            ? L.T("یه حساب تلگرام این سیستم رو کنترل می‌کنه.", "One Telegram account controls this PC.")
+                            : L.T($"{Fa.Digits(bot.Chats.ToString())} حساب تلگرام این سیستم رو کنترل می‌کنن.", $"{bot.Chats} Telegram accounts control this PC."), actions));
+                    break;
+                }
+                case BotState.WaitingForPair:
+                    _statusPanel.Children.Add(Row("clk", "Gold", L.T("فقط کد رو برای ربات بفرست", "Just send the code to the bot"),
+                        L.T("‎@ShabPa_Bot رو باز کن و کد پایین رو براش بفرست. همین.", "Open @ShabPa_Bot and send it the code below. That is all."), remove));
+                    break;
+                case BotState.Connecting:
+                    _statusPanel.Children.Add(Row("refresh", "Accent", L.T("در حال اتصال…", "Connecting…"), L.T("چند لحظه صبر کن.", "One moment."), remove));
+                    break;
+                case BotState.Error:
+                    _statusPanel.Children.Add(Row("x", "Red", L.T("اتصال برقرار نشد", "Could not connect"), bot.Detail, remove));
+                    break;
+                default:
+                {
+                    var connect = new Button { Style = St("BtnPrimary"), Content = L.T("وصل شدن به ربات", "Connect to the bot"), Padding = new Thickness(20, 9, 20, 9) };
+                    connect.Click += (_, _) => Hub.Bot.Enable();
+                    _statusPanel.Children.Add(Row("globe", "Accent", L.T("هنوز به ربات وصل نیست", "Not linked to the bot yet"),
+                        L.T("یه کد می‌گیری و برای ‎@ShabPa_Bot می‌فرستی. ربات ساختن و توکن لازم نیست.", "You get a code and send it to @ShabPa_Bot. No bot to create, no token."), connect));
+                    break;
+                }
             }
-            case BotState.WaitingForPair:
-                _statusPanel.Children.Add(Row("clk", "Gold", L.T("فقط کد رو برای ربات بفرست", "Just send the code to the bot"),
-                    L.T("‎@ShabPa_Bot رو باز کن و کد پایین رو براش بفرست. همین.", "Open @ShabPa_Bot and send it the code below. That is all."), remove));
-                break;
-            case BotState.Connecting:
-                _statusPanel.Children.Add(Row("refresh", "Accent", L.T("در حال اتصال…", "Connecting…"), L.T("چند لحظه صبر کن.", "One moment."), remove));
-                break;
-            case BotState.Error:
-                _statusPanel.Children.Add(Row("x", "Red", L.T("اتصال برقرار نشد", "Could not connect"), bot.Detail, remove));
-                break;
-            default:
-            {
-                var connect = new Button { Style = St("BtnPrimary"), Content = L.T("وصل شدن به ربات", "Connect to the bot"), Padding = new Thickness(20, 9, 20, 9) };
-                connect.Click += (_, _) => Hub.Bot.Enable();
-                _statusPanel.Children.Add(Row("globe", "Accent", L.T("هنوز به ربات وصل نیست", "Not linked to the bot yet"),
-                    L.T("یه کد می‌گیری و برای ‎@ShabPa_Bot می‌فرستی. ربات ساختن و توکن لازم نیست.", "You get a code and send it to @ShabPa_Bot. No bot to create, no token."), connect));
-                break;
-            }
-        }
 
+        }
         // Before linking there is nothing to show yet; once linked, the code card only comes back for another account.
         var setupWasHidden = _setupCard.Visibility != Visibility.Visible;
         _setupCard.Visibility = bot.State == BotState.WaitingForPair || (bot.State == BotState.Connected && bot.Code.Length > 0)

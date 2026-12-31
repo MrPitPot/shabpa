@@ -7,8 +7,8 @@ using Shabpa.Kit;
 
 namespace Shabpa;
 
-/// <summary>The motion of the app ("Glass Depth"): one page entrance for every tab (each top-level block rises 22 px and
-/// scales .97 to 1 over 800 ms with an ease-out, 55 ms apart), a 170 ms exit, and small touches. Springy hover/press lives in
+/// <summary>The motion of the app ("Glass Depth"): one page entrance for every tab (each top-level block rises 12 px and
+/// scales .99 to 1 over 320 ms with a damped ease, 18 ms apart), a 170 ms exit, and small touches. Springy hover/press lives in
 /// <see cref="Fx"/>. Nothing stays attached afterwards: when an animation ends the clock and the transform are removed, so a
 /// settled page costs nothing. Everything honours <see cref="Enabled"/>.</summary>
 public static class Motion
@@ -42,10 +42,10 @@ public static class Motion
     public static void Switch(FrameworkElement content)
     {
         if (!Enabled || content is null) return;
-        Rise(content, 0, 12, 0.34);
+        Rise(content, 0, 9, .28);
     }
 
-    /// <summary>The design's "rise": opacity 0 to 1, translateY 22 to 0, scale .97 to 1; index * 55 ms stagger.</summary>
+    /// <summary>A subtle entrance with short, bounded stagger and a shared damped ease.</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Transform, object> RiseGroups = new();
     private sealed record RiseLease(Action Finish);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RiseLease> RiseLeases = new();
@@ -60,7 +60,12 @@ public static class Motion
             pair.Value.Finish();
     }
 
-    public static void Rise(FrameworkElement element, int index, double dy = 22, double seconds = 0.8)
+    internal static void FinishRise(FrameworkElement element)
+    {
+        if (RiseLeases.TryGetValue(element, out var current)) current.Finish();
+    }
+
+    public static void Rise(FrameworkElement element, int index, double dy = MotionProfile.PageLift, double seconds = MotionProfile.PageMs / 1000.0)
     {
         if (!RichEnabled) return;
         // Finish an interrupted entrance before installing a new one. Its old clock may
@@ -69,7 +74,7 @@ public static class Motion
         // A transform left behind by an earlier (interrupted or repeated) Rise is ours: never nest it, or its half-way values stick.
         var original = element.RenderTransform;
         if (original is { } prev && RiseGroups.TryGetValue(prev, out _)) original = Transform.Identity;
-        var scale = new ScaleTransform(0.97, 0.97);
+        var scale = new ScaleTransform(MotionProfile.PageScale, MotionProfile.PageScale);
         var move = new TranslateTransform(0, dy);
         var group = new TransformGroup();
         RiseGroups.Add(group, new object());
@@ -79,19 +84,19 @@ public static class Motion
         var savedOrigin = element.RenderTransformOrigin;
         element.RenderTransformOrigin = new Point(0.5, 0.5);
         element.RenderTransform = group;
-        element.Opacity = 0;
+        element.Opacity = .82;
         // While it moves and fades the block is drawn from one cached bitmap: the graphics card then only moves a picture instead of
         // re-tessellating every rounded shape of the block on every frame (that is what made a page's entrance cost ~20 MB of RAM).
         var cached = CacheWhileMoving(element) ? element.CacheMode : null;
 
-        var delay = TimeSpan.FromMilliseconds(Math.Min(index, 12) * 55);
+        var delay = TimeSpan.FromMilliseconds(MotionProfile.StaggerDelay(index));
         var duration = TimeSpan.FromSeconds(seconds);
         DoubleAnimation Make(double from, double to) =>
             new(from, to, duration) { BeginTime = delay, EasingFunction = Fx.Out, FillBehavior = FillBehavior.HoldEnd };
 
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromSeconds(Math.Min(0.5, seconds))) { BeginTime = delay, FillBehavior = FillBehavior.HoldEnd };
+        var fade = new DoubleAnimation(.82, 1, TimeSpan.FromSeconds(Math.Min(.24, seconds))) { BeginTime = delay, EasingFunction = MotionEase.I, FillBehavior = FillBehavior.HoldEnd };
         element.BeginAnimation(UIElement.OpacityProperty, fade);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Make(0.97, 1));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Make(MotionProfile.PageScale, 1));
         var lift = Make(dy, 0);
         bool settled = false;
         RiseLease? lease = null;
@@ -131,7 +136,7 @@ public static class Motion
         element.Unloaded += OnUnloaded;
         element.IsVisibleChanged += OnVisibilityChanged;
         lift.Completed += (_, _) => Finish();
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Make(0.97, 1));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Make(MotionProfile.PageScale, 1));
         move.BeginAnimation(TranslateTransform.YProperty, lift);
     }
 
@@ -166,17 +171,23 @@ public static class Motion
             }
             done();
         }
+        // Preserve the visible state if a rapid second navigation replaces an exit.
+        var fromOpacity = host.Opacity;
+        var fromY = host.RenderTransform is TransformGroup oldGroup
+            ? oldGroup.Children.OfType<TranslateTransform>().LastOrDefault()?.Y ?? 0 : 0;
+        var fromScale = host.RenderTransform is TransformGroup oldScaleGroup
+            ? oldScaleGroup.Children.OfType<ScaleTransform>().LastOrDefault()?.ScaleX ?? 1 : 1;
         var move = new TranslateTransform();
         var scale = new ScaleTransform(1, 1);
         host.RenderTransformOrigin = new Point(0.5, 0.3);
         host.RenderTransform = new TransformGroup { Children = { scale, move } };
         var d = TimeSpan.FromMilliseconds(170);
-        var fade = new DoubleAnimation(1, 0, d) { FillBehavior = FillBehavior.HoldEnd };
+        var fade = new DoubleAnimation(fromOpacity, 0, d) { EasingFunction = MotionEase.I, FillBehavior = FillBehavior.HoldEnd };
         fade.Completed += (_, _) => Finish();
         host.BeginAnimation(UIElement.OpacityProperty, fade);
-        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -8, d));
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.99, d));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.99, d));
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, -5, d) { EasingFunction = MotionEase.I });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(fromScale, .995, d) { EasingFunction = MotionEase.I });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(fromScale, .995, d) { EasingFunction = MotionEase.I });
         var net = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Normal, host.Dispatcher) { Interval = d + LeaveSafety };
         net.Tick += (_, _) => { net.Stop(); Finish(); };
         net.Start();
@@ -191,7 +202,7 @@ public static class Motion
     public static void Header(params FrameworkElement[] parts)
     {
         if (!Enabled) return;
-        foreach (var part in parts) Rise(part, 0, 14, 0.7);
+        foreach (var part in parts) Rise(part, 0, 8, MotionProfile.HeaderMs / 1000.0);
     }
 
     // ---- small touches ---------------------------------------------------------------------------
@@ -201,17 +212,42 @@ public static class Motion
     public static void Install() { }
 
     /// <summary>A short spring pop for something that was just chosen.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, RiseLease> PopLeases = new();
     public static void Pop(FrameworkElement element)
     {
-        if (!Enabled) return;
-        var scale = new ScaleTransform(0.92, 0.92);
+        if (!RichEnabled) return;
+        if (PopLeases.TryGetValue(element, out var previous)) previous.Finish();
         var saved = element.RenderTransform;
-        element.RenderTransformOrigin = new Point(0.5, 0.5);
-        element.RenderTransform = scale;
-        var grow = new DoubleAnimation(0.92, 1, TimeSpan.FromMilliseconds(500)) { EasingFunction = SpringEase.I };
-        grow.Completed += (_, _) => element.RenderTransform = saved;
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        var origin = element.RenderTransformOrigin;
+        var scale = new ScaleTransform(1, 1);
+        var group = new TransformGroup();
+        if (saved != Transform.Identity) group.Children.Add(saved);
+        group.Children.Add(scale);
+        element.RenderTransformOrigin = new Point(.5, .5);
+        element.RenderTransform = group;
+        RiseLease? lease = null;
+        void Finish()
+        {
+            if (!PopLeases.TryGetValue(element, out var current) || !ReferenceEquals(current, lease)) return;
+            PopLeases.Remove(element);
+            element.IsVisibleChanged -= VisibilityChanged;
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            if (ReferenceEquals(element.RenderTransform, group))
+            {
+                element.RenderTransform = saved;
+                element.RenderTransformOrigin = origin;
+            }
+        }
+        void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs args) { if (args.NewValue is false) Finish(); }
+        lease = new RiseLease(Finish);
+        PopLeases.Add(element, lease);
+        element.IsVisibleChanged += VisibilityChanged;
+        var x = new DoubleAnimation(.96, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = MotionEase.I, FillBehavior = FillBehavior.Stop };
+        var y = new DoubleAnimation(.96, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = MotionEase.I, FillBehavior = FillBehavior.Stop };
+        y.Completed += (_, _) => Finish();
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, x);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, y);
     }
 
     private static readonly IEasingFunction In = Freeze(new CubicEase { EasingMode = EasingMode.EaseIn });
@@ -244,18 +280,10 @@ public static class Motion
     /// <summary>The side menu's entries slide in one after another when the window opens.</summary>
     public static void Stagger(IEnumerable<UIElement> items)
     {
-        if (!Enabled) return;
+        if (!RichEnabled) return;
         var index = 0;
-        foreach (var item in items)
-        {
-            var move = new TranslateTransform(22, 0);
-            item.RenderTransform = move;
-            item.Opacity = 0;
-            var begin = TimeSpan.FromMilliseconds(60 + index++ * 38);
-            var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { BeginTime = begin };
-            fade.Completed += (_, _) => { item.BeginAnimation(UIElement.OpacityProperty, null); item.Opacity = 1; item.RenderTransform = Transform.Identity; };
-            item.BeginAnimation(UIElement.OpacityProperty, fade);
-            move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(22, 0, TimeSpan.FromMilliseconds(420)) { BeginTime = begin, EasingFunction = Fx.Out });
-        }
+        foreach (var item in items.OfType<FrameworkElement>().Where(item => item.Visibility == Visibility.Visible))
+            Rise(item, index++, 7, .26);
     }
+
 }

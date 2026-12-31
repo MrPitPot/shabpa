@@ -2,7 +2,7 @@
 # Builds installer/ShabpaSetup.exe: publishes the app, packs it into one Brotli payload and embeds that in the setup.
 set -e
 cd "$(dirname "$0")"
-VERSION=3.20.43
+VERSION=3.20.49
 APP=obj/installer/app
 # Enable only when every pinned optional movie has been uploaded and verified over public HTTPS.
 themeArgs=()

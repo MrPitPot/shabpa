@@ -106,10 +106,13 @@ internal static class WindowRestoreProbe
             heartbeat.Start();
             start = Stopwatch.GetTimestamp();
             CompositionTarget.Rendering += onFrame;
-            var nav = (Panel)window.FindName("NavPanel");
             var title = (TextBlock)window.FindName("PageTitle");
-            var targets = nav.Children.OfType<RadioButton>().Where(button => button.IsVisible).Take(2).ToArray();
-            if (targets.Length < 2) throw new InvalidOperationException("Navigation controls are missing.");
+            var firstModule = window.ShownKeys().FirstOrDefault(key => key != "home");
+            if (firstModule is null) throw new InvalidOperationException("No enabled navigation module.");
+            window.RevealFeatureNavigation(firstModule);
+            await Task.Delay(150);
+            var targets = new[] { window.NavigationButton("home"), window.NavigationButton(firstModule) };
+            if (targets.Any(button => !button.IsVisible)) throw new InvalidOperationException("Navigation controls are missing.");
             for (var i = 0; i < rounds; i++)
             {
                 var plate = scene is { Children.Count: > 0 } ? scene.Children[0] : null;

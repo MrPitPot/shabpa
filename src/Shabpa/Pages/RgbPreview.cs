@@ -14,7 +14,16 @@ internal sealed class RgbPreview : FrameworkElement
     private const double W = 1000, H = 520;
     private readonly Dictionary<string, Rgb[]> _frames = [];
     private readonly Dictionary<string, Rect> _hits = [];
-    private static readonly Dictionary<uint, SolidColorBrush> Brushes = [];
+    private readonly Dictionary<uint, SolidColorBrush> _brushes = [];
+    private static readonly Rgb[] BlackFrame = [Rgb.Black];
+    private static readonly (double at, double span)[][] KeyRows =
+    [
+        [.. Enumerable.Range(0, 14).Select(k => ((double)k, 1.0))],
+        [(0, 1.5), .. Enumerable.Range(0, 12).Select(k => (1.5 + k, 1.0)), (13.5, 0.5)],
+        [(0, 1.8), .. Enumerable.Range(0, 11).Select(k => (1.8 + k, 1.0)), (12.8, 1.2)],
+        [(0, 2.2), .. Enumerable.Range(0, 10).Select(k => (2.2 + k, 1.0)), (12.2, 1.8)],
+        [(0, 1.4), (1.4, 1.2), (2.6, 6.2), (8.8, 1.2), (10, 1.2), (11.2, 1.2), (12.4, 1.6)],
+    ];
     private string _hover = "";
     private string _selected = "";
 
@@ -47,23 +56,45 @@ internal sealed class RgbPreview : FrameworkElement
 
     public void Show(Func<string, Rgb[]> frameOf)
     {
-        foreach (var z in RgbZones.All) _frames[z.Key] = frameOf(z.Key);
-        InvalidateVisual();
+        var changed = false;
+        foreach (var z in RgbZones.All)
+        {
+            var next = frameOf(z.Key);
+            if (_frames.TryGetValue(z.Key, out var old) && old.AsSpan().SequenceEqual(next)) continue;
+            _frames[z.Key] = next;
+            changed = true;
+        }
+        // A solid/static look yields the same frames repeatedly. Keep the existing
+        // drawing instead of sending hundreds of identical shapes through WPF.
+        if (changed) InvalidateVisual();
+    }
+
+    internal bool HasCachedResources => _frames.Count != 0 || _brushes.Count != 0;
+
+    internal bool ReleaseVisualCache()
+    {
+        if (!HasCachedResources) return false;
+        _frames.Clear();
+        _frames.TrimExcess();
+        _brushes.Clear();
+        _brushes.TrimExcess();
+        // Keep the selection and hit regions; the next live frame repaints the preview.
+        return true;
     }
 
     private string At(Point p) => _hits.Where(h => h.Value.Contains(p)).Select(h => h.Key).FirstOrDefault() ?? "";
 
-    private static SolidColorBrush Brush(Rgb c, double alpha = 1)
+    private SolidColorBrush Brush(Rgb c, double alpha = 1)
     {
         var key = ((uint)(alpha * 255) << 24) | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
-        if (Brushes.TryGetValue(key, out var cached)) return cached;
-        if (Brushes.Count > 3000) Brushes.Clear();
+        if (_brushes.TryGetValue(key, out var cached)) return cached;
+        if (_brushes.Count > 3000) _brushes.Clear();
         var brush = new SolidColorBrush(Color.FromArgb((byte)(alpha * 255), c.R, c.G, c.B));
         brush.Freeze();
-        return Brushes[key] = brush;
+        return _brushes[key] = brush;
     }
 
-    private Rgb[] Frame(string zone) => _frames.TryGetValue(zone, out var f) && f.Length > 0 ? f : new Rgb[RgbZones.Find(zone).Leds];
+    private Rgb[] Frame(string zone) => _frames.TryGetValue(zone, out var f) && f.Length > 0 ? f : BlackFrame;
 
     private static Rgb Mix(IReadOnlyList<Rgb> frame, double t) => frame.Count == 0 ? Rgb.Black : frame[Math.Clamp((int)Math.Round(t * (frame.Count - 1)), 0, frame.Count - 1)];
 
@@ -180,14 +211,7 @@ internal sealed class RgbPreview : FrameworkElement
         dc.DrawRoundedRectangle(Brush(new Rgb(12, 12, 18), 0.92), new Pen(Brush(new Rgb(44, 44, 58)), 1.2), kbBox, 14 * s, 14 * s);
         const double pitch = 296.0 / 14;
         // rows of (start, width) in key units; the last row has the space bar
-        (double at, double span)[][] rows =
-        [
-            [.. Enumerable.Range(0, 14).Select(k => ((double)k, 1.0))],
-            [(0, 1.5), .. Enumerable.Range(0, 12).Select(k => (1.5 + k, 1.0)), (13.5, 0.5)],
-            [(0, 1.8), .. Enumerable.Range(0, 11).Select(k => (1.8 + k, 1.0)), (12.8, 1.2)],
-            [(0, 2.2), .. Enumerable.Range(0, 10).Select(k => (2.2 + k, 1.0)), (12.2, 1.8)],
-            [(0, 1.4), (1.4, 1.2), (2.6, 6.2), (8.8, 1.2), (10, 1.2), (11.2, 1.2), (12.4, 1.6)],
-        ];
+        var rows = KeyRows;
         for (var row = 0; row < rows.Length; row++)
             foreach (var (at, span) in rows[row])
             {

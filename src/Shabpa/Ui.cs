@@ -331,16 +331,16 @@ public static class Ui
         var hwnd = new WindowInteropHelper(window).Handle;
         var dark = Theme.Light ? 0 : 1;
         Native.DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
+        if ((window is MainWindow or FeatureGuideWindow) && RoundedCornersSupported())
+        {
+            // Use the same clean native edges for the main window and feature dialogs on Windows 11.
+            var round = 2; // DWMWCP_ROUND
+            Native.DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+            var noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+            Native.DwmSetWindowAttribute(hwnd, 34, ref noBorder, sizeof(int));
+        }
         if (window is MainWindow)
         {
-            if (RoundedCornersSupported())
-            {
-                // Windows 11 only, always on (no setting): the window gets the system's rounded corners; on Windows 10 the square window stays as it is
-                var round = 2; // DWMWCP_ROUND
-                Native.DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
-                var noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE: no Windows outline around the window, only the app's own look
-                Native.DwmSetWindowAttribute(hwnd, 34, ref noBorder, sizeof(int));
-            }
             if (IsGlass)
             {
                 if (HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } target }) target.BackgroundColor = System.Windows.Media.Colors.Transparent;

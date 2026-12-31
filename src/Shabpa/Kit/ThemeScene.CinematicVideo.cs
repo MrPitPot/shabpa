@@ -16,6 +16,7 @@ public sealed partial class ThemeScene
     private string CinematicKey => CinematicVideoPolicy.Key(_scene)!;
     private DispatcherTimer? _cinematicCheck;
     private readonly CinematicVideoWatch _cinematicWatch = new();
+    private readonly CinematicOpenGate _cinematicOpenGate = new();
     private Grid? _cinematicLayer;
     private Image? _cinematicVideo;
     private MediaPlayer? _cinematicPlayer;
@@ -94,12 +95,26 @@ public sealed partial class ThemeScene
         if (!_cinematicFailed && _cinematicPlayer is null) OpenCinematic();
     }
 
-    private void OpenCinematic()
+    private async void OpenCinematic()
     {
-        if (!CanPlayCinematic || _cinematicLayer is null || _cinematicPlayer is not null || _cinematicFailed) return;
-        // No implicit network activity, no permanent failure on missing optional assets.
-        if (ThemeMediaAssets.Find(CinematicKey) is not { } asset || Hub.I?.Store.Folder is not { } folder) return;
-        var path = ThemeMediaAssets.Local(folder, asset, AppContext.BaseDirectory);
+        if (!CanPlayCinematic || _cinematicLayer is not { } layer || _cinematicPlayer is not null || _cinematicFailed) return;
+        // The local package integrity check reads and SHA256-hashes the entire video. Do not
+        // block the UI thread on it, especially after Alt+Tab or a rapid theme/page change.
+        // The exact existing hash check still runs; this path never downloads or trusts metadata alone.
+        if (ThemeMediaAssets.Find(CinematicKey) is not { } asset || Hub.I?.Store.Folder is not { } folder ||
+            !_cinematicOpenGate.TryBegin(out var generation)) return;
+        string? path = null;
+        try { path = await Task.Run(() => ThemeMediaAssets.Local(folder, asset, AppContext.BaseDirectory)); }
+        catch (Exception) { Log.Diagnostic("cinematic: local verification failed"); }
+        var eligible = CanPlayCinematic && _cinematicLayer is not null && _cinematicPlayer is null && !_cinematicFailed;
+        var sameContext = ReferenceEquals(layer, _cinematicLayer) && string.Equals(folder, Hub.I?.Store.Folder, StringComparison.Ordinal);
+        if (!_cinematicOpenGate.Complete(generation, eligible && sameContext))
+        {
+            // A surface rebuilt during the check needs a fresh verified result. A hidden or
+            // disabled surface must not create a decoder, even when the hash check succeeds.
+            if (eligible && !sameContext) RefreshCinematic();
+            return;
+        }
         if (path is null) return;
         try
         {
@@ -115,7 +130,7 @@ public sealed partial class ThemeScene
             var drawing = new VideoDrawing { Player = player, Rect = new Rect(0, 0, 1280, 640) };
             _cinematicDrawing = drawing;
             _cinematicVideo = new Image { Source = new DrawingImage(drawing), Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
-            _cinematicLayer.Children.Add(_cinematicVideo);
+            layer.Children.Add(_cinematicVideo);
             player.Open(new Uri(path, UriKind.Absolute));
             player.Play();
             _cinematicCheck = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };

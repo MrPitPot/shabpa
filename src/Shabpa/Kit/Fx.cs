@@ -30,6 +30,16 @@ public sealed class SpringEase : EasingFunctionBase
     private static SpringEase Make() { var e = new SpringEase(); e.Freeze(); return e; }
 }
 
+/// <summary>A bounded, critically damped ease for consistent, non-bouncy interface motion.</summary>
+public sealed class MotionEase : EasingFunctionBase
+{
+    public MotionEase() { EasingMode = EasingMode.EaseIn; }
+    protected override double EaseInCore(double t) => Shabpa.Core.MotionProfile.Ease(t);
+    protected override Freezable CreateInstanceCore() => new MotionEase();
+    public static readonly MotionEase I = Make();
+    private static MotionEase Make() { var e = new MotionEase(); e.Freeze(); return e; }
+}
+
 /// <summary>Springy hover / press feedback (transform only) and one-shot animation helpers.
 /// Rule: the real value is always written first and every animation uses FillBehavior.Stop, so once it ends the clock is
 /// gone and an idle control costs nothing. Everything honours <see cref="Motion.Enabled"/> (Settings, low-memory mode,
@@ -121,7 +131,7 @@ public static class Fx
     }
 
     /// <summary>Sets <paramref name="to"/> immediately and plays the spring from the old value (nothing is held afterwards).</summary>
-    public static void Anim(Animatable target, DependencyProperty p, double to, IEasingFunction? ease = null, int ms = 520)
+    public static void Anim(Animatable target, DependencyProperty p, double to, IEasingFunction? ease = null, int ms = Shabpa.Core.MotionProfile.HoverMs)
     {
         var from = (double)target.GetValue(p);
         target.SetValue(p, to);
@@ -130,7 +140,7 @@ public static class Fx
             target.BeginAnimation(p, null); // never leave an older animation running towards a stale target
             return;
         }
-        target.BeginAnimation(p, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease ?? SpringEase.I, FillBehavior = FillBehavior.Stop });
+        target.BeginAnimation(p, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease ?? MotionEase.I, FillBehavior = FillBehavior.Stop });
     }
 
     /// <summary>Where a child sits inside a horizontal StackPanel, from layout sizes alone (left edge, width, height in the panel's left-to-right space).
@@ -158,13 +168,13 @@ public static class Fx
             target.BeginAnimation(p, null);
             return;
         }
-        target.BeginAnimation(p, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        target.BeginAnimation(p, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease ?? MotionEase.I, FillBehavior = FillBehavior.Stop });
     }
 
     /// <summary>For small, repeating live-data touches (a reading lighting up, a meter gliding): 30 frames a second is plenty and halves the work of the render thread.</summary>
     public static T Slow<T>(this T animation) where T : Timeline { Timeline.SetDesiredFrameRate(animation, 30); return animation; }
 
-    public static readonly IEasingFunction Out = Frozen(new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 6 });
+    public static readonly IEasingFunction Out = MotionEase.I;
 
     private static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
 }

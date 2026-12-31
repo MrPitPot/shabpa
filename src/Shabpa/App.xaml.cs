@@ -462,7 +462,7 @@ public partial class App : Application
         Resources.MergedDictionaries.Add(Ui.Resources(startTheme, settings.LowMemory ? "off" : Value(e.Args, "--glass") ?? settings.Glass, settings.GlassLevel));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Shabpa;component/Theme.xaml", UriKind.Relative) });
 
-        if (PrivateQa.Enabled && args.Contains("--resource-route-log")) VisualResourceTrace.Enable(store.Folder);
+        if (PrivateQa.ResourceTraceAllowed && args.Contains("--resource-route-log")) VisualResourceTrace.Enable(store.Folder);
         var hub = new Hub(store, dryRun, demo);
         if (demo) hub.FillDemo();
         if (demo && args.Contains("--empty-games")) hub.GameLog.Seed([]); // test aid: the empty state of the Playtime page

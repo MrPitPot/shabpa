@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         };
         _deepRelease.Tick += (_, _) => ReleaseDeepHiddenVisuals();
         _resourceSample.Tick += (_, _) => { _resourceSample.Stop(); CaptureResourceSample(_samplePhase); };
-        Closed += (_, _) => { _deepRelease.Stop(); _release.Stop(); _resourceSample.Stop(); };
+        Closed += (_, _) => { _deepRelease.Stop(); _release.Stop(); _resourceSample.Stop(); StopDrawingProbes(); };
         QueueHiddenRelease(); // can start hidden in the tray
 
         var version = Updater.Current;
@@ -522,12 +522,19 @@ public partial class MainWindow : Window
     private bool Shown => IsVisible && WindowState != WindowState.Minimized;
     private DateTime? _hiddenAt;
     private TimeSpan? _lastShownAfter;
+    private Action? _stopNavigationDrawingProbe, _stopShowDrawingProbe;
+
+    private void StopDrawingProbes()
+    {
+        var nav = _stopNavigationDrawingProbe; _stopNavigationDrawingProbe = null; nav?.Invoke();
+        var show = _stopShowDrawingProbe; _stopShowDrawingProbe = null; show?.Invoke();
+    }
 
     private void OnShownChanged()
     {
         Hub.I.WindowShown = Shown;
         Hub.I.Telemetry.SetWindowShown(Shown);
-        if (!Shown) Motion.ReleaseHiddenRises(this);
+        if (!Shown) { Motion.ReleaseHiddenRises(this); FinishDrawerTransitions(); SettleDisclosureArrows(); StopDrawingProbes(); }
         if (_current is GameLogPage log) log.WindowVisibilityChanged(Shown);
         if (_current is HomePage home) home.WindowVisibilityChanged(Shown);
         if (!Shown) _hiddenAt ??= DateTime.UtcNow;
@@ -536,16 +543,21 @@ public partial class MainWindow : Window
             _hiddenAt = null;
             _lastShownAfter = DateTime.UtcNow - hiddenAt;
             // a window that comes back after a long time away: what a later "it does not react" report needs to know
-            if (DateTime.UtcNow - hiddenAt > TimeSpan.FromMinutes(5))
+            if (Motion.Enabled && DateTime.UtcNow - hiddenAt > TimeSpan.FromMinutes(5))
             {
+                _stopShowDrawingProbe?.Invoke();
                 var shownFrames = 0;
                 EventHandler countShown = (_, _) => shownFrames++;
                 System.Windows.Media.CompositionTarget.Rendering += countShown;
                 var shownCheck = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                void StopShow() { shownCheck.Stop(); System.Windows.Media.CompositionTarget.Rendering -= countShown; }
+                _stopShowDrawingProbe = StopShow;
                 shownCheck.Tick += (_, _) =>
                 {
-                    shownCheck.Stop();
-                    System.Windows.Media.CompositionTarget.Rendering -= countShown;
+                    StopShow();
+                    if (_stopShowDrawingProbe != StopShow) return;
+                    _stopShowDrawingProbe = null;
+                    if (!Shown) return;
                     Log.Diagnostic($"drawing after {(int)(DateTime.UtcNow - hiddenAt).TotalMinutes} min hidden: {shownFrames} frames in the first 3 s (theme {Hub.I.Settings.Theme})");
                 };
                 shownCheck.Start();
@@ -607,34 +619,10 @@ public partial class MainWindow : Window
         if (trimmed) ScheduleResourceSample("trim-detached");
     }
 
-    private void BuildFeatureNavigation()
-    {
-        // Retain named XAML controls and existing event/automation targets; registry owns ordering/titles.
-        NavPanel.Children.Clear();
-        foreach(var context in FeatureCatalog.All)
-        {
-            if(context.Key!="start")NavPanel.Children.Add(new TextBlock {Text=L.T(context.Fa,context.En),Style=(Style)FindResource("NavGroup"),TextWrapping=TextWrapping.Wrap});
-            foreach(var feature in context.Modules)
-            {
-                var nav=_pages[feature.Key].nav;
-                nav.Content=L.T(feature.Fa,feature.En);
-                NavPanel.Children.Add(nav);
-            }
-        }
-        NavPanel.Children.Add(NavKit);
-        var more=new Button{Style=(Style)FindResource("Btn"),Content=L.T("امکانات بیشتر","More features"),Margin=new Thickness(6,8,6,4),HorizontalContentAlignment=HorizontalAlignment.Center};
-        System.Windows.Automation.AutomationProperties.SetAutomationId(more,"features.more");
-        more.Click+=(_,_)=>OpenFeatureGuide(modules:true);
-        NavPanel.Children.Add(more);
-    }
-
     internal void OpenFeatureGuide(bool modules=false) => new FeatureGuideWindow(this,Hub.I,modules).ShowDialog();
 
     /// <summary>The page keys in the order of the list, without the tabs switched off (Ctrl+1 is the first tab that is there).</summary>
-    internal IEnumerable<string> ShownKeys() => NavPanel.Children.OfType<RadioButton>()
-        .Where(nav => nav.Visibility == Visibility.Visible)
-        .Select(nav => _pages.First(p => ReferenceEquals(p.Value.nav, nav)).Key)
-        .Where(key => !Hub.I.TabOff(key));
+    internal IEnumerable<string> ShownKeys() => FeatureNavigationState.EnabledKeys(Hub.I.TabOff);
 
     /// <summary>The tabs switched off in Settings leave the list (and their pages are let go); a heading with nothing under it goes too. If the open page was switched off, Home opens.</summary>
     private void ApplyTabs()
@@ -644,7 +632,6 @@ public partial class MainWindow : Window
         {
             if (!_pages.TryGetValue(key, out var entry)) continue;
             var off = hub.TabOff(key);
-            entry.nav.Visibility = off ? Visibility.Collapsed : Visibility.Visible;
             if (off && key != _sleepingMainKey) _rootSnapshots.Remove(key);
             if (off && _built.TryGetValue(key, out var built))
             {
@@ -653,16 +640,7 @@ public partial class MainWindow : Window
             }
         }
         RewardsEngine.PageCount = _pages.Keys.Count(k => k != "kit" && !hub.TabOff(k));        // «open N different parts» counts the parts that are there
-        // a group heading shows only while one of the tabs under it does
-        TextBlock? heading = null;
-        var any = false;
-        void Settle() { if (heading is not null) heading.Visibility = any ? Visibility.Visible : Visibility.Collapsed; }
-        foreach (var child in NavPanel.Children)
-        {
-            if (child is TextBlock t) { Settle(); heading = t; any = false; }
-            else if (child is RadioButton r && r.Visibility == Visibility.Visible) any = true;
-        }
-        Settle();
+        RefreshFeatureNavigation();
         if (_current is not null && _built.FirstOrDefault(kv => ReferenceEquals(kv.Value, _current)).Key is { } openKey && hub.TabOff(openKey))
         {
             Navigate("home");
@@ -724,6 +702,7 @@ public partial class MainWindow : Window
         if (!_pages.TryGetValue(parts[0], out var entry)) return;
         if (Hub.I.TabOff(parts[0])) return;                    // switched off in Settings
         if (_startupVisuals.QueueIfPending(key)) return; // preserve the full route until the first Show
+        RevealFeatureNavigation(parts[0]);
         var page = Page(parts[0]);
         _routeNavigationDepth++;
         try
@@ -755,6 +734,10 @@ public partial class MainWindow : Window
 
     private void Show(string key, PageBase page)
     {
+        // Only the latest navigation may own a render probe. In a series of rapid
+        // clicks older 2-second Rendering subscriptions would keep drawing redundantly.
+        _stopNavigationDrawingProbe?.Invoke();
+        _stopNavigationDrawingProbe = null;
         _sleepingMainKey = null;
         _sleepingMainRoute = null;
         if (Host.Content is PageBase displayed && !ReferenceEquals(displayed, page)) RememberRouteScroll();
@@ -762,6 +745,7 @@ public partial class MainWindow : Window
         _current = page;
         if (previous is not null && !ReferenceEquals(previous, page) && _built.FirstOrDefault(kv => ReferenceEquals(kv.Value, previous)).Key is { } leftKey) _leftAt[leftKey] = DateTime.UtcNow;
         _leftAt.Remove(key);
+        RefreshFeatureNavigation();
         Hub.I.Rewards.Visit(key);
         RunMarker.Note($"page {key}");
         _tour?.PageOpened(key);
@@ -774,19 +758,24 @@ public partial class MainWindow : Window
             // layout, rendering and the enter animation happen after the swap returns: the time until the window thread is idle again is what a person feels as "the tab is slow"
             Dispatcher.BeginInvoke(() => PageTiming.Record("settle:" + page.GetType().Name, System.Diagnostics.Stopwatch.GetElapsedTime(swapStart).TotalMilliseconds), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             // a tab click that should have shown the page: if two seconds later it is not what the window shows, that is written down (the window answered, the page did not appear)
+            if (!Shown) return;
             var check = _navTicket;
             var frames = 0;
+            var measureMotion = Motion.Enabled;
             EventHandler count = (_, _) => frames++;
-            System.Windows.Media.CompositionTarget.Rendering += count;
+            if (measureMotion) System.Windows.Media.CompositionTarget.Rendering += count;
             var checker = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            void StopNav() { checker.Stop(); if (measureMotion) System.Windows.Media.CompositionTarget.Rendering -= count; }
+            _stopNavigationDrawingProbe = StopNav;
             checker.Tick += (_, _) =>
             {
-                checker.Stop();
-                System.Windows.Media.CompositionTarget.Rendering -= count;
+                StopNav();
+                if (_stopNavigationDrawingProbe != StopNav) return;
+                _stopNavigationDrawingProbe = null;
                 if (check != _navTicket || !Shown || !ReferenceEquals(_current, page)) return;
-                if (Motion.Enabled && frames < 40)
+                if (measureMotion && Motion.Enabled && frames < 40)
                     Log.Diagnostic($"slow drawing after a page change: {frames} frames in 2 s (page {page.GetType().Name}, theme {Hub.I.Settings.Theme}, hidden {(_lastShownAfter is { } slow ? (int)slow.TotalMinutes + " min" : "?")} before)");
-                if (frames == 0 && Motion.Enabled)
+                if (measureMotion && frames == 0 && Motion.Enabled)
                     Log.Diagnostic($"no frame was drawn in 2 s after a page change (page={page.GetType().Name}, hidden for {(_lastShownAfter is { } m ? (int)m.TotalMinutes + " min" : "?")} before)");
                 if (!ReferenceEquals(Host.Content, page) || !page.IsVisible || page.ActualHeight <= 0 || PageStack.Opacity < 0.5)
                     Log.Diagnostic($"page change did not settle: page={page.GetType().Name} in-host={ReferenceEquals(Host.Content, page)} visible={page.IsVisible} height={page.ActualHeight:0} stack-opacity={PageStack.Opacity:0.00} enabled={IsEnabled}");
@@ -912,7 +901,20 @@ public partial class MainWindow : Window
             Pill.Opacity = 0;
             return;
         }
-        if (active is null || !active.IsLoaded || active.ActualHeight <= 0) return;
+        if (active is null || !active.IsLoaded || active.Visibility != Visibility.Visible || active.ActualHeight <= 0)
+        {
+            Pill.Opacity = 0;
+            return;
+        }
+        // Each drawer child paints its own selected row above the recessed glass surface.
+        // The separate original sliding pill remains for Home only.
+        if (!ReferenceEquals(active, NavHome))
+        {
+            Pill.Opacity = 0;
+            if (active.IsVisible && !_drawerApplyingMotion && _drawerMotionReleases.Count == 0) active.BringIntoView();
+            return;
+        }
+        Pill.Margin = new Thickness(0, 1, 0, 0);
         var y = active.TransformToAncestor(NavHost).Transform(new Point(0, 0)).Y - active.Margin.Top;
         Pill.Opacity = 1;
         if (animate) Fx.Anim(PillMove, System.Windows.Media.TranslateTransform.YProperty, y, null, 600);

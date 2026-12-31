@@ -251,7 +251,7 @@ public sealed partial class HomePage : PageBase
         change.Click += (_, _) => (Application.Current.MainWindow as MainWindow)?.Navigate("system");
         buttons.Children.Add(confirm);
         buttons.Children.Add(change);
-        var guide=new Button {Style=St("Btn"),Content=L.T("از کجا شروع کنم؟","Getting started"),Padding=new Thickness(16,0,16,0),Height=42,Margin=new Thickness(7,0,7,8)};
+        var guide=new Button {Style=St("Btn"),Content=L.T("راهنمای شروع","Getting started guide"),Padding=new Thickness(16,0,16,0),Height=42,Margin=new Thickness(7,0,7,8)};
         System.Windows.Automation.AutomationProperties.SetAutomationId(guide,"features.start");
         guide.Click+=(_,_) => (Window.GetWindow(this) as MainWindow)?.OpenFeatureGuide();
         buttons.Children.Add(guide);

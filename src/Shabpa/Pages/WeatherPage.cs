@@ -18,14 +18,21 @@ public sealed class WeatherPage : PageBase
     /// <summary>Percent sign: the Arabic one in Persian, the plain one in English.</summary>
     private static string Pct => L.En ? "%" : "٪";
 
-    private bool _disabled;
+    private bool _disabled, _searchDisplayed, _searchPending, _forecastDirty;
     internal void DisableModule()
     {
         _disabled = true;
+        _searchPending = false;
         _debounce.Stop();
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
+        CancelSearch();
+    }
+
+    private void CancelSearch()
+    {
+        var old = _searchCts;
         _searchCts = null;
+        old?.Cancel();
+        old?.Dispose();
     }
     private readonly TextBox _search = new() { Style = St("Input"), Padding = new Thickness(12, 6, 12, 6), FontSize = 14, MinHeight = 38 };
     private readonly StackPanel _suggestions = new();
@@ -139,7 +146,8 @@ public sealed class WeatherPage : PageBase
         _search.TextChanged += (_, _) =>
         {
             _debounce.Stop();
-            _searchCts?.Cancel();
+            CancelSearch();
+            _searchPending = !_disabled && _search.Text.Trim().Length >= 2;
             watermark.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             _suggestions.Children.Clear();
             if (_search.Text.Trim().Length < 2)
@@ -147,8 +155,24 @@ public sealed class WeatherPage : PageBase
                 Hint = Selected is null ? L.T("برای دیدن پیش‌بینی، یک شهر اضافه کن.", "Add a city to see its forecast.") : "";
                 return;
             }
-            if (!_disabled) _debounce.Start();
+            if (_searchPending && _searchDisplayed) _debounce.Start();
         };
+        WhileDisplayed(visible =>
+        {
+            _searchDisplayed = visible;
+            if (visible)
+            {
+                if (_forecastDirty) Refresh();
+                if (_searchPending && !_disabled) _debounce.Start();
+            }
+            else
+            {
+                // Suggestions are transient UI work, not a background forecast. Preserve
+                // the typed query and restart a pending search if the user comes back.
+                _debounce.Stop();
+                CancelSearch();
+            }
+        });
     }
 
     private static Grid Header(string glyph, string tint, string title)
@@ -215,15 +239,32 @@ public sealed class WeatherPage : PageBase
         && (!_failed.TryGetValue(key, out var failed) || DateTime.Now - failed > RetryAfter);
 
     internal override object? ProjectionStateKey => SelectedKey;
-    internal override int DerivedVisualSets => _scene.HasVisuals ? 1 : 0;
-    internal override bool ReleaseHiddenVisuals() => _scene.ReleaseHiddenVisuals();
+    internal override int DerivedVisualSets => (_scene.HasVisuals ? 1 : 0) +
+        (_heroText.Children.Count + _details.Children.Count + _hours.Children.Count + _days.Children.Count > 0 ? 1 : 0);
+    internal override bool ReleaseHiddenVisuals() => ReleaseForecastProjection(hidden: true);
 
     internal override bool ReleaseDetachedVisuals() =>
-        !IsLoaded && !IsVisible && _scene.ReleaseDetachedVisuals();
+        !IsLoaded && !IsVisible && ReleaseForecastProjection(hidden: false);
+
+    private bool ReleaseForecastProjection(bool hidden)
+    {
+        var released = hidden ? _scene.ReleaseHiddenVisuals() : _scene.ReleaseDetachedVisuals();
+        if (_heroText.Children.Count + _details.Children.Count + _hours.Children.Count + _days.Children.Count == 0) return released;
+        // Keep actual cached reports, chosen city, search query and completed suggestions.
+        // Only discard derived forecast visuals; restoring the page redraws the same data.
+        _heroText.Children.Clear();
+        _details.Children.Clear();
+        _hours.Children.Clear();
+        _days.Children.Clear();
+        _drawSig = "";
+        _forecastDirty = true;
+        return true;
+    }
 
     public override void Refresh()
     {
         if (_disabled || Hub.TabOff("weather")) return;
+        _forecastDirty = false;
         WeatherCities.Sanitize(Cfg);
         ReconcileTiles();
         if (Selected is null)
@@ -292,6 +333,8 @@ public sealed class WeatherPage : PageBase
             _inflight.Remove(key);
         }
         if (_disabled || token.IsCancellationRequested) return;
+        // Keep all forecast results, but never rebuild the detached forecast tree.
+        if (!_searchDisplayed) { _forecastDirty = true; return; }
         if (_tileOf.TryGetValue(key, out var tile)) tile.Update(_cache.TryGetValue(key, out var hit) ? hit.Report : null, _failed.ContainsKey(key));
         if (key == SelectedKey) ShowSelected();
     }
@@ -344,8 +387,8 @@ public sealed class WeatherPage : PageBase
                 tile = new CityTile(this, wanted[i]);
                 _tileOf[key] = tile;
                 _tiles.Children.Add(tile.Root);
-                if (_cache.TryGetValue(key, out var hit)) tile.Update(hit.Report, false);
             }
+            tile.Update(_cache.TryGetValue(key, out var hit) ? hit.Report : null, _failed.ContainsKey(key));
             var at = _tiles.Children.IndexOf(tile.Root);
             if (at != i)
             {
@@ -402,12 +445,14 @@ public sealed class WeatherPage : PageBase
 
     private async Task Suggest()
     {
-        if (_disabled || Hub.WeatherModule.Acquire() is not { } client) return;
-        _searchCts?.Cancel();
-        _searchCts?.Dispose();
-        _searchCts = new CancellationTokenSource();
-        var ct = _searchCts.Token;
+        if (_disabled || !_searchDisplayed || Hub.WeatherModule.Acquire() is not { } client) return;
         var text = _search.Text.Trim();
+        if (text.Length < 2) return;
+        CancelSearch();
+        var request = new CancellationTokenSource();
+        _searchCts = request;
+        _searchPending = true;
+        var ct = request.Token;
         var persian = text.Any(c => c is >= '؀' and <= 'ۿ');
         Hint = L.T("در حال جستجو…", "Searching…");
         try
@@ -446,6 +491,15 @@ public sealed class WeatherPage : PageBase
             if (_disabled || ct.IsCancellationRequested || client.Lifetime.IsCancellationRequested) return;
             Log.Write($"weather search: {ex.Message}");
             Hint = L.T("به سرویس هواشناسی وصل نشد. اینترنت یا پروکسی رو چک کن.", "Could not reach the weather service. Check the internet or proxy.");
+        }
+        finally
+        {
+            if (ReferenceEquals(request, _searchCts))
+            {
+                _searchCts = null;
+                _searchPending = false;
+                request.Dispose();
+            }
         }
     }
 
@@ -527,9 +581,14 @@ public sealed class WeatherPage : PageBase
         }
 
         private readonly Border _host;
+        private bool _rendered, _lastFailed;
+        private WeatherReport? _lastReport;
+        private string? _lastTheme;
 
         public void Update(WeatherReport? r, bool failed)
         {
+            if (_rendered && ReferenceEquals(r, _lastReport) && failed == _lastFailed && _lastTheme == Ui.Theme.Key) return;
+            (_rendered, _lastReport, _lastFailed, _lastTheme) = (true, r, failed, Ui.Theme.Key);
             if (r is null)
             {
                 _icon.Content = WeatherArt.Glyph(failed ? "Signal" : "Clock", 18, Res("Muted"));
@@ -593,11 +652,20 @@ public sealed class WeatherPage : PageBase
             return;
         }
         var r = _report;
-        var sig = r.City.Title + "|" + r.Fetched.Ticks;
+        // Hub changes can call Refresh even when the forecast has not changed.
+        // Rebuilding the whole hourly/daily tree (and reanimating the temperature)
+        // is unnecessary; watch the error/footer separately and force a redraw on
+        // actual data/theme/language/date changes or after the projection was released.
+        var sig = WeatherCities.Key(r.City) + "|" + r.Fetched.Ticks + "|" + Ui.Theme.Key + "|" + L.En + "|" + DateTime.Today.Ticks;
         var fresh = sig != _drawSig;
-        _drawSig = sig;
         var cards = new[] { _detailCard, _hourCard, _dayCard };
         var wasHidden = cards.Select(c => c.Visibility != Visibility.Visible).ToArray();
+        if (!fresh && !wasHidden.Any(hidden => hidden) && _heroText.Children.Count > 0)
+        {
+            UpdateFooter(r);
+            return;
+        }
+        _drawSig = sig;
         foreach (var c in cards) c.Visibility = Visibility.Visible;
         var now = r.Now;
         _scene.Set(WeatherCodes.SkyOf(now.Code), now.IsDay);
@@ -758,10 +826,13 @@ public sealed class WeatherPage : PageBase
         for (var i = 0; i < cards.Length; i++)
             if (wasHidden[i]) Motion.Rise(cards[i], i + 1);
 
+        UpdateFooter(r);
+    }
+
+    private void UpdateFooter(WeatherReport r) =>
         Footer = (_error is null ? "" : _error + "\n")
             + L.T($"منبع: {r.Source} (سرویس متن‌باز و رایگان با اتصال امن HTTPS؛ داده‌ی مدل‌های سازمان‌های هواشناسی ملی) · آخرین به‌روزرسانی {Fa.Clock(r.Fetched)}",
                 $"Source: {r.Source} (free open-source service over HTTPS, using national weather agencies' models) · updated {Fa.Clock(r.Fetched)}");
-    }
 
     private static string DailyTemp(double value) => double.IsFinite(value) ? Temp(value) : "—";
 

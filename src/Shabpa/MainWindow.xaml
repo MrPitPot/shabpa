@@ -71,11 +71,91 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="NavGroup" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11"/>
+        <!-- Glass Drawer: a quiet section row, disclosure arrow and a single recessed surface.
+             All colors are existing theme tokens; no perpetual visual effects. -->
+        <Style x:Key="NavGroupTile" TargetType="ToggleButton">
+            <Setter Property="Margin" Value="4,2"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
-            <Setter Property="Margin" Value="14,14,0,3"/>
+            <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource RoundedFocus}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="row" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,1" Padding="4,7">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="20"/>
+                                </Grid.ColumnDefinitions>
+                                <kit:Icon x:Name="groupIcon" Glyph="{TemplateBinding Tag}" Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" Margin="6,0" VerticalAlignment="Center"/>
+                                <Path x:Name="disclosure" Grid.Column="2" Data="M 4,2 L 8,6 4,10" Width="12" Height="12" Stretch="None"
+                                      StrokeThickness="1.5" Stroke="{DynamicResource Muted}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" FlowDirection="LeftToRight" RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform><RotateTransform Angle="0"/></Path.RenderTransform>
+                                </Path>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="row" Property="Background" Value="{DynamicResource CardFill}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="disclosure" Property="Stroke" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="groupIcon" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="NavChild" TargetType="RadioButton" BasedOn="{StaticResource Nav}">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Margin" Value="0,1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="selectedRow" Background="Transparent" CornerRadius="7">
+                            <Grid Background="Transparent" kit:TactilePress.Enabled="True" kit:TactilePress.Pressed="{Binding IsPressed, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border x:Name="activeBar" Width="3" Margin="0,9" HorizontalAlignment="Left" CornerRadius="3" Background="{DynamicResource AccentBar}" Visibility="Collapsed"/>
+                                <Grid Margin="12,0,6,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <kit:Icon x:Name="ico" Glyph="{TemplateBinding Tag}" Width="16" Height="16" VerticalAlignment="Center"/>
+                                    <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="False"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                <Setter TargetName="selectedRow" Property="Background" Value="{DynamicResource Hi}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="selectedRow" Property="Background" Value="{DynamicResource Card2Fill}"/>
+                                <Setter TargetName="activeBar" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="ico" Property="Foreground" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
@@ -148,6 +228,7 @@
                             <RadioButton Style="{StaticResource Nav}" Tag="tools-settings" x:Name="NavSettings" Checked="OnNav"/>
                             <RadioButton Style="{StaticResource Nav}" Tag="brush" Content="Design kit" x:Name="NavKit" Checked="OnNav" Visibility="Collapsed"/>
                         </StackPanel>
+                        <Canvas x:Name="NavMotionLayer" IsHitTestVisible="False" ClipToBounds="True"/>
                     </Grid>
                 </ScrollViewer>
 
