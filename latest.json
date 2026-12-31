@@ -1,24 +1,26 @@
 {
   "schema": 1,
-  "version": "3.20.43",
+  "version": "3.20.49",
   "minAppVersion": "0.0.0",
-  "published": "2026-12-30T15:55:47Z",
-  "sha256": "1c5b42c5622771fb9ad13317cdba9c3ed3c2dc87b2b4904ef3e995ecaa45989d",
-  "size": 33335296,
+  "published": "2026-12-31T21:57:19Z",
+  "sha256": "8eb49133a57b397e94200db60971b87ea4c2f6733f6b954164a0fb4c6fd3dc04",
+  "size": 33292800,
   "urls": [
-    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.43/ShabpaSetup.exe"
+    "https://github.com/MrPitPot/shabpa/releases/download/v3.20.49/ShabpaSetup.exe",
+    "https://shabpa-dl.s3.ir-central1.arvanstorage.ir/update/v3.20.49/ShabpaSetup.exe"
   ],
   "notes": {
-    "fa": "## تغییرات این نسخه\n\n**بهبودها**\n- بازطراحی دسته‌بندی امکانات و تنظیمات شب‌پا\n- افزودن بخش امکانات بیشتر و راهنمای شروع سریع\n- بازطراحی تور آموزشی برنامه\n- بهینه‌سازی مصرف رم و آزادسازی منابع بخش‌های بلااستفاده\n- بهبود حالت «رم کمتر» و غیرفعال‌سازی انیمیشن‌های تزئینی در این حالت\n- بهبود بارگذاری آب‌وهوا فقط هنگام نیاز\n- افزودن پشتیبانی از کلید بازگشت ماوس و میان‌بر Alt+Left\n- بهبود تأیید ورودی‌های مناسب با کلید Enter\n- کاهش حجم فایل نصبی و بهبود فشرده‌سازی به‌روزرسانی دلتا\n\n**رفع باگ‌ها و مشکلات**\n- رفع مشکل بازگشت تاریخچه پاک‌شده و دوباره‌شماری مصرف اینترنت\n- رفع مشکل نمایش ظرفیت کل حافظه گرافیک در اورلی\n- بهبود کنترل خاموش و روشن کردن نورپردازی\n- رفع تشخیص اشتباه AB Download Manager به‌عنوان بازی",
-    "en": "## What's changed\n\n**Improvements**\n- Redesigned feature and settings categories.\n- Added More Features and a quick-start guide.\n- Redesigned the guided tour.\n- Improved memory use and release of resources in unused sections.\n- Improved Use less RAM mode, with decorative animations disabled in this mode.\n- Load weather resources only when needed.\n- Added mouse Back and Alt+Left navigation support.\n- Improved Enter confirmation for appropriate input fields.\n- Reduced installer size and improved differential-update compression.\n\n**Bug fixes**\n- Fixed deleted usage history reappearing and internet usage being counted again.\n- Fixed total VRAM capacity display in the overlay.\n- Improved lighting on/off controls.\n- Fixed AB Download Manager being misclassified as a game."
+    "fa": "**تغییرات این نسخه**\n\n**بهبودها**\nافزودن منوی کشویی\nبهبود انیمیشن برنامه\nبهینه‌سازی مصرف منابع تم‌ها و بخش‌های مختلف برنامه\nبهبود مدیریت منابع صفحات غیرفعال\nبهبود ظاهر پنجره امکانات بیشتر و راهنمای شروع\nبه‌روزرسانی تور آموزشی مطابق منوی جدید\n\n**رفع باگ‌ها و مشکلات**\nرفع پردازش‌های غیرضروری در صفحات غیرفعال\nرفع توقف و مکث رابط هنگام بررسی فایل تم‌های اختصاصی",
+    "en": "**Changes in this version**\n\n**Improvements**\nAdded dropdown navigation\nImproved application animations\nOptimized resource usage in themes and app sections\nImproved resource lifetime management for inactive pages\nRefined the More Features and Getting Started Guide windows\nUpdated the guided tour for the new menu\n\n**Bug fixes**\nFixed unnecessary processing in inactive pages\nFixed UI pauses while checking premium theme files"
   },
   "deltas": [
     {
-      "from": "3.20.42",
-      "sha256": "ce24d8f7d2e99450ef06b7309680e10f9f673f8ee2dc7b2352f114c7bf8de660",
-      "size": 1453056,
+      "from": "3.20.43",
+      "sha256": "73d9e0c5660978c298cd6186efd9e3dd9d8ebdce50693e70b66a3371e571cd34",
+      "size": 1335808,
       "urls": [
-        "https://github.com/MrPitPot/shabpa/releases/download/v3.20.43/ShabpaDelta-3.20.42-to-3.20.43.exe"
+        "https://github.com/MrPitPot/shabpa/releases/download/v3.20.49/ShabpaDelta-3.20.43-to-3.20.49.exe",
+        "https://shabpa-dl.s3.ir-central1.arvanstorage.ir/update/v3.20.49/ShabpaDelta-3.20.43-to-3.20.49.exe"
       ],
       "baseFiles": [
         {
@@ -243,18 +245,18 @@
         },
         {
           "path": "Shabpa.deps.json",
-          "size": 20628,
-          "sha256": "3a85977ef2215ddfa5419269814a45588c3dc54fe854f50213557f613ca8fa6c"
+          "size": 21219,
+          "sha256": "9a7aec857b9a9540a527ce1f3f81d02f3821f95a1f6f66207f28e67073e04fa4"
         },
         {
           "path": "Shabpa.dll",
-          "size": 30779392,
-          "sha256": "66ede789c379c8e6b1cdc3f1aaf9963b49bd87bc68a29574a94dda20d313d78b"
+          "size": 31044096,
+          "sha256": "117a3f457cccbf06d8adfd0eca969be5eb1ac14b8b0443992bbdab82cfe9f93e"
         },
         {
           "path": "Shabpa.exe",
           "size": 202752,
-          "sha256": "18105314106b34062b03f9e56e3bdaf13b40cce19b75cb4afabaeac7dedeee9f"
+          "sha256": "a1bc213119ea2c86db32437d9de69e539149caad9d39c74737a08cfada7f5cb4"
         },
         {
           "path": "Shabpa.runtimeconfig.json",
