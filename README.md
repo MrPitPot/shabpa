@@ -12,7 +12,9 @@
 
 [**Download for Windows**](https://github.com/MrPitPot/shabpa/releases/latest/download/ShabpaSetup.exe) · [**فارسی**](README.fa.md) · [Website](https://shabpa.ir/en/) · [Release notes](https://github.com/MrPitPot/shabpa/releases)
 
-<img src="docs/screenshots/preview-v3.20.5/en/home.png" width="900" alt="Shabpa 3.20.5 preview: English Home dashboard">
+<img src="docs/screenshots/v3.20.49/en/home.webp" width="900" alt="Shabpa 3.20.49: English Home dashboard">
+
+<p><sub>Shabpa 3.20.49 · English · Demonstration data</sub></p>
 
 </div>
 
@@ -24,11 +26,11 @@ Shabpa is a free, open-source app for Windows 10 and 11. It sits in the system t
 - **See what's going on while you play.** Use the configurable overlay, then review playtime and available hardware readings. If something is using your bandwidth in the background, you can limit that app without blocking everything.
 - **Keep regular PC chores in one place.** Schedule folder backups, review what's taking up space and update supported apps. You can keep optional tools off if you don't need them.
 
-Shabpa is a Windows utility, not a VPN, antivirus, or guaranteed FPS booster. Persian and English are built in. The screenshots show a newer interface preview; the features below describe the public download.
+Shabpa is a Windows utility, not a VPN, antivirus, or guaranteed FPS booster. Persian and English are built in. The screenshots show the public 3.20.49 interface with demonstration data.
 
 ## What changed in the public release?
 
-**3.20.4** redesigns Home, animated Weather and several tool pages, moves overlay appearance details directly below Colours, and puts the support button beside the language switch. See the [full 3.20.4 notes](https://github.com/MrPitPot/shabpa/blob/v3.20.4/patch-note-3.20.4.en.md).
+**3.20.49** adds independent collapsible navigation groups, refines animations, improves resource management across themes and inactive pages, and updates the guided tour. See the [full 3.20.49 release notes](https://github.com/MrPitPot/shabpa/releases/tag/v3.20.49).
 
 ## What you can do
 
@@ -48,7 +50,7 @@ Shabpa is a Windows utility, not a VPN, antivirus, or guaranteed FPS booster. Pe
 
 ## First run
 
-1. Get the installer from [GitHub Releases](https://github.com/MrPitPot/shabpa/releases/latest) or the [official website](https://shabpa.ir/en/#download). The official download is currently **3.20.4**.
+1. Get the installer from [GitHub Releases](https://github.com/MrPitPot/shabpa/releases/latest) or the [official website](https://shabpa.ir/en/#download). The official download is currently **3.20.49**.
 2. Run it on **64-bit Windows 10 or 11**. If needed, the installer can fetch Microsoft's .NET 10 Desktop Runtime. English and Persian can be switched inside the app.
 3. Open **Game overlay** to preview a layout, **Scheduled download** to choose a launcher and a time, or **Files & backup** to set up a backup. Try **Only open the launcher** before enabling an unattended shutdown.
 4. If you want fewer background tools, turn off the sections you don't use in **Settings**.
@@ -56,13 +58,16 @@ Shabpa is a Windows utility, not a VPN, antivirus, or guaranteed FPS booster. Pe
 ## Screenshots
 
 <p>
-<img src="docs/screenshots/preview-v3.20.5/en/downloads.png" width="49%" alt="English scheduled downloads page">
-<img src="docs/screenshots/preview-v3.20.5/en/overlay.png" width="49%" alt="English game overlay customization">
+<img src="docs/screenshots/v3.20.49/en/downloads.webp" width="49%" alt="English scheduled downloads page">
+<img src="docs/screenshots/v3.20.49/en/overlay.webp" width="49%" alt="English game overlay customization">
+<img src="docs/screenshots/v3.20.49/en/network.webp" width="49%" alt="Network and ping monitoring">
+<img src="docs/screenshots/v3.20.49/en/profiles.webp" width="49%" alt="Profiles and automation">
+<img src="docs/screenshots/v3.20.49/en/health.webp" width="49%" alt="System health and diagnostics">
 </p>
 
 ## Is it safe to install?
 
-Shabpa's source is public and you can build it yourself. **The Windows 3.20.4 installer is not Authenticode-signed.** Windows may flag the publisher as unknown. This page does not promise that a binary is risk-free or recommend disabling Defender or SmartScreen.
+Shabpa's source is public and you can build it yourself. **The Windows 3.20.49 installer is not Authenticode-signed.** Windows may flag the publisher as unknown. This page does not promise that a binary is risk-free or recommend disabling Defender or SmartScreen.
 
 - **Verify a manual download.** Run the command below and compare the full hash with `ShabpaSetup.exe.sha256` in the matching release. If it differs, do not run it. A checksum is an integrity check; it does not replace a publisher certificate.
 - **The in-app updater uses a separate signature.** It verifies the release manifest with the public key built into the app and checks the downloaded file's SHA-256 and size. A mirror cannot make an arbitrary file pass simply by hosting it. This is distinct from Windows code signing.
@@ -84,7 +89,7 @@ Get-FileHash .\ShabpaSetup.exe -Algorithm SHA256
 | **Weather and updates** | Weather sends the searched place or forecast coordinates to Open-Meteo. Update checks contact release servers for version information and the signed manifest. |
 | **Telegram remote control** | Optional. You pair the official bot with a one-time code. The project service handles the connection and commands; disconnect if you no longer want remote control. |
 | **Support and ratings** | A submitted ticket sends what you enter, optional contact details or diagnostics if included, and a random device identifier. Public ratings are separate and require an explicit opt-in; they send the rating, app version, language and a random install ID. |
-| **Cloud save** | The account service is not configured by default in the tagged public 3.20.4 source. Core tools don't rely on it. |
+| **Cloud save** | The account service is not configured by default in the public release. Core tools don't rely on it. |
 
 Review a report before sharing it. Don't put passwords, tokens, private paths or personal information in a public issue. For a suspected vulnerability, use the **private in-app support route** described in [SECURITY.md](SECURITY.md).
 
